@@ -146,9 +146,10 @@ struct SidebarView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(online ? (selected ? "顯示中" : "") : "離線")
         .accessibilityAction { activate(ref) }
+        .accessibilityAction(named: "放大") { store.openSingle(ref) }
         .accessibilityAction(named: "重新命名") { store.renaming = ref }
-        // 雙擊重新命名（單擊照常立即生效，不會被延遲）
-        .simultaneousGesture(TapGesture(count: 2).onEnded { store.renaming = ref })
+        // 雙擊直接放大這支攝影機（單擊照常立即生效，不會被延遲）；重新命名在右鍵選單
+        .simultaneousGesture(TapGesture(count: 2).onEnded { store.openSingle(ref) })
         .padding(.vertical, 2)
         .listRowBackground(selected ? Color.accentColor.opacity(0.15) : Color.clear)
         .draggable(ref.token) {

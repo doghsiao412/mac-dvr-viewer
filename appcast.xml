@@ -4,12 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.6.5</title>
-      <pubDate>Sat, 28 Nov 2026 06:10:20 GMT</pubDate>
-      <sparkle:version>46</sparkle:version>
-      <sparkle:shortVersionString>1.6.5</sparkle:shortVersionString>
+      <title>DVR Viewer 1.6.6</title>
+      <pubDate>Mon, 30 Nov 2026 09:07:10 GMT</pubDate>
+      <sparkle:version>47</sparkle:version>
+      <sparkle:shortVersionString>1.6.6</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.6.5
+      <description sparkle:format="markdown"><![CDATA[v1.6.6
+
+- 在側邊欄雙擊攝影機，會直接放大成單一畫面（錄影回放時切成單一畫面播放這支攝影機）。
+- 頻道改名改成在頻道名稱上按右鍵 →「重新命名…」。
+
+v1.6.5
 
 - 介面依 Apple 的 Liquid Glass 設計規範調整：玻璃只用在浮在畫面上的控制項，按鈕不再疊在另一層玻璃上，玻璃上的文字更清楚。
 - 影像上的攝影機名稱改成半透明深色底，明亮畫面上也看得清楚。
@@ -232,11 +237,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.5/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.5/DVR-Viewer-1.6.5.dmg" sparkle:edSignature="8Fu+uXr/Mhqrhj9uOf34HgNSTg7Z41W35H6UL04SsDwiRr9DYvsVhFunu8W+k1DvdrwlIJPnh/ZpMzdQlTw3AQ==" length="3228432" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.6/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.6/DVR-Viewer-1.6.6.dmg" sparkle:edSignature="xnXQRKKj7IhSjQZ6KeUryJprxQ2HcB/nUFAboHl7oN/6kMy+Cd3P/KyyPVi06/3wvG+0CWak7PS6K+RBMVjKCg==" length="3229245" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: gx+8N92pS8LFYvQgyfbBPOpZcY61twwjeVYae5ZW7c3HYneDmp9jI657PXjzwa8dd84GO+3N+oIoaj9Ro+jiAg==
-length: 15587
+edSignature: NIBHaHtyRHfGmPTQwes/3Wm7pqschE87Puy6QJKc4hZ77FSfhOqONjW+y7bHosqS7AnP01hCQXy2MDeUCnD8Bw==
+length: 15798
 -->

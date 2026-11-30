@@ -396,7 +396,7 @@ final class AppStore {
         persistDevices()
     }
 
-    /// 正在重新命名的頻道（側邊欄雙擊、右鍵、即時畫面右鍵都會設定；對話框在主視窗）
+    /// 正在重新命名的頻道（側邊欄右鍵、即時畫面右鍵都會設定；對話框在主視窗）
     var renaming: CameraRef?
 
     // MARK: - 切換 DVR
@@ -596,6 +596,22 @@ final class AppStore {
         layout = n
         enlargedSlot = nil
         if focusedSlot >= n { focusedSlot = 0 }
+    }
+
+    /// 雙擊側邊欄頻道：直接放大成單一畫面（回放則切到 1 分割）
+    func openSingle(_ ref: CameraRef) {
+        switch mode {
+        case .live:
+            showInLive(ref)
+            let slot = isCustomLive ? slots.prefix(layout).firstIndex(of: ref) : Optional(focusedSlot)
+            if let slot {
+                enlargedSlot = slot
+                focusedSlot = slot
+            }
+        case .playback:
+            showInPlayback(ref)
+            setPlaybackLayout(1)
+        }
     }
 
     func toggleEnlarge(_ slot: Int) {
