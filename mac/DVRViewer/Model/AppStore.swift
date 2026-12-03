@@ -10,7 +10,12 @@ final class AppStore {
     static let maxSlots = 16
 
     private(set) var devices: [DeviceModel] = []
-    var mode: ViewMode = .live { didSet { saveUI() } }
+    var mode: ViewMode = .live {
+        didSet {
+            if mode != oldValue && !loadingUI { carrySelection(from: oldValue) }
+            saveUI()
+        }
+    }
 
     // Live
     // 目前自訂畫面的工作副本（變更會寫回 customViews）
@@ -596,6 +601,35 @@ final class AppStore {
         layout = n
         enlargedSlot = nil
         if focusedSlot >= n { focusedSlot = 0 }
+    }
+
+    /// 即時影像與錄影回放互相切換時，帶過去目前選取的攝影機
+    private func carrySelection(from old: ViewMode) {
+        switch old {
+        case .live:
+            guard let ref = selectedLiveRef else { return }
+            // 4 分割回放的格子都屬於同一台 DVR：換 DVR 時整組換成那台的相同頻道
+            if playbackLayout > 1, !playbackSlots.contains(ref),
+               let cur = playbackRef?.deviceID, cur != ref.deviceID {
+                switchTo(ref.deviceID)
+            }
+            showInPlayback(ref)
+        case .playback:
+            guard let ref = playbackRef else { return }
+            let wasEnlarged = enlargedSlot != nil
+            let slot: Int?
+            if isCustomLive {
+                // 自訂畫面不自動改動排列：畫面裡有這支才選取它
+                slot = slots.prefix(layout).firstIndex(of: ref)
+            } else {
+                showInLive(ref)
+                slot = liveDeviceID == ref.deviceID && gridSlots.indices.contains(focusedSlot)
+                    && gridSlots[focusedSlot] == ref ? focusedSlot : nil
+            }
+            guard let slot else { return }
+            focusedSlot = slot
+            if wasEnlarged { enlargedSlot = slot }   // 原本放大中：改放大這支
+        }
     }
 
     /// 雙擊側邊欄頻道：直接放大成單一畫面（回放則切到 1 分割）
