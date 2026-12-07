@@ -1,13 +1,26 @@
 import DVRKit
 import SwiftUI
 
-/// 首頁：已加入的 DVR
+/// 首頁：已加入的 DVR。iPhone Duo 展開內螢幕時改成左右分欄（`WideRootView`）
 struct DeviceListView: View {
     @Environment(PhoneStore.self) private var store
     @State private var editor: EditorTarget?
     @State private var editMode: EditMode = .inactive
 
     var body: some View {
+        // 寬而且夠高（iPhone Duo 展開內螢幕約 951×669 pt）才用左右分欄；
+        // 一般 iPhone 橫放雖然寬，但高度只有約 430 pt，維持原本的單欄（單頻道可全螢幕）
+        GeometryReader { geo in
+            if geo.size.width >= 700 && geo.size.height >= 500 {
+                WideRootView()
+            } else {
+                narrow
+            }
+        }
+    }
+
+    /// 單欄版面（iPhone、iPhone Duo 外螢幕）
+    private var narrow: some View {
         NavigationStack {
             List {
                 ForEach(store.devices) { device in

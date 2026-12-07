@@ -10,8 +10,12 @@ struct LiveView: View {
     @State private var channelID: String
     @State private var size: CGSize = .zero
 
-    init(device: DeviceModel, channelID: String) {
+    /// 頻道切換時通知外層（分欄版面讓左側選取跟著移動）
+    private let onChannelChange: ((String) -> Void)?
+
+    init(device: DeviceModel, channelID: String, onChannelChange: ((String) -> Void)? = nil) {
         self.device = device
+        self.onChannelChange = onChannelChange
         _channelID = State(initialValue: channelID)
     }
 
@@ -27,11 +31,12 @@ struct LiveView: View {
     @State private var visible = false
     @Environment(\.verticalSizeClass) private var vSize
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.phoneSplitLayout) private var splitLayout
 
     private var landscape: Bool { vSize == .compact }
-    /// 影像（16:9）與控制列之外還剩約 160 pt 以上，才顯示頻道清單
+    /// 影像（16:9）與控制列之外還剩約 160 pt 以上，才顯示頻道清單（分欄版面左側已有，不顯示）
     private var showChannelList: Bool {
-        !landscape && size.height - (size.width - 32) * 9 / 16 - 80 > 160 && device.channels.count > 1
+        !splitLayout && !landscape && size.height - (size.width - 32) * 9 / 16 - 80 > 160 && device.channels.count > 1
     }
 
     var body: some View {
@@ -104,7 +109,7 @@ struct LiveView: View {
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
         }
-        .onChange(of: channelID) { _, _ in showPTZ = false }
+        .onChange(of: channelID) { _, id in showPTZ = false; onChannelChange?(id) }
         .alert("雲台", isPresented: Binding(get: { ptzError != nil }, set: { if !$0 { ptzError = nil } })) {
             Button("好") { ptzError = nil }
         } message: { Text(ptzError ?? "") }

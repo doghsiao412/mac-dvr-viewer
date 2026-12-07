@@ -22,6 +22,8 @@
   * 同時發現 Xcode Apple ID 在 11/18 登入後、11/23 前又被登出（11/18 也被登出過），自動續期 11/23 起失敗，App 11/25 過期；使用者 11/26 重新登入後手動安裝（描述檔 12/03 到期），並手動更新自動重裝的 last-install／profile-expires，避免排程用已提交舊版覆蓋。原因未明（同時期模擬器執行環境也消失，疑似清理工具）。
   * 2026-11-26 起使用者不再使用 Codex。
 
+* **iPhone Duo 展開內螢幕：類似電腦版的左右分欄（2026-12-07，使用者實機確認正常）**：可用區域寬 ≥ 700 pt 且高 ≥ 500 pt 時（展開約 951×669；一般 iPhone 橫放高度不足，維持單欄），首頁改為 `WideRootView`：左側 300 pt 列出所有 DVR（狀態點、在線數、「…」選單可編輯／重新連線／刪除）與每一支攝影機，每台 DVR 有「所有畫面」；右側顯示該 DVR 的分割畫面或單一攝影機，可再進回放。單頻道左右滑時左側選取跟著移動；分欄時單頻道頁不再列頻道清單（`phoneSplitLayout`）。左上角按鈕可隱藏側邊欄。不用 NavigationSplitView（在 iPhone 可能依尺寸類別收成單欄）。模擬器 iOS 執行環境仍不在，未在模擬器測；使用者以 Sideloadly 安裝後實機確認正常。已匯出 `mac/build/ipa/DVRViewerPhone-1.6.7-48-分欄版面.ipa`。
+* **改用 Sideloadly 安裝 iPhone 版（2026-12-04）**：使用者發現 Xcode 的 Apple ID 被登出，是因為其他 App 用 Sideloadly 簽章。改為匯出未簽章 IPA（`xcodebuild archive` Release、`CODE_SIGNING_ALLOWED=NO`，Payload 打包）放在 `mac/build/ipa/`，由使用者用 Sideloadly 安裝。自動重裝排程已停用：`launchctl bootout` 並把 plist 改名為 `local.dvrviewer.phone-autoinstall.plist.disabled`（要恢復時改回原名並 `launchctl bootstrap gui/$(id -u)`）。
 * **iPhone 自動重裝修正（2026-11-18）**：iPhone App 在 11/15 左右過期。原因：① Xcode 的 Apple ID 被登出（`DVTDeveloperAccountManagerAppleIDLists` 為空，xcodebuild 回報 No Accounts），無法產生新描述檔；② 腳本只看「上次安裝滿 5 天」，但 App 實際到期看描述檔建立日（重裝可能沿用舊描述檔）。`tools/iphone-autoinstall.sh` 改為：依描述檔到期前 2 天或安裝滿 5 天（取較早）續期，安裝後記錄 `profile-expires`；編出的描述檔剩不到 3 天時刪掉本機那份 `local.dvrviewer.phone` 描述檔重新產生；Xcode 未登入時通知「請到設定 → Accounts 登入」（一天一次）。使用者重新登入後已重裝（描述檔 11/25 到期，下次自動續期約 11/23）。
 
 * **1.6.4 已發佈（build 45）— 介面規範修正：Mac 與 iPhone 高優先項目（2026-11-17）**：依 ehmo/platform-design-skills 的 macOS／iOS 規範與 UI UX Pro Max 手機清單檢查（Mac 照 Apple 規範、iPhone 用 UUPM＋iOS 規範，使用者同意此分工）。
