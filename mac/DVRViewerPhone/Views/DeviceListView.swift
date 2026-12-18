@@ -25,7 +25,11 @@ struct DeviceListView: View {
         Binding {
             let watching = !nav.path.isEmpty || { if case .camera = nav.selection { true } else { false } }()
             return nav.fullScreen || (vSize == .compact && watching) ? .detailOnly : columns
-        } set: { columns = $0 }
+        } set: { v in
+            // 全畫面、橫放強制只顯示右側時，系統寫回的 .detailOnly 不要記下來（否則結束全畫面後左側不會回來）
+            let watching = !nav.path.isEmpty || { if case .camera = nav.selection { true } else { false } }()
+            if !(nav.fullScreen || (vSize == .compact && watching)) { columns = v }
+        }
     }
 
     var body: some View {
@@ -37,7 +41,6 @@ struct DeviceListView: View {
                 detailRoot
                     .navigationDestination(for: PhoneRoute.self) { PhoneDestination(route: $0) }
             }
-            .environment(\.phoneSplitLayout, split)
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.phoneNav, nav)
@@ -45,6 +48,13 @@ struct DeviceListView: View {
         .onChange(of: split, initial: true) { _, s in
             // 展開成分欄時右側不要空白：沒選東西就選第一台
             if s, nav.selection == nil, let d = store.devices.first { nav.selection = .grid(d.id) }
+            // 摺疊成單欄時，左側選的是單一攝影機：改成「該 DVR 的分割畫面 → 這支攝影機」，
+            // 按返回回到分割畫面（而不是直接回首頁）
+            if !s, case .camera(let ref) = nav.selection {
+                let current = nav.liveChannel.flatMap { $0.deviceID == ref.deviceID ? $0 : nil } ?? ref
+                pendingPath = [.live(current)] + nav.path
+                nav.selection = .grid(ref.deviceID)
+            }
         }
         .onChange(of: store.devices.map(\.id)) { _, ids in
             // 選取的 DVR 被刪除
@@ -158,15 +168,28 @@ struct DeviceListView: View {
     private func channelRow(_ dev: DeviceModel, _ ch: DVRChannel) -> some View {
         let ref = CameraRef(deviceID: dev.id, channelID: ch.id)
         let on = dev.isOnline(ch.id)
+        // 右側正在看這支（從分割畫面點進去、回放、左右滑換到這支），但左側選取停在別處：另外標出來
+        let watching = nav.watching == ref && nav.selection != .camera(ref)
+        let playback = { if case .playback = nav.path.last { true } else { false } }()
         return Label {
-            Text(dev.displayName(ch.id)).foregroundStyle(on ? .primary : .secondary)
+            HStack {
+                Text(dev.displayName(ch.id))
+                    .foregroundStyle(watching ? Color.accentColor : (on ? .primary : .secondary))
+                    .fontWeight(watching ? .semibold : .regular)
+                Spacer(minLength: 4)
+                if watching {
+                    Image(systemName: playback ? "clock.arrow.circlepath" : "eye")
+                        .font(.caption).foregroundStyle(Color.accentColor)
+                }
+            }
         } icon: {
             Image(systemName: on ? "video.fill" : "video.slash")
                 .foregroundStyle(on ? Color.accentColor : .secondary)
         }
+        .listRowBackground(watching ? RoundedRectangle(cornerRadius: 26).fill(Color.accentColor.opacity(0.12)).padding(.horizontal, 10) : nil)
         .tag(WideItem.camera(ref))
         .selectionDisabled(!on)
-        .accessibilityValue(on ? "" : "離線")
+        .accessibilityValue(on ? (watching ? (playback ? "回放中" : "觀看中") : "") : "離線")
         .contextMenu {
             Button { nav.selection = .camera(ref) } label: { Label("即時影像", systemImage: "video") }
                 .disabled(!on)

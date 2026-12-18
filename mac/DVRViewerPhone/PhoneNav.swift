@@ -23,9 +23,10 @@ final class PhoneNav {
     /// 分欄時左右滑換攝影機不算換畫面，維持全畫面）
     var fullScreen = false
 
-    // 畫面回報的目前狀態（左右滑換了攝影機、回放播到哪裡）；只在版面改變後重建畫面時讀取，不觸發畫面更新
-    @ObservationIgnored var liveChannel: CameraRef?
-    @ObservationIgnored var playbackChannel: CameraRef?
+    // 單頻道、回放畫面回報目前的攝影機（左右滑換過也會更新）：左側清單據此標出正在看哪一支
+    var liveChannel: CameraRef?
+    var playbackChannel: CameraRef?
+    // 回放播到的時間：只在版面改變後重建畫面時讀取，不觸發畫面更新
     @ObservationIgnored var playbackTime: Date?
     @ObservationIgnored private var layoutChangedAt: Date?
     @ObservationIgnored private var lastSizeClass: UserInterfaceSizeClass?
@@ -34,6 +35,21 @@ final class PhoneNav {
     func note(sizeClass: UserInterfaceSizeClass?) {
         if let last = lastSizeClass, last != sizeClass { layoutChangedAt = Date() }
         lastSizeClass = sizeClass
+    }
+
+    /// 右側目前正在看的攝影機（分割畫面點進去的單頻道、回放）
+    var watching: CameraRef? {
+        switch path.last {
+        case .live(let r):
+            if let c = liveChannel, c.deviceID == r.deviceID { return c }
+            return r
+        case .playback(let r):
+            if let c = playbackChannel, c.deviceID == r.deviceID { return c }
+            return r
+        default:
+            if case .camera(let r) = selection { return liveChannel?.deviceID == r.deviceID ? liveChannel : r }
+            return nil
+        }
     }
 
     /// 剛換過版面（畫面若因此被重建，沿用原本的攝影機與回放時間）
@@ -46,6 +62,4 @@ final class PhoneNav {
 extension EnvironmentValues {
     /// 讓單頻道、回放畫面回報目前狀態、切換全畫面
     @Entry var phoneNav: PhoneNav?
-    /// 目前是左右分欄（左側已列出所有攝影機，單頻道畫面不必再列頻道清單）
-    @Entry var phoneSplitLayout = false
 }

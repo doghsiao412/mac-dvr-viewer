@@ -31,7 +31,9 @@ struct LiveView: View {
     @State private var visible = false
     @Environment(\.verticalSizeClass) private var vSize
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.phoneSplitLayout) private var splitLayout
+    /// 左右分欄（左側已列出所有攝影機）。從分割畫面推入的畫面拿不到外層設定的環境值，直接看寬度類別
+    @Environment(\.horizontalSizeClass) private var hSize
+    private var splitLayout: Bool { hSize == .regular }
     @Environment(\.phoneNav) private var nav
 
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
@@ -79,14 +81,8 @@ struct LiveView: View {
                 // 按「全畫面」時導覽列一律隱藏（右上角有結束按鈕），影像與控制列才能用到整個高度；手機橫放照舊點一下顯示
                 .toolbarVisibility(!fullScreen && (showControls || voiceOver) ? .visible : .hidden, for: .navigationBar)
                 .statusBarHidden(fullScreen || !(showControls || voiceOver))
-                .overlay(alignment: .topTrailing) {
-                    if fullScreen && (showControls || voiceOver) {
-                        Button { withAnimation(.snappy) { nav?.fullScreen = false } } label: {
-                            Label("結束全畫面", systemImage: "arrow.down.right.and.arrow.up.left").labelStyle(.iconOnly)
-                        }
-                        .buttonStyle(.glass)
-                        .padding(8)
-                    }
+                .fullScreenExitButton(visible: fullScreen && (showControls || voiceOver)) {
+                    withAnimation(.snappy) { nav?.fullScreen = false }
                 }
                 .persistentSystemOverlays(.hidden)
             } else {

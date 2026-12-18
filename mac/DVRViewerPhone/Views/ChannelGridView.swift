@@ -16,9 +16,11 @@ struct ChannelGridView: View {
     let device: DeviceModel
     @State private var page = 0
     @State private var visible = false
+    @State private var gridSize: CGSize = .zero
     /// 0 = 自動；其他為每頁格數
     @AppStorage("phone.grid.capacity") private var capacity = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.phoneNav) private var nav
     /// 全畫面：隱藏導覽列、狀態列（分欄時也收起左側清單），右上角留一個結束按鈕
     private var fullScreen: Bool { nav?.fullScreen ?? false }
@@ -33,10 +35,11 @@ struct ChannelGridView: View {
             if device.channels.isEmpty {
                 emptyState
             } else {
-                GeometryReader { geo in
+                Group {
                     let chs = device.orderedChannels
-                    let area = CGSize(width: geo.size.width - 8, height: geo.size.height)
-                    let g = Self.layout(for: area, total: chs.count, capacity: capacity)
+                    let area = CGSize(width: gridSize.width - 8, height: gridSize.height)
+                    // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
+                    let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
                     let per = g.cols * g.rows
                     let pages = stride(from: 0, to: chs.count, by: per).map { Array(chs[$0..<min($0 + per, chs.count)]) }
                     TabView(selection: $page) {
@@ -69,6 +72,8 @@ struct ChannelGridView: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
             }
         }
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
@@ -77,14 +82,8 @@ struct ChannelGridView: View {
         .toolbarVisibility(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .statusBarHidden(fullScreen)
         .persistentSystemOverlays(fullScreen ? .hidden : .automatic)
-        .overlay(alignment: .topTrailing) {
-            if fullScreen {
-                Button { withAnimation(.snappy) { nav?.fullScreen = false } } label: {
-                    Label("結束全畫面", systemImage: "arrow.down.right.and.arrow.up.left").labelStyle(.iconOnly)
-                }
-                .buttonStyle(.glass)
-                .padding(8)
-            }
+        .fullScreenExitButton(visible: fullScreen) {
+            withAnimation(.snappy) { nav?.fullScreen = false }
         }
         .toolbar {
             if !device.channels.isEmpty {
@@ -112,9 +111,9 @@ struct ChannelGridView: View {
     }
 
     /// 決定欄數與列數：
-    /// - 自動：在格子寬度 ≥ 180 pt 的前提下，一頁放最多頻道（不超過 16、不超過頻道總數），同數量時選格子較大的
+    /// - 自動：在格子寬度 ≥ minTile（預設 180 pt）的前提下，一頁放最多頻道（不超過 16、不超過頻道總數），同數量時選格子較大的
     /// - 指定格數：找出放得下該數量、格子最大的欄列組合
-    static func layout(for size: CGSize, total: Int, capacity: Int) -> (cols: Int, rows: Int) {
+    static func layout(for size: CGSize, total: Int, capacity: Int, minTile: CGFloat = 180) -> (cols: Int, rows: Int) {
         func tileWidth(_ c: Int, _ r: Int, paging: Bool) -> CGFloat {
             let h = size.height - (paging ? dotsHeight : 0)
             let byW = (size.width - CGFloat(c - 1) * spacing) / CGFloat(c)
@@ -134,7 +133,7 @@ struct ChannelGridView: View {
                     guard cap <= 16 else { continue }
                     let w = tileWidth(c, r, paging: total > cap)
                     let shown = min(cap, total)
-                    guard w >= 180 || (c == 1 && r == 1) else { continue }
+                    guard w >= minTile || (c == 1 && r == 1) else { continue }
                     // 頻道數相同時，不要多出用不到的格子；其次選格子較大的
                     if shown > best.shown || (shown == best.shown && (cap < best.cols * best.rows || (cap == best.cols * best.rows && w > best.w))) {
                         best = (c, r, shown, w)

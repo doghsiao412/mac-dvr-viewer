@@ -35,6 +35,8 @@ struct PlaybackView: View {
     @Environment(\.phoneNav) private var nav
     /// 摺疊／展開換版面後，第一次載入要接著播的時間
     @State private var initialResume: Date?
+    /// 播放跨過午夜、日期自動換過去時設定：重新載入當天錄影範圍但不中斷播放
+    @State private var followedDay: Date?
 
     private let speeds: [Double] = [0.5, 1, 2, 4, 8, 16]
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
@@ -99,14 +101,8 @@ struct PlaybackView: View {
                 // 按「全畫面」時導覽列一律隱藏（右上角有結束按鈕），影像與控制列才能用到整個高度；手機橫放照舊點一下顯示
                 .toolbarVisibility(!fullScreen && (showControls || voiceOver) ? .visible : .hidden, for: .navigationBar)
                 .statusBarHidden(fullScreen || !(showControls || voiceOver))
-                .overlay(alignment: .topTrailing) {
-                    if fullScreen && (showControls || voiceOver) {
-                        Button { withAnimation(.snappy) { nav?.fullScreen = false } } label: {
-                            Label("結束全畫面", systemImage: "arrow.down.right.and.arrow.up.left").labelStyle(.iconOnly)
-                        }
-                        .buttonStyle(.glass)
-                        .padding(8)
-                    }
+                .fullScreenExitButton(visible: fullScreen && (showControls || voiceOver)) {
+                    withAnimation(.snappy) { nav?.fullScreen = false }
                 }
                 .persistentSystemOverlays(.hidden)
             } else if wide {
@@ -219,7 +215,11 @@ struct PlaybackView: View {
             }
         }
         .onChange(of: channelID, initial: true) { _, id in nav?.playbackChannel = CameraRef(deviceID: device.id, channelID: id) }
-        .onChange(of: controller.currentTime) { _, t in if let t { nav?.playbackTime = t } }
+        .onChange(of: controller.currentTime) { _, t in
+            guard let t else { return }
+            nav?.playbackTime = t
+            followDay(t)
+        }
         .onDisappear {
             controller.stop()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -434,6 +434,17 @@ struct PlaybackView: View {
     }
 
     private func loadRanges() async {
+        // 播放跨日、日期自動換過去：只更新錄影範圍，影像繼續播
+        if followedDay == day {
+            followedDay = nil
+            guard device.status == .online,
+                  let r = try? await device.connection.recordRanges(channelId: channelID, day: day),
+                  !Task.isCancelled else { return }
+            ranges = r
+            loadedDay = day
+            loadedChannel = channelID
+            return
+        }
         let resumeAt = loadedDay == day ? controller.currentTime : (loadedDay == nil ? initialResume : nil)
         controller.stop()
         ranges = []
@@ -458,10 +469,10 @@ struct PlaybackView: View {
                 nearby = (try? await device.connection.nearestRecordingDays(channelId: channelID, around: day)) ?? (nil, nil)
                 return
             }
-            // 從當日第一段錄影開始（今天則從 10 分鐘前開始）
-            var start = r[0].start
+            // 從當日第一段錄影開始（今天則從 10 分鐘前開始）；錄影段從前一天開始時從當天 00:00 播
+            var start = max(r[0].start, day)
             if isToday, let last = r.last {
-                start = max(r[0].start, min(last.end, Date()).addingTimeInterval(-600))
+                start = max(start, min(last.end, Date()).addingTimeInterval(-600))
             }
             startOrSeek(start)
         } catch {
@@ -487,6 +498,15 @@ struct PlaybackView: View {
         }
         if reopen { controller.stop() }
         controller.open(connection: device.connection, channelID: channelID, mainStream: mainStream, at: target)
+    }
+
+    /// 播放時間跨過午夜（往後播到隔天，或倒退到前一天）：日期直接換過去
+    private func followDay(_ t: Date) {
+        guard controller.phase == .playing, loadedDay == day,
+              !Calendar.current.isDate(t, inSameDayAs: day) else { return }
+        let d = Calendar.current.startOfDay(for: t)
+        followedDay = d
+        day = d
     }
 
     private func togglePlay() {
