@@ -32,9 +32,17 @@ struct PlaybackView: View {
     @State private var loadedDay: Date?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var vSize
+    @Environment(\.phoneNav) private var nav
+    /// 摺疊／展開換版面後，第一次載入要接著播的時間
+    @State private var initialResume: Date?
 
     private let speeds: [Double] = [0.5, 1, 2, 4, 8, 16]
-    private var landscape: Bool { vSize == .compact }
+    /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
+    private var landscape: Bool { vSize == .compact || fullScreen }
+    private var fullScreen: Bool { nav?.fullScreen ?? false }
+    /// 全畫面（導覽列已隱藏）且影像（16:9）下方還有約 120 pt：控制列放在影像下方，不蓋住畫面（例如 iPhone Duo 展開內螢幕）
+    private var controlsBelow: Bool { fullScreen && size.height - size.width * 9 / 16 >= 120 }
+
     /// 畫面大小（判斷寬螢幕，例如 iPhone Duo 展開）
     @State private var size: CGSize = .zero
     /// 寬螢幕但不是一般手機橫放：影像放最大，控制項併成兩列
@@ -55,10 +63,22 @@ struct PlaybackView: View {
             if landscape {
                 ZStack {
                     Color.black.ignoresSafeArea()
-                    video
+                    VStack(spacing: 0) {
+                        video.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if controlsBelow && (showControls || voiceOver) {
+                            VStack(spacing: 6) {
+                                timeline
+                                transport(onGlass: true)
+                            }
+                            .padding(.horizontal)
+                            .padding(.vertical, 8)
+                            .environment(\.colorScheme, .dark)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
                     // 玻璃控制列用「浮現」轉場（淡入淡出會留下霧濛濛的殘影）
                     GlassEffectContainer {
-                        if showControls || voiceOver {
+                        if !controlsBelow && (showControls || voiceOver) {
                             VStack {
                                 Spacer()
                                 VStack(spacing: 6) {
@@ -76,8 +96,18 @@ struct PlaybackView: View {
                 }
                 .contentShape(.rect)
                 .onTapGesture { withAnimation { showControls.toggle() } }
-                .toolbarVisibility(showControls || voiceOver ? .visible : .hidden, for: .navigationBar)
-                .statusBarHidden(!(showControls || voiceOver))
+                // 按「全畫面」時導覽列一律隱藏（右上角有結束按鈕），影像與控制列才能用到整個高度；手機橫放照舊點一下顯示
+                .toolbarVisibility(!fullScreen && (showControls || voiceOver) ? .visible : .hidden, for: .navigationBar)
+                .statusBarHidden(fullScreen || !(showControls || voiceOver))
+                .overlay(alignment: .topTrailing) {
+                    if fullScreen && (showControls || voiceOver) {
+                        Button { withAnimation(.snappy) { nav?.fullScreen = false } } label: {
+                            Label("結束全畫面", systemImage: "arrow.down.right.and.arrow.up.left").labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.glass)
+                        .padding(8)
+                    }
+                }
                 .persistentSystemOverlays(.hidden)
             } else if wide {
                 VStack(spacing: 8) {
@@ -135,6 +165,14 @@ struct PlaybackView: View {
         .navigationTitle(device.displayName(channelID))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if vSize != .compact {   // 手機橫放本來就是全畫面
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { withAnimation(.snappy) { nav?.fullScreen.toggle(); showControls = true } } label: {
+                        Label(fullScreen ? "結束全畫面" : "全畫面",
+                              systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    }
+                }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !inlineEvents {
                     Button { sheet = .events } label: { Label("事件", systemImage: "list.bullet.rectangle") }
@@ -169,7 +207,19 @@ struct PlaybackView: View {
         .onChange(of: mainStream) { _, _ in
             if let t = controller.currentTime { startOrSeek(t, reopen: true, snap: false) }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+            // 摺疊／展開後畫面被重建：同一支攝影機、同一天，從原本的時間接著播
+            if let nav, nav.justChangedLayout, let c = nav.playbackChannel, c.deviceID == device.id {
+                channelID = c.channelID
+                if let t = nav.playbackTime {
+                    initialResume = t
+                    day = Calendar.current.startOfDay(for: t)
+                }
+            }
+        }
+        .onChange(of: channelID, initial: true) { _, id in nav?.playbackChannel = CameraRef(deviceID: device.id, channelID: id) }
+        .onChange(of: controller.currentTime) { _, t in if let t { nav?.playbackTime = t } }
         .onDisappear {
             controller.stop()
             UIApplication.shared.isIdleTimerDisabled = false
@@ -384,7 +434,7 @@ struct PlaybackView: View {
     }
 
     private func loadRanges() async {
-        let resumeAt = loadedDay == day ? controller.currentTime : nil
+        let resumeAt = loadedDay == day ? controller.currentTime : (loadedDay == nil ? initialResume : nil)
         controller.stop()
         ranges = []
         rangeError = nil

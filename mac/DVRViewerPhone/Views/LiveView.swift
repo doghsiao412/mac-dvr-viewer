@@ -32,8 +32,14 @@ struct LiveView: View {
     @Environment(\.verticalSizeClass) private var vSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.phoneSplitLayout) private var splitLayout
+    @Environment(\.phoneNav) private var nav
 
-    private var landscape: Bool { vSize == .compact }
+    /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
+    private var landscape: Bool { vSize == .compact || fullScreen }
+    private var fullScreen: Bool { nav?.fullScreen ?? false }
+    /// 全畫面（導覽列已隱藏）且影像（16:9）下方還有約 120 pt：控制列放在影像下方，不蓋住畫面（例如 iPhone Duo 展開內螢幕）
+    private var controlsBelow: Bool { fullScreen && size.height - size.width * 9 / 16 >= 120 }
+
     /// 影像（16:9）與控制列之外還剩約 160 pt 以上，才顯示頻道清單（分欄版面左側已有，不顯示）
     private var showChannelList: Bool {
         !splitLayout && !landscape && size.height - (size.width - 32) * 9 / 16 - 80 > 160 && device.channels.count > 1
@@ -44,10 +50,19 @@ struct LiveView: View {
             if landscape {
                 ZStack {
                     Color.black.ignoresSafeArea()
-                    video
+                    VStack(spacing: 0) {
+                        video.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if controlsBelow && (showControls || voiceOver) {
+                            controls
+                                .padding(.horizontal)
+                                .padding(.vertical, 10)
+                                .environment(\.colorScheme, .dark)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
                     // 玻璃控制列用「浮現」轉場（淡入淡出會留下霧濛濛的殘影）
                     GlassEffectContainer {
-                        if showControls || voiceOver {
+                        if !controlsBelow && (showControls || voiceOver) {
                             VStack {
                                 Spacer()
                                 controls
@@ -61,8 +76,18 @@ struct LiveView: View {
                 }
                 .contentShape(.rect)
                 .onTapGesture { withAnimation { showControls.toggle() } }
-                .toolbarVisibility(showControls || voiceOver ? .visible : .hidden, for: .navigationBar)
-                .statusBarHidden(!(showControls || voiceOver))
+                // 按「全畫面」時導覽列一律隱藏（右上角有結束按鈕），影像與控制列才能用到整個高度；手機橫放照舊點一下顯示
+                .toolbarVisibility(!fullScreen && (showControls || voiceOver) ? .visible : .hidden, for: .navigationBar)
+                .statusBarHidden(fullScreen || !(showControls || voiceOver))
+                .overlay(alignment: .topTrailing) {
+                    if fullScreen && (showControls || voiceOver) {
+                        Button { withAnimation(.snappy) { nav?.fullScreen = false } } label: {
+                            Label("結束全畫面", systemImage: "arrow.down.right.and.arrow.up.left").labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.glass)
+                        .padding(8)
+                    }
+                }
                 .persistentSystemOverlays(.hidden)
             } else {
                 VStack(spacing: 0) {
@@ -86,6 +111,14 @@ struct LiveView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: audioOn, initial: true) { _, on in controller.setAudio(on) }
         .toolbar {
+            if vSize != .compact {   // 手機橫放本來就是全畫面
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { withAnimation(.snappy) { nav?.fullScreen.toggle(); showControls = true } } label: {
+                        Label(fullScreen ? "結束全畫面" : "全畫面",
+                              systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    }
+                }
+            }
             if device.ptzChannels.contains(channelID) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showPTZ.toggle() } label: { Label("雲台控制", systemImage: showPTZ ? "dpad.fill" : "dpad") }
@@ -100,7 +133,13 @@ struct LiveView: View {
         .task(id: StreamKey(channelID: channelID, main: mainStream, conn: ObjectIdentifier(device.connection),
                             ready: device.webStreaming != nil, visible: visible && scenePhase != .background)) {
             guard visible, scenePhase != .background, device.webStreaming != nil else { return }  // 等待偵測完成（WebSocket 或私有協定）
-            await controller.run(connection: device.connection, channelID: channelID, mainStream: mainStream)
+            // 串流向保留區借用：畫面因摺疊／展開被重建時直接接手，不必重新連線
+            await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channelID,
+                                               mainStream: mainStream, role: .single) { c in
+                controller = c
+                c.setAudio(audioOn)
+            }
+            controller.setAudio(false)   // 保留期間不要繼續出聲
         }
         // 雲台面板：半高工作表，影像仍在上方可見
         .sheet(isPresented: $showPTZ) {
@@ -109,11 +148,23 @@ struct LiveView: View {
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
         }
-        .onChange(of: channelID) { _, id in showPTZ = false; onChannelChange?(id) }
+        .onChange(of: channelID, initial: true) { old, id in
+            nav?.liveChannel = CameraRef(deviceID: device.id, channelID: id)   // 摺疊／展開時停在同一支攝影機
+            guard old != id else { return }
+            showPTZ = false
+            onChannelChange?(id)
+        }
         .alert("雲台", isPresented: Binding(get: { ptzError != nil }, set: { if !$0 { ptzError = nil } })) {
             Button("好") { ptzError = nil }
         } message: { Text(ptzError ?? "") }
-        .onAppear { visible = true; UIApplication.shared.isIdleTimerDisabled = true }   // 看影像時不自動鎖定
+        .onAppear {
+            visible = true
+            UIApplication.shared.isIdleTimerDisabled = true   // 看影像時不自動鎖定
+            // 摺疊／展開後畫面被重建：沿用左右滑換過的攝影機
+            if nav?.justChangedLayout == true, let c = nav?.liveChannel, c.deviceID == device.id, c.channelID != channelID {
+                channelID = c.channelID
+            }
+        }
         .onDisappear { visible = false; UIApplication.shared.isIdleTimerDisabled = false }
     }
 

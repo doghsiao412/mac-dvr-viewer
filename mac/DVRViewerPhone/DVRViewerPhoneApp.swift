@@ -38,6 +38,7 @@ final class PhoneStore {
     func suspendAll() {
         guard !suspended else { return }
         suspended = true
+        LiveStreamPool.shared.stopAll()
         devices.forEach { $0.stop() }
     }
 

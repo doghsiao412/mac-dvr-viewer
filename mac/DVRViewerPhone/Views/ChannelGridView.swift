@@ -3,6 +3,8 @@ import SwiftUI
 
 /// iPhone 畫面之間的導覽目標
 enum PhoneRoute: Hashable {
+    /// 一台 DVR 的分割畫面
+    case device(UUID)
     case live(CameraRef)
     case playback(CameraRef)
 }
@@ -17,6 +19,9 @@ struct ChannelGridView: View {
     /// 0 = 自動；其他為每頁格數
     @AppStorage("phone.grid.capacity") private var capacity = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.phoneNav) private var nav
+    /// 全畫面：隱藏導覽列、狀態列（分欄時也收起左側清單），右上角留一個結束按鈕
+    private var fullScreen: Bool { nav?.fullScreen ?? false }
 
     private static let spacing: CGFloat = 4
     /// 不顯示底部頁碼點（右上角已有「1／2」），空間全部給畫面
@@ -66,9 +71,29 @@ struct ChannelGridView: View {
                 }
             }
         }
+        .background { if fullScreen { Color.black.ignoresSafeArea() } }
         .navigationTitle(device.config.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(fullScreen ? .hidden : .automatic, for: .navigationBar)
+        .statusBarHidden(fullScreen)
+        .persistentSystemOverlays(fullScreen ? .hidden : .automatic)
+        .overlay(alignment: .topTrailing) {
+            if fullScreen {
+                Button { withAnimation(.snappy) { nav?.fullScreen = false } } label: {
+                    Label("結束全畫面", systemImage: "arrow.down.right.and.arrow.up.left").labelStyle(.iconOnly)
+                }
+                .buttonStyle(.glass)
+                .padding(8)
+            }
+        }
         .toolbar {
+            if !device.channels.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { withAnimation(.snappy) { nav?.fullScreen = true } } label: {
+                        Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("分割", selection: $capacity) {
@@ -206,7 +231,8 @@ private struct GridTile: View {
         }
         .task(id: Key(channelID: channel.id, active: active && online, ready: device.webStreaming != nil, conn: ObjectIdentifier(device.connection))) {
             guard active, online, device.webStreaming != nil else { return }
-            await controller.run(connection: device.connection, channelID: channel.id, mainStream: false)
+            await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channel.id,
+                                               mainStream: false, role: .tile) { controller = $0 }
         }
     }
 
