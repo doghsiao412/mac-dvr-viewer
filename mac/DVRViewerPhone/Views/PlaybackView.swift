@@ -27,7 +27,7 @@ struct PlaybackView: View {
     @State private var showControls = true
     /// 旁白開啟時控制列一律顯示（點一下畫面的手勢旁白使用者找不到）
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @AppStorage("phone.playback.mainStream") private var mainStream = false
+    @AppStorage("phone.playback.mainStream") private var mainStream = true
     /// 已載入錄影範圍的日期（同一天重新載入時，從原本播放的時間接著播）
     @State private var loadedDay: Date?
     @Environment(\.scenePhase) private var scenePhase

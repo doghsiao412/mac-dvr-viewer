@@ -11,12 +11,15 @@ struct SettingsView: View {
             Form {
                 Section("進階功能") {
                     Toggle("顯示進階功能", isOn: $store.advancedFeatures)
-                    Text("一般不需要開啟，App 會自動使用最佳設定：分割畫面用流暢的子串流、放大單一畫面時用主串流，回放與下載用錄影原始畫質。開啟後可在畫面右鍵選單與攝影機視窗切換主／子串流。")
+                    Text("一般不需要開啟：即時影像一律用高畫質的主串流，回放與下載用錄影原始畫質。開啟後可改用流暢的子串流（省頻寬），也可在畫面右鍵選單與攝影機視窗逐支切換主／子串流。")
                         .font(.caption).foregroundStyle(.secondary)
                     if store.advancedFeatures {
-                        Toggle("放大單一畫面時使用主串流", isOn: $store.useMainStreamWhenEnlarged)
-                        Text("部分 DVR 經網際網路觀看時主串流幀率很低（約每秒 1 張），若放大後變卡請關閉。")
+                        Toggle("分割畫面使用流暢的子串流", isOn: $store.gridSubStream)
+                        Text("網路較慢，或部分 DVR 經網際網路觀看時主串流幀率很低（約每秒 1 張），分割畫面變卡時開啟。")
                             .font(.caption).foregroundStyle(.secondary)
+                        if store.gridSubStream {
+                            Toggle("放大單一畫面時使用主串流", isOn: $store.useMainStreamWhenEnlarged)
+                        }
                     }
                 }
                 Section {

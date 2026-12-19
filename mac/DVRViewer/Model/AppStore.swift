@@ -176,6 +176,10 @@ final class AppStore {
 
     // 偏好設定
     /// 放大單一畫面時改用主串流（預設開啟；未曾設定過的使用者也套用預設）
+    /// 進階功能：分割畫面改用流暢的子串流（省頻寬；預設一律高畫質主串流）
+    var gridSubStream: Bool = UserDefaults.standard.bool(forKey: "gridSubStream") {
+        didSet { UserDefaults.standard.set(gridSubStream, forKey: "gridSubStream") }
+    }
     var useMainStreamWhenEnlarged: Bool = (UserDefaults.standard.object(forKey: "useMainStreamWhenEnlarged") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(useMainStreamWhenEnlarged, forKey: "useMainStreamWhenEnlarged") }
     }
@@ -664,11 +668,13 @@ final class AppStore {
         }
     }
 
-    /// 放大時是否使用主串流（實測此 DVR 主串流遠端約 1 fps，故預設使用子串流）
+    /// 這一格是否使用主串流（預設是；部分 DVR 遠端主串流約 1 fps，可在進階功能改用子串流）
     func wantsMainStream(slot: Int) -> Bool {
-        // 分割畫面用子串流（流暢）；放大單一畫面時依設定改用主串流（預設開啟）。
-        // 進階功能可逐支攝影機指定主／子串流，優先於上述規則
-        if advancedFeatures, let r = gridSlots[slot], let v = cameraMainStream[r] { return v }
+        // 預設一律用主串流（高畫質）。進階功能可讓分割畫面改用子串流（流暢），
+        // 此時放大單一畫面依設定改用主串流；也可逐支攝影機指定主／子串流，優先於上述規則
+        guard advancedFeatures else { return true }
+        if let r = gridSlots[slot], let v = cameraMainStream[r] { return v }
+        if !gridSubStream { return true }
         return enlargedSlot == slot && useMainStreamWhenEnlarged
     }
 

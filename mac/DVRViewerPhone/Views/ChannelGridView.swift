@@ -231,7 +231,7 @@ private struct GridTile: View {
         .task(id: Key(channelID: channel.id, active: active && online, ready: device.webStreaming != nil, conn: ObjectIdentifier(device.connection))) {
             guard active, online, device.webStreaming != nil else { return }
             await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channel.id,
-                                               mainStream: false) { controller = $0 }
+                                               mainStream: true) { controller = $0 }
         }
     }
 

@@ -283,12 +283,13 @@ struct CameraWindowView: View {
     @Environment(AppStore.self) private var store
     let ref: CameraRef
     @State private var floating = false
-    @State private var mainStream = false
+    /// 進階功能才能改用子串流；預設主串流（高畫質）
+    @State private var mainStream = true
 
     var body: some View {
         Group {
             if let dev = store.device(ref.deviceID) {
-                VideoTile(ref: ref, device: dev, mainStream: store.advancedFeatures && mainStream,
+                VideoTile(ref: ref, device: dev, mainStream: !store.advancedFeatures || mainStream,
                           aspect: store.cameraAspect[ref] ?? .fit)
                     .navigationTitle(dev.displayName(ref.channelID))
             } else {

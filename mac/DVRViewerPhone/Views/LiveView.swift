@@ -20,7 +20,8 @@ struct LiveView: View {
     }
 
     @State private var controller = LiveTileController()
-    @AppStorage("phone.live.mainStream") private var mainStream = false
+    /// 預設高畫質（主串流）；網路慢時可切到流暢
+    @AppStorage("phone.live.mainStream") private var mainStream = true
     @AppStorage("phone.live.audio") private var audioOn = false
     @State private var showControls = true
     /// 旁白使用者沒辦法用「點一下畫面」叫出控制列：開啟旁白時一律顯示

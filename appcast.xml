@@ -4,12 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.6.8</title>
-      <pubDate>Sat, 19 Dec 2026 05:29:20 GMT</pubDate>
-      <sparkle:version>49</sparkle:version>
-      <sparkle:shortVersionString>1.6.8</sparkle:shortVersionString>
+      <title>DVR Viewer 1.6.9</title>
+      <pubDate>Sat, 19 Dec 2026 05:38:14 GMT</pubDate>
+      <sparkle:version>50</sparkle:version>
+      <sparkle:shortVersionString>1.6.9</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.6.8
+      <description sparkle:format="markdown"><![CDATA[v1.6.9
+
+- 即時影像預設一律用高畫質（主串流），分割畫面也是。
+- 流暢模式（子串流）移到「設定 → 進階功能 →『分割畫面使用流暢的子串流』」：網路較慢，或某台 DVR 經網際網路觀看時分割畫面變卡，再開啟。
+- iPhone 版（測試中）：分割畫面、單一攝影機與回放預設也改為高畫質；附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝。
+
+v1.6.8
 
 - 放大單一畫面時，會先繼續顯示原本的畫面，等高畫質串流出畫面再換過去，不再先黑一下。
 - 縮回分割畫面、換頁再換回來、拖動格子換位置時，幾秒內回來的畫面會直接接上原本的串流，不用重新等畫面。
@@ -249,11 +255,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.8/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.8/DVR-Viewer-1.6.8.dmg" sparkle:edSignature="WohTIE6d3BW1ikyiX5JDilDmR3ABEFT4A1zY/ZUSC77GgMckq5G4lrb4fX1WJDxr8YsT95hkPkL5OdQfw8HCCw==" length="3254513" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.9/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.9/DVR-Viewer-1.6.9.dmg" sparkle:edSignature="YQXgiEgEdNGjxB6F2kECbVb+UE/bV8AqXv4A5nrpb/DWNaIbQ2TYyTMgRjYtED0RM0s5BGPoTzDPghD+FPFXDQ==" length="3255265" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 0IPkUJnA6E+sTczwosmvTG/kOOYKso5mEAMtndpPQzw+/s3T6JDtK9gpUgK6L2ClfMgNYNTILeKGMmIF6SEKBw==
-length: 16795
+edSignature: Rz0Gh+1FHsp5DCzzuub21ofpAFL1njE6mizdW6B+/4AGBDb2+PTK8WbNyrtBHWCd15bLW0KmVlCnA5DLRgbsDw==
+length: 17277
 -->
