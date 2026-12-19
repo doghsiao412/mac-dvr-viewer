@@ -4,12 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.6.11</title>
-      <pubDate>Sat, 19 Dec 2026 08:18:31 GMT</pubDate>
-      <sparkle:version>52</sparkle:version>
-      <sparkle:shortVersionString>1.6.11</sparkle:shortVersionString>
+      <title>DVR Viewer 1.6.12</title>
+      <pubDate>Sat, 19 Dec 2026 08:31:52 GMT</pubDate>
+      <sparkle:version>53</sparkle:version>
+      <sparkle:shortVersionString>1.6.12</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.6.11
+      <description sparkle:format="markdown"><![CDATA[v1.6.12
+
+- Mac 版改用固定的開發者憑證簽章：更新到這版時鑰匙圈會最後一次詢問密碼（請按「永遠允許」），之後再更新就不會每次都要重新輸入鑰匙圈密碼。
+- iPhone 版（測試中）：沒有變動；附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝。
+
+v1.6.11
 
 - 沒接攝影機的空頻道會自動略過：連上 DVR 後，沒有錄影、也沒有高畫質影像的頻道會被認出來，DVR 分割畫面不再排進去，側邊欄改成灰色並標「無影像」（仍可點開或拖進自訂畫面）。之後接上攝影機、開始錄影或有畫面時，會自動恢復。
 - 更正 1.6.10 的說明：那次「高畫質 5 秒沒有畫面就改用子串流」的情況，實際原因是空頻道只有子串流，並不是 DVR 限制高畫質路數。
@@ -266,11 +271,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.11/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.11/DVR-Viewer-1.6.11.dmg" sparkle:edSignature="KPXxhOSkcEbcrHhmRO0e5X3LSgnImOsdKuejc+mue32qvgbs/Gcb/4wx9WlPvqEDtruyO2YRL090j6gIl1jiAA==" length="3269063" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.12/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.12/DVR-Viewer-1.6.12.dmg" sparkle:edSignature="FO9sFLJy06/l0xL11iUWB+8uqRvjrL7sBzDoirJXyanP/ZdDJv1VrXIyQffySsTq08zPMwBelxzHD5pOOl/DAQ==" length="3279916" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: fNqH/bg65VDL7QGrENON6piz36s6K74kSurPsHmaGGKMv8mRFyNMtR3zbGcOV2CyOzf4Aj/kST0FqGw6JgzLBw==
-length: 18693
+edSignature: bjVvwXGX++XzVgRnKJPdgzMvqajolGWcEwU6zfgrRBG2er565+4+nScWqw+tRVzjjkw0DRZpiAbUyBWqgNt4Bw==
+length: 19049
 -->
