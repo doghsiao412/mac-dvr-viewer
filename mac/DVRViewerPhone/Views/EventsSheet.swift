@@ -6,6 +6,8 @@ struct EventsSheet: View {
     let events: [DVRConnection.RecordEvent]
     let loading: Bool
     let current: Date?
+    /// 顯示時間用的時區（DVR 的時區）
+    var timeZone: TimeZone = .current
     let onPick: (DVRConnection.RecordEvent) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var typeFilter: String?
@@ -23,7 +25,7 @@ struct EventsSheet: View {
                     onPick(e)
                     dismiss()
                 } label: {
-                    EventRow(event: e, current: current)
+                    EventRow(event: e, current: current, timeZone: timeZone)
                 }
                 .foregroundStyle(.primary)
             }
@@ -66,6 +68,7 @@ struct EventsSheet: View {
 struct EventRow: View {
     let event: DVRConnection.RecordEvent
     let current: Date?
+    var timeZone: TimeZone = .current
 
     private var isCurrent: Bool {
         guard let current, let end = event.end else { return false }
@@ -76,7 +79,7 @@ struct EventRow: View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2).fill(TimelineStyle.color(event.type)).frame(width: 4, height: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.start, format: .dateTime.hour().minute().second())
+                Text(event.start, format: .dateTime.hour().minute().second().inZone(timeZone))
                     .font(.body.monospacedDigit().weight(isCurrent ? .bold : .regular))
                 Text(TimelineStyle.typeName(event.type)).font(.caption).foregroundStyle(.secondary)
             }

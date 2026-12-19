@@ -24,6 +24,8 @@ struct ExportSheet: View {
     private let presets = [1, 5, 10, 30, 60]
 
     private var device: DeviceModel? { store.device(ref.deviceID) }
+    /// 時間以 DVR 的時區顯示與輸入（與回放畫面一致）
+    private var tz: TimeZone { device?.timeZone.timeZone(for: start) ?? .current }
     private var effectiveEnd: Date { custom ? end : start.addingTimeInterval(TimeInterval(minutes * 60)) }
 
     /// 範圍內實際有錄影的秒數（依時間軸資料）
@@ -81,7 +83,7 @@ struct ExportSheet: View {
                     }
                     if suggestedEnd != nil {
                         LabeledContent("精確範圍") {
-                            Text("\(start.formatted(.dateTime.hour().minute().second())) – \(effectiveEnd.formatted(.dateTime.hour().minute().second()))")
+                            Text("\(start.formatted(.dateTime.hour().minute().second().inZone(tz))) – \(effectiveEnd.formatted(.dateTime.hour().minute().second().inZone(tz)))")
                                 .monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
@@ -119,6 +121,7 @@ struct ExportSheet: View {
             .padding(16)
         }
         .frame(width: 520)
+        .environment(\.timeZone, tz)   // 開始時間的日期選擇器以 DVR 時區輸入
         .onAppear {
             selected = [ref.channelID]
             if let e = suggestedEnd, e > suggestedStart {
@@ -156,7 +159,7 @@ struct ExportSheet: View {
         // 依頻道順序建立下載工作（每支一個 MP4；超過上限的會排隊）
         for ch in dev.orderedChannels where selected.contains(ch.id) {
             let r = CameraRef(deviceID: dev.id, channelID: ch.id)
-            let name = ExportManager.suggestedName(device: dev.config.name, channel: store.name(of: r), start: start, end: e)
+            let name = ExportManager.suggestedName(device: dev.config.name, channel: store.name(of: r), start: start, end: e, timeZone: tz)
             var url = folder.appending(path: name)
             // 避免覆蓋既有檔案
             var n = 2
@@ -166,7 +169,7 @@ struct ExportSheet: View {
             }
             store.exports.start(connection: dev.connection, channelID: ch.id,
                                 title: "\(dev.config.name) · \(store.name(of: r))", start: start, end: e,
-                                mainStream: true, includeAudio: includeAudio, to: url) { job in
+                                mainStream: true, includeAudio: includeAudio, timeZone: tz, to: url) { job in
                 switch job.state {
                 case .done(let detail):
                     store.showToast("下載完成：\(job.url.lastPathComponent)")
@@ -222,6 +225,7 @@ struct ExportJobRow: View {
                 Text(job.title).font(.callout.weight(.medium))
                 Text("\(job.start, format: .dateTime.month().day().hour().minute()) – \(job.end, format: .dateTime.hour().minute())")
                     .font(.caption).foregroundStyle(.secondary)
+                    .environment(\.timeZone, job.timeZone)   // DVR 時區
                 switch job.state {
                 case .queued:
                     Text("排隊中（同一台 DVR 同時最多下載 \(ExportManager.perDeviceLimit) 路）")
@@ -278,7 +282,7 @@ struct ExportJobRow: View {
     private var progressText: String {
         var s = String(format: "%.0f%%", job.fraction * 100)
         if let t = job.mediaTime {
-            let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+            let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = job.timeZone
             s += " · 已到 \(f.string(from: t))"
         }
         if job.bytes > 0 { s += String(format: " · %.1f MB", Double(job.bytes) / 1e6) }

@@ -563,3 +563,5 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-19 | Mac 簽章與鑰匙圈：自簽憑證 vs Apple Development 憑證，改 CURRENT_PROJECT_VERSION 重編模擬更新 | ❌ 自簽：仍跳鑰匙圈（分割區為 cdhash）；✅ Apple Development：第一次允許後，重編再開不再詢問且正常連線所有 DVR。Sparkle 實際更新路徑 ⏳ 未實測 |
 | 2026-12-19 | 公司電腦以 Sparkle 從 1.6.11（臨時簽章）更新到 1.6.12（Apple Development 簽章） | ✅ 使用者實機：更新正常、鑰匙圈只問一次。1.6.12 之後刪除，改發 1.7；1.6.12 → 1.7 ✅ 使用者實機確認鑰匙圈完全沒有詢問 |
 | 2026-12-19 | 異常輸入不當掉（1.7.1）：SHFL FILETIME 最高位元、WebSocket 訊框負數／溢位長度、不合法主機名稱 | ✅ Mock：`MalformedInputTests` 通過（DVRKit 49 項全過）；Mac、iPhone 編譯成功。⏳ App 畫面與實體 DVR 未實測 |
+| 2026-12-19 | DVR 時區（POSIX TZ 解析、夏令時間規則、當地時間 ↔ UTC） | ✅ Mock：`DVRTimeZoneTests` 通過（60 種 DVR 時區皆可解析；11 個時區與系統時區表 2025–2027 逐小時比對一致）；DVRKit 60 項全過 |
+| 2026-12-19 | Mac 以東京時區（`TZ=Asia/Tokyo`）啟動連外網 DVR（CST-8） | ✅ 實體：回放顯示「時間以 DVR 時區（UTC+8）顯示」、日期 12/19；App 時間 18:30:48 與錄影 OSD 18:30:47 一致，時間軸錄影到 18:40（當時台灣 18:41）；即時格子時間與 OSD 一致。iPhone ⏳ 只確認編譯 |

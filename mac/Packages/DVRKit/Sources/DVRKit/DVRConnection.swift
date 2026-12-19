@@ -25,6 +25,12 @@ public actor DVRConnection {
     private var loginTask: Task<String, Error>?
     public private(set) var channels: [DVRChannel] = []
     public private(set) var info: DeviceInfo?
+    /// DVR 自己設定的時區（`queryTimeCfg`）。錄影清單、有錄影的日期是 DVR 當地時間，以此換算；
+    /// 讀不到（舊韌體、帳號沒權限）時為 nil，退回裝置時區
+    public private(set) var timeZone: DVRTimeZone?
+
+    /// 換算 DVR 當地時間用的時區：讀到 DVR 設定就用它，否則用裝置時區
+    public var effectiveTimeZone: DVRTimeZone { timeZone ?? DVRTimeZone.device }
     /// DVR 韌體是否支援 WebSocket 影像串流（較舊的 NVMS-9000 韌體只支援瀏覽器外掛／私有協定）
     public private(set) var supportsWebStreaming: Bool?
 
@@ -147,6 +153,7 @@ public actor DVRConnection {
             analogChannels: Int(caps["analogChlCount"] ?? "") ?? 0,
             ipChannels: Int(caps["ipChlMaxCount"] ?? "") ?? 0)
         channels = try await withSession { try await $0.channels() }
+        if let tz = try? await withSession({ try await $0.timeZoneSetting() }) { timeZone = tz }
         if detectedServicePort == nil {
             detectedServicePort = try? await withSession { try await $0.servicePortSetting() }
             // 尚未建立私有協定連線前才切換，避免中途換 Port
@@ -227,38 +234,37 @@ public actor DVRConnection {
         }
     }
 
-    /// 與指定日期最接近、有錄影的前後日期（DVR 本地日期，假設與 Mac 時區相同）
-    public func nearestRecordingDays(channelId: String, around day: Date, timeZone: TimeZone = .current) async throws -> (before: Date?, after: Date?) {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = timeZone
-        f.dateFormat = "yyyy-MM-dd"
-        let days = try await datesWithRecordings(channelId: channelId).compactMap { f.date(from: String($0.prefix(10))) }.sorted()
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = timeZone
-        let d = cal.startOfDay(for: day)
+    /// 與指定日期最接近、有錄影的前後日期（各為該 DVR 當地日期的 00:00）
+    public func nearestRecordingDays(channelId: String, around day: Date) async throws -> (before: Date?, after: Date?) {
+        let tz = effectiveTimeZone
+        let days = try await datesWithRecordings(channelId: channelId).compactMap { tz.startOfDay(fromLocalDate: $0) }.sorted()
+        let d = tz.startOfDay(for: day)
         return (days.last { $0 < d }, days.first { $0 > d })
     }
 
-    /// 指定日期（DVR 本地時間，假設與 Mac 時區相同）的錄影區段
-    public func recordRanges(channelId: String, day: Date, timeZone: TimeZone = .current) async throws -> [RecordRange] {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = timeZone
-        let start = cal.startOfDay(for: day)
-        let end = start.addingTimeInterval(86399)
-        let f = Self.formatter(timeZone)
+    /// `day` 所在的 DVR 當地日期（00:00 起到隔天 00:00 前）的錄影區段
+    public func recordRanges(channelId: String, day: Date) async throws -> [RecordRange] {
+        let tz = effectiveTimeZone
+        let (start, end) = Self.dayInterval(day, tz)
         let segs: [RecordSegment]
         do {
             segs = try await withSession {
-                try await $0.recordLog(channelId: channelId, start: f.string(from: start), end: f.string(from: end))
+                try await $0.recordLog(channelId: channelId, start: tz.localString(from: start), end: tz.localString(from: end))
             }
         } catch NVMSError.device(_, let code) where Self.noRecordErrors.contains(code) {
             return []
         }
         return segs.compactMap { s in
-            guard let a = f.date(from: s.start), let b = f.date(from: s.end) else { return nil }
+            guard let a = tz.date(fromLocalString: s.start), let b = tz.date(fromLocalString: s.end) else { return nil }
             return RecordRange(type: s.type, start: a, end: b)
         }.sorted { $0.start < $1.start }
+    }
+
+    /// DVR 當地日期的起點與最後一秒（夏令時間轉換日為 23 或 25 小時）
+    static func dayInterval(_ day: Date, _ tz: DVRTimeZone) -> (start: Date, end: Date) {
+        let start = tz.startOfDay(for: day)
+        let next = tz.startOfDay(for: start.addingTimeInterval(86400 + 3 * 3600))
+        return (start, next.addingTimeInterval(-1))
     }
 
     // MARK: - 事件（移動偵測等）
@@ -280,22 +286,20 @@ public actor DVRConnection {
     /// 指定日期的事件。
     /// 1. 錄影區段中非排程的類型（DVR 設定為移動偵測錄影時，每次移動都是一段）
     /// 2. 系統日誌的移動偵測警報（帳號有日誌權限時；可補上全天排程錄影時的移動事件）
-    public func events(channelIds: [String], day: Date, timeZone: TimeZone = .current) async -> [RecordEvent] {
+    public func events(channelIds: [String], day: Date) async -> [RecordEvent] {
         var out: [RecordEvent] = []
         for ch in channelIds {
-            let r = (try? await recordRanges(channelId: ch, day: day, timeZone: timeZone)) ?? []
+            let r = (try? await recordRanges(channelId: ch, day: day)) ?? []
             out += r.filter { $0.type.uppercased() != "SCHEDULE" }
                 .map { RecordEvent(channelId: ch, type: $0.type.uppercased(), start: $0.start, end: $0.end, source: .recording) }
         }
-        out += await logEvents(channelIds: Set(channelIds), day: day, timeZone: timeZone, existing: out)
+        out += await logEvents(channelIds: Set(channelIds), day: day, existing: out)
         return out.sorted { $0.start < $1.start }
     }
 
-    private func logEvents(channelIds: Set<String>, day: Date, timeZone: TimeZone, existing: [RecordEvent]) async -> [RecordEvent] {
+    private func logEvents(channelIds: Set<String>, day: Date, existing: [RecordEvent]) async -> [RecordEvent] {
         guard !alarmLogDenied else { return [] }
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = timeZone
-        let start = cal.startOfDay(for: day), end = start.addingTimeInterval(86399)
+        let (start, end) = Self.dayInterval(day, effectiveTimeZone)
         let utc = Self.formatter(TimeZone(identifier: "UTC")!)
         let types = ["LOG_ALARM_MOTION", "LOG_ALARM_SENSOR", "LOG_ALARM_INTELLIGENT"]
         var items: [AlarmLogItem] = []

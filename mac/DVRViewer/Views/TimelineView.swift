@@ -18,6 +18,8 @@ struct RecordTimeline: View {
     let ranges: [DVRConnection.RecordRange]
     let current: Date?
     let scale: TimelineScale
+    /// 顯示時間用的時區（DVR 的時區）
+    var timeZone: TimeZone = .current
     private var zoom: Double { scale.zoom }
     /// 下載範圍標記
     var markIn: Date? = nil
@@ -66,7 +68,7 @@ struct RecordTimeline: View {
 
                 // 互動時顯示目標時間
                 if interactiveCenter != nil {
-                    Text(c, format: .dateTime.hour().minute().second())
+                    Text(c, format: .dateTime.hour().minute().second().inZone(timeZone))
                         .font(.caption.monospacedDigit().weight(.bold))
                         .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Self.playhead, in: RoundedRectangle(cornerRadius: 5))

@@ -764,9 +764,10 @@ final class AppStore {
         return dir
     }
 
-    func saveSnapshot(_ pb: CVPixelBuffer?, name: String, time: Date?) {
+    func saveSnapshot(_ pb: CVPixelBuffer?, name: String, time: Date?, timeZone: TimeZone = .current) {
         guard let pb else { showToast("目前沒有畫面可截圖"); return }
         let f = DateFormatter()
+        f.timeZone = timeZone   // 檔名時間與錄影畫面上的時間一致（DVR 時區）
         f.dateFormat = "yyyyMMdd-HHmmss"
         let safe = name.replacingOccurrences(of: "/", with: "-")
         let url = Self.snapshotFolder.appending(path: "\(safe)-\(f.string(from: time ?? Date())).jpg")

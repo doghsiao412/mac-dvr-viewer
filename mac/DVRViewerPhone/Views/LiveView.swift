@@ -211,6 +211,7 @@ struct LiveView: View {
 
             if let t = controller.lastFrameTime {
                 Text(t, format: .dateTime.hour().minute().second())
+                    .environment(\.timeZone, device.timeZone.timeZone(for: t))   // 與畫面上 DVR 的時間一致
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
             }

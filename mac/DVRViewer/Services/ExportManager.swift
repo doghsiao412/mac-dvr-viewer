@@ -24,17 +24,20 @@ final class ExportManager {
         let url: URL
         let start: Date
         let end: Date
+        /// 顯示時間用的時區（DVR 的時區）
+        let timeZone: TimeZone
         var fraction: Double = 0
         var mediaTime: Date?
         var bytes: Int64 = 0
         var state: State = .queued
         fileprivate var task: Task<Void, Never>?
 
-        init(title: String, url: URL, start: Date, end: Date) {
+        init(title: String, url: URL, start: Date, end: Date, timeZone: TimeZone = .current) {
             self.title = title
             self.url = url
             self.start = start
             self.end = end
+            self.timeZone = timeZone
         }
 
         /// 進行中或排隊中
@@ -73,8 +76,11 @@ final class ExportManager {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     }
 
-    static func suggestedName(device: String, channel: String, start: Date, end: Date) -> String {
+    /// 檔名的時間用 DVR 的時區（與錄影畫面上的時間一致）
+    static func suggestedName(device: String, channel: String, start: Date, end: Date, timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = timeZone
         f.dateFormat = "yyyyMMdd-HHmmss"
         let mins = max(Int((end.timeIntervalSince(start) / 60).rounded()), 1)
         let safe = { (s: String) in s.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") }
@@ -83,8 +89,9 @@ final class ExportManager {
 
     @discardableResult
     func start(connection: DVRConnection, channelID: String, title: String, start: Date, end: Date,
-               mainStream: Bool, includeAudio: Bool = true, to url: URL, onFinish: @escaping @MainActor (Job) -> Void) -> Job {
-        let job = Job(title: title, url: url, start: start, end: end)
+               mainStream: Bool, includeAudio: Bool = true, timeZone: TimeZone = .current, to url: URL,
+               onFinish: @escaping @MainActor (Job) -> Void) -> Job {
+        let job = Job(title: title, url: url, start: start, end: end, timeZone: timeZone)
         jobs.insert(job, at: 0)
         let key = ObjectIdentifier(connection)
         job.task = Task { @MainActor in

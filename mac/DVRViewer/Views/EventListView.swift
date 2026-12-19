@@ -14,6 +14,8 @@ struct EventListView: View {
 
     let items: [Item]
     let loading: Bool
+    /// 顯示時間用的時區（DVR 的時區）
+    var timeZone: TimeZone = .current
     /// 是否有多支攝影機（4 分割）：列出攝影機名稱與篩選
     let multiCamera: Bool
     /// 有任何一台 DVR 的帳號沒有日誌權限
@@ -98,7 +100,7 @@ struct EventListView: View {
         return HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 2).fill(RecordTimeline.color(e.type)).frame(width: 4, height: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.start, format: .dateTime.hour().minute().second())
+                Text(e.start, format: .dateTime.hour().minute().second().inZone(timeZone))
                     .font(.body.monospacedDigit().weight(.medium))
                 HStack(spacing: 6) {
                     Text(PlaybackView.typeName(e.type))

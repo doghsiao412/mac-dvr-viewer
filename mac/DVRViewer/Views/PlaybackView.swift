@@ -6,7 +6,9 @@ struct PlaybackView: View {
     @State private var controller = MultiPlaybackController()
     /// 上次開始播放的格子組合與日期：只換選取的格子時不重新播放
     @State private var lastStart: StartKey?
-    @State private var day = Calendar.current.startOfDay(for: Date())
+    @State private var day = DVRTimeZone.device.today
+    /// `day` 是以哪個時區算出的（換成 DVR 時區時保留日曆上的日期）
+    @State private var dayZone = DVRTimeZone.device
     @State private var ranges: [DVRConnection.RecordRange] = []
     @State private var loadingRanges = false
     @State private var rangeError: String?
@@ -39,6 +41,12 @@ struct PlaybackView: View {
     private struct StartKey: Equatable { let grid: [CameraRef?]; let day: Date }
     private struct EventKey: Hashable { let grid: [CameraRef?]; let day: Date; let conns: [ObjectIdentifier] }
 
+    /// 選取頻道所屬 DVR 的時區：日期、時間軸、時間顯示都以它為準（與錄影畫面上的時間一致）
+    private var playbackDevice: DeviceModel? { store.playbackRef.flatMap { store.device($0.deviceID) } }
+    private var zone: DVRTimeZone { playbackDevice?.timeZone ?? .device }
+    /// 顯示用的時區（該日 DVR 的時差）
+    private var tz: TimeZone { zone.timeZone(for: day) }
+
     /// 標記的範圍（起點與終點都有時）
     private var markedRange: ClosedRange<Date>? {
         guard let a = markIn, let b = markOut, a != b else { return nil }
@@ -57,6 +65,15 @@ struct PlaybackView: View {
             await loadEvents()
         }
         .onChange(of: day) { markIn = nil; markOut = nil }
+        // 第一次顯示、換到另一個時區的 DVR、或連線後才讀到 DVR 時區：保留日曆上的日期
+        .onChange(of: zone, initial: true) { _, new in
+            guard new != dayZone else { return }
+            day = new.sameCalendarDay(as: day, from: dayZone)
+            dayZone = new
+        }
+        // Text(_:format:) 的時區取自環境（會蓋過格式本身的設定）：整個回放畫面以 DVR 時區顯示
+        .environment(\.timeZone, tz)
+        .onChange(of: tz, initial: true) { _, z in transcript.timeZone = z }
         .onChange(of: controller.currentTime) { _, t in if let t { followDay(t) } }
         .focusedSceneValue(\.playbackActions, playbackActions)
         #if DEBUG
@@ -158,15 +175,20 @@ struct PlaybackView: View {
                 Text("請在左側選擇要回放的頻道").foregroundStyle(.secondary)
             }
             Spacer()
+            if let notice = playbackDevice?.timeZoneNotice {
+                Label(notice, systemImage: "globe.asia.australia")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .help("這台 DVR 的時區與這台 Mac 不同；回放的日期、時間軸、事件與下載的時間都以 DVR 的時區為準，與錄影畫面上的時間一致")
+            }
             Button { shiftDay(-1) } label: { Image(systemName: "chevron.left") }
                 .buttonStyle(.borderless)
                 .help("前一天")
-            PlaybackDatePicker(selection: $day, isPresented: $showCalendar)
+            PlaybackDatePicker(selection: $day, isPresented: $showCalendar, timeZone: tz)
             Button { shiftDay(1) } label: { Image(systemName: "chevron.right") }
                 .buttonStyle(.borderless)
                 .help("後一天")
-                .disabled(day >= Calendar.current.startOfDay(for: Date()))
-            Button("今天") { day = Calendar.current.startOfDay(for: Date()) }
+                .disabled(day >= zone.today)
+            Button("今天") { day = zone.today }
                 .buttonStyle(.glass)
         }
     }
@@ -281,19 +303,19 @@ struct PlaybackView: View {
         VStack(spacing: 8) {
             Image(systemName: "calendar.badge.exclamationmark").font(.title)
             Text("DVR 在這一天沒有此攝影機的錄影").font(.headline)
-            Text(day, format: .dateTime.year().month().day().weekday())
+            Text(day, format: .dateTime.year().month().day().weekday().inZone(tz))
                 .font(.caption).foregroundStyle(.secondary)
             if nearby.before != nil || nearby.after != nil {
                 HStack(spacing: 10) {
                     if let b = nearby.before {
                         Button { day = b } label: {
-                            Label { Text(b, format: .dateTime.month().day()) } icon: { Image(systemName: "chevron.left") }
+                            Label { Text(b, format: .dateTime.month().day().inZone(tz)) } icon: { Image(systemName: "chevron.left") }
                         }
                         .help("前往前一個有錄影的日期")
                     }
                     if let a = nearby.after {
                         Button { day = a } label: {
-                            Label { Text(a, format: .dateTime.month().day()) } icon: { Image(systemName: "chevron.right") }
+                            Label { Text(a, format: .dateTime.month().day().inZone(tz)) } icon: { Image(systemName: "chevron.right") }
                         }
                         .labelStyle(.titleAndIcon)
                         .environment(\.layoutDirection, .rightToLeft)
@@ -325,7 +347,7 @@ struct PlaybackView: View {
 
     private var controls: some View {
         VStack(spacing: 4) {
-            PlaybackTimeline(controller: controller, day: day, ranges: ranges, scale: timelineScale,
+            PlaybackTimeline(controller: controller, day: day, timeZone: tz, ranges: ranges, scale: timelineScale,
                            markIn: markIn, markOut: markOut,
                            markers: events.filter { $0.ref == store.playbackRef && $0.event.source == .log }.map(\.event.start),
                            onSelect: { a, b in markIn = a; markOut = b }) { t in
@@ -372,7 +394,7 @@ struct PlaybackView: View {
     /// 左側：目前時間與圖例／標記範圍
     private var timeInfo: some View {
         VStack(alignment: .leading, spacing: 2) {
-            PlaybackTimeDisplay(controller: controller)
+            PlaybackTimeDisplay(controller: controller, timeZone: tz)
             if markIn != nil || markOut != nil {
                 markSummary
             } else {
@@ -450,7 +472,7 @@ struct PlaybackView: View {
                 .help("移動偵測等事件清單（E）")
                 .keyboardShortcut("e", modifiers: [])
                 .popover(isPresented: $showEvents, arrowEdge: .top) {
-                    EventListView(items: events, loading: loadingEvents,
+                    EventListView(items: events, loading: loadingEvents, timeZone: tz,
                                   multiCamera: store.playbackLayout > 1,
                                   logDenied: eventLogDenied,
                                   name: { store.name(of: $0) },
@@ -498,11 +520,11 @@ struct PlaybackView: View {
             Image(systemName: "bracket.square.left.fill").foregroundStyle(RecordTimeline.markColor)
             Group {
                 if let r = markedRange {
-                    Text("\(r.lowerBound.formatted(.dateTime.hour().minute().second()))–\(r.upperBound.formatted(.dateTime.hour().minute().second()))（\(EventListView.duration(r.upperBound.timeIntervalSince(r.lowerBound)))）")
+                    Text("\(r.lowerBound.formatted(.dateTime.hour().minute().second().inZone(tz)))–\(r.upperBound.formatted(.dateTime.hour().minute().second().inZone(tz)))（\(EventListView.duration(r.upperBound.timeIntervalSince(r.lowerBound)))）")
                 } else if let a = markIn {
-                    Text("起點 \(a.formatted(.dateTime.hour().minute().second()))，再按 O 設終點")
+                    Text("起點 \(a.formatted(.dateTime.hour().minute().second().inZone(tz)))，再按 O 設終點")
                 } else if let b = markOut {
-                    Text("終點 \(b.formatted(.dateTime.hour().minute().second()))，再按 I 設起點")
+                    Text("終點 \(b.formatted(.dateTime.hour().minute().second().inZone(tz)))，再按 I 設起點")
                 }
             }
             .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
@@ -570,14 +592,14 @@ struct PlaybackView: View {
     /// 先把「已開始播放的組合」記成新的一天，載入時只更新錄影範圍，所有格子繼續播、不中斷
     private func followDay(_ t: Date) {
         guard controller.phase == .playing, lastStart?.day == day,
-              !Calendar.current.isDate(t, inSameDayAs: day) else { return }
-        let d = Calendar.current.startOfDay(for: t)
+              !zone.isSameDay(t, day) else { return }
+        let d = zone.startOfDay(for: t)
         lastStart = StartKey(grid: store.playbackGrid, day: d)
         day = d
     }
 
     private func shiftDay(_ d: Int) {
-        if let n = Calendar.current.date(byAdding: .day, value: d, to: day) { day = n }
+        day = zone.day(day, adding: d)
     }
 
     private func loadRanges() async {
@@ -606,7 +628,7 @@ struct PlaybackView: View {
             // 自動從當日第一段錄影開始（今天則從 10 分鐘前開始）；錄影段從前一天開始時從當天 00:00 播
             if let first = r.first {
                 var start = max(first.start, day)
-                if Calendar.current.isDateInToday(day), let last = r.last {
+                if day == zone.today, let last = r.last {
                     start = max(start, min(last.end, Date()).addingTimeInterval(-600))
                 }
                 startOrSeek(start)
@@ -670,7 +692,7 @@ struct PlaybackView: View {
     private func snapshot() {
         guard let ref = store.playbackRef else { return }
         store.saveSnapshot(controller.renderer.lastPixelBuffer, name: store.name(of: ref) + "-回放",
-                           time: controller.renderer.lastTime)
+                           time: controller.renderer.lastTime, timeZone: tz)
     }
 }
 
@@ -684,12 +706,13 @@ private extension View {
 /// 播放位置每秒更新多次：只讓時間文字與時間軸觀察它，避免整頁和選單持續重建。
 private struct PlaybackTimeDisplay: View {
     let controller: MultiPlaybackController
+    let timeZone: TimeZone
 
     var body: some View {
         if let t = controller.currentTime {
-            Text(t, format: .dateTime.hour().minute().second())
+            Text(t, format: .dateTime.hour().minute().second().inZone(timeZone))
                 .font(.title3.monospacedDigit().weight(.semibold))
-            Text(t, format: .dateTime.year().month().day())
+            Text(t, format: .dateTime.year().month().day().inZone(timeZone))
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -698,6 +721,7 @@ private struct PlaybackTimeDisplay: View {
 private struct PlaybackTimeline: View {
     let controller: MultiPlaybackController
     let day: Date
+    let timeZone: TimeZone
     let ranges: [DVRConnection.RecordRange]
     let scale: TimelineScale
     let markIn: Date?
@@ -708,7 +732,7 @@ private struct PlaybackTimeline: View {
 
     var body: some View {
         RecordTimeline(day: day, ranges: ranges, current: controller.currentTime, scale: scale,
-                       markIn: markIn, markOut: markOut, markers: markers,
+                       timeZone: timeZone, markIn: markIn, markOut: markOut, markers: markers,
                        onSelect: onSelect, onSeek: onSeek)
     }
 }

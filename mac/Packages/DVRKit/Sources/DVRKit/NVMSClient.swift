@@ -229,6 +229,11 @@ public actor NVMSClient {
         try await call("queryTimeCfg").flatContent()
     }
 
+    /// DVR 的時區設定（`queryTimeCfg` 的 `timezoneInfo`，依 DVR 網頁 js/app/System/dateAndTime.js）
+    public func timeZoneSetting() async throws -> DVRTimeZone? {
+        DVRTimeZone(timeConfig: try await call("queryTimeCfg"))
+    }
+
     /// 頻道清單（`queryNodeList`，nodeType=chls）
     public func channels() async throws -> [DVRChannel] {
         let body = Self.request(

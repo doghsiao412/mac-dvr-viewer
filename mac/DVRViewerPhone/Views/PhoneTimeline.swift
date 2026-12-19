@@ -9,6 +9,8 @@ import SwiftUI
 /// - 點一下：跳到點擊位置的時間
 struct PhoneTimeline: View {
     let day: Date
+    /// 顯示時間用的時區（DVR 的時區）
+    var timeZone: TimeZone = .current
     let ranges: [DVRConnection.RecordRange]
     let current: Date?
     var markers: [Date] = []
@@ -41,7 +43,7 @@ struct PhoneTimeline: View {
                 .allowsHitTesting(false)
 
                 if interactiveCenter != nil {
-                    Text(c, format: .dateTime.hour().minute().second())
+                    Text(c, format: .dateTime.hour().minute().second().inZone(timeZone))
                         .font(.subheadline.monospacedDigit().weight(.bold))
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(TimelineStyle.playhead, in: .rect(cornerRadius: 6))

@@ -202,6 +202,7 @@ struct VideoTile: View {
             }
             if let t = controller.lastFrameTime {
                 Text(t, format: .dateTime.hour().minute().second()).monospacedDigit().foregroundStyle(.white.opacity(0.85))
+                    .environment(\.timeZone, device.timeZone.timeZone(for: t))   // 與畫面上 DVR 的時間一致
             }
             if zoom > 1.01 { Text(String(format: "%.1f×", zoom)).foregroundStyle(.yellow) }
         }
@@ -233,7 +234,8 @@ struct VideoTile: View {
 
     private func takeSnapshot() {
         store.saveSnapshot(controller.renderer.lastPixelBuffer, name: device.displayName(ref.channelID),
-                           time: controller.renderer.lastTime)
+                           time: controller.renderer.lastTime,
+                           timeZone: device.timeZone.timeZone(for: controller.renderer.lastTime ?? Date()))
     }
 
     /// 支援雲台、且畫面夠大（放大或單一畫面）時才提供雲台控制

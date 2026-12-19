@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class TranscriptModel {
+    /// 時間以 DVR 的時區顯示（由回放畫面設定）
+    var timeZone: TimeZone = .current
     enum Phase: Equatable {
         case idle
         case running(fraction: Double, lines: Int)
@@ -120,8 +122,10 @@ final class TranscriptModel {
     func plainText(title: String) -> String {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
+        f.timeZone = timeZone
         let d = DateFormatter()
         d.dateFormat = "yyyy/MM/dd HH:mm:ss"
+        d.timeZone = timeZone
         var out = "\(title)\n"
         if let r = range { out += "\(d.string(from: r.lowerBound)) – \(f.string(from: r.upperBound))\n" }
         out += "（此為Mac語音轉錄及本地Apple Intelligence潤飾或摘要，會受到原始語音品質影響，內容需謹慎核對）\n\n"
@@ -157,7 +161,7 @@ struct TranscriptPanel: View {
     static let maxDuration: TimeInterval = 60 * 60
 
     private var time: DateFormatter {
-        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; f.timeZone = model.timeZone; return f
     }
 
     /// 要轉錄的範圍：有標記用標記，否則目前時間往前 N 分鐘
@@ -397,7 +401,7 @@ struct TranscriptPanel: View {
     private func save() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
-        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; f.timeZone = model.timeZone
         panel.nameFieldStringValue = "\(title.replacingOccurrences(of: "：", with: "-"))-\(model.range.map { f.string(from: $0.lowerBound) } ?? "").txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? model.plainText(title: title).write(to: url, atomically: true, encoding: .utf8)

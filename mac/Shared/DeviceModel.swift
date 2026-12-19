@@ -33,6 +33,8 @@ final class DeviceModel: Identifiable {
     /// 只存在這台機器（UserDefaults），不進同步檔。DVR 分割畫面會略過，側邊欄顯示灰色。
     private(set) var emptyChannels: Set<String> = []
     private(set) var info: DVRConnection.DeviceInfo?
+    /// DVR 自己設定的時區（連線後讀取；nil＝尚未讀到或韌體不提供）
+    private(set) var dvrTimeZone: DVRTimeZone?
     /// 支援雲台的頻道
     private(set) var ptzChannels: Set<String> = []
     /// nil = 未知；false = 韌體不支援 WebSocket 影像串流
@@ -110,6 +112,7 @@ final class DeviceModel: Identifiable {
                 let conn = connection
                 channels = try await conn.connect()
                 info = await conn.info
+                dvrTimeZone = await conn.timeZone
                 await adoptDetectedServicePort(conn)
                 // 已知的韌體類型不覆蓋成未知（避免所有畫面停下來）
                 if let w = await conn.supportsWebStreaming { webStreaming = w }
@@ -171,6 +174,17 @@ final class DeviceModel: Identifiable {
             return k.localizedDescription
         }
         return e.localizedDescription
+    }
+
+    // MARK: - 時區
+
+    /// 回放、事件、下載的日期與時間一律以 DVR 的時區為準（與錄影畫面上的時間一致）；讀不到時用裝置時區
+    var timeZone: DVRTimeZone { dvrTimeZone ?? .device }
+
+    /// DVR 時區與這台裝置不同時的提示，例如「時間以 DVR 時區（UTC+8）顯示」
+    var timeZoneNotice: String? {
+        guard let z = dvrTimeZone, z.differs(from: .current) else { return nil }
+        return "時間以 DVR 時區（\(z.label())）顯示"
     }
 
     // MARK: - 頻道顯示

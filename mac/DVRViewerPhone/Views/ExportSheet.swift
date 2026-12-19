@@ -12,6 +12,8 @@ struct ExportSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var start = Date()
+    /// 時間以 DVR 的時區顯示與輸入（與回放畫面一致）
+    private var tz: TimeZone { device.timeZone.timeZone(for: start) }
     @State private var seconds: Int = 60
     @State private var highQuality = false
     @State private var includeAudio = true
@@ -95,11 +97,12 @@ struct ExportSheet: View {
         Section {
             LabeledContent("攝影機", value: device.displayName(channelID))
             DatePicker("開始時間", selection: $start, displayedComponents: [.date, .hourAndMinute])
+                .environment(\.timeZone, tz)   // 以 DVR 時區輸入
             Picker("長度", selection: $seconds) {
                 ForEach(lengths, id: \.self) { Text(Self.lengthText($0)).tag($0) }
             }
         } footer: {
-            Text("\(start, format: .dateTime.hour().minute().second()) – \(start.addingTimeInterval(TimeInterval(seconds)), format: .dateTime.hour().minute().second())")
+            Text("\(start, format: .dateTime.hour().minute().second().inZone(tz)) – \(start.addingTimeInterval(TimeInterval(seconds)), format: .dateTime.hour().minute().second().inZone(tz))")
         }
         Section {
             Picker("畫質", selection: $highQuality) {
@@ -115,6 +118,8 @@ struct ExportSheet: View {
     private func begin() {
         let name = device.displayName(channelID).replacingOccurrences(of: "/", with: "-")
         let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = tz   // 檔名時間與錄影畫面上的時間一致（DVR 時區）
         f.dateFormat = "yyyyMMdd_HHmmss"
         let dir = FileManager.default.temporaryDirectory.appending(path: "Exports", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

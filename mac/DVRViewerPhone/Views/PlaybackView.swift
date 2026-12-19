@@ -15,7 +15,9 @@ struct PlaybackView: View {
     }
 
     @State private var controller = PlaybackController()
-    @State private var day = Calendar.current.startOfDay(for: Date())
+    @State private var day = DVRTimeZone.device.today
+    /// `day` 是以哪個時區算出的（換成 DVR 時區時保留日曆上的日期）
+    @State private var dayZone = DVRTimeZone.device
     @State private var ranges: [DVRConnection.RecordRange] = []
     @State private var loadingRanges = false
     @State private var rangeError: String?
@@ -56,7 +58,19 @@ struct PlaybackView: View {
     private var inlineEvents: Bool {
         !landscape && !wide && size.height - (size.width - 32) * 9 / 16 - 230 > 110
     }
-    private var isToday: Bool { Calendar.current.isDateInToday(day) }
+    private var isToday: Bool { day == zone.today }
+    /// 日期、時間軸、時間顯示都以 DVR 的時區為準（與錄影畫面上的時間一致）
+    private var zone: DVRTimeZone { device.timeZone }
+    private var tz: TimeZone { zone.timeZone(for: day) }
+
+    /// DVR 時區與這支 iPhone 不同時的提示
+    @ViewBuilder private var zoneNotice: some View {
+        if let n = device.timeZoneNotice {
+            Label(n, systemImage: "globe.asia.australia")
+                .font(.caption2).foregroundStyle(.secondary)
+                .accessibilityLabel("\(n)：回放的日期、時間軸與事件時間都以 DVR 的時區為準")
+        }
+    }
 
     enum SheetKind: String, Identifiable {
         case events, export
@@ -131,6 +145,7 @@ struct PlaybackView: View {
                         .frame(maxWidth: 300, alignment: .trailing)
                     }
                     .disabled(ranges.isEmpty)
+                    zoneNotice
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 4)
@@ -152,6 +167,7 @@ struct PlaybackView: View {
                             .minimumScaleFactor(0.7)
                     }
                     .padding(.horizontal)
+                    zoneNotice.padding(.horizontal)
                     if inlineEvents {
                         eventList
                     } else {
@@ -183,7 +199,7 @@ struct PlaybackView: View {
         .sheet(item: $sheet) { kind in
             switch kind {
             case .events:
-                EventsSheet(events: events, loading: loadingEvents, current: controller.currentTime) { e in
+                EventsSheet(events: events, loading: loadingEvents, current: controller.currentTime, timeZone: tz) { e in
                     // 事件錄影從開頭播；日誌事件（連續錄影中）提早 3 秒
                     startOrSeek(e.source == .log ? e.start.addingTimeInterval(-3) : e.start, snap: false)
                 }
@@ -213,11 +229,20 @@ struct PlaybackView: View {
                 channelID = c.channelID
                 if let t = nav.playbackTime {
                     initialResume = t
-                    day = Calendar.current.startOfDay(for: t)
+                    day = zone.startOfDay(for: t)
+                    dayZone = zone
                 }
             }
         }
         .onChange(of: channelID, initial: true) { _, id in nav?.playbackChannel = CameraRef(deviceID: device.id, channelID: id) }
+        // 第一次顯示、或連線後才讀到 DVR 時區：保留日曆上的日期
+        .onChange(of: zone, initial: true) { _, new in
+            guard new != dayZone else { return }
+            day = new.sameCalendarDay(as: day, from: dayZone)
+            dayZone = new
+        }
+        // Text(_:format:) 的時區取自環境（會蓋過格式本身的設定）：整個回放畫面以 DVR 時區顯示
+        .environment(\.timeZone, tz)
         .onChange(of: controller.currentTime) { _, t in
             guard let t else { return }
             nav?.playbackTime = t
@@ -256,10 +281,10 @@ struct PlaybackView: View {
                 Text("這天沒有錄影")
                 HStack {
                     if let b = nearby.before {
-                        Button { day = b } label: { Text("← \(b, format: .dateTime.month().day())") }
+                        Button { day = b } label: { Text("← \(b, format: .dateTime.month().day().inZone(tz))") }
                     }
                     if let a = nearby.after {
-                        Button { day = a } label: { Text("\(a, format: .dateTime.month().day()) →") }
+                        Button { day = a } label: { Text("\(a, format: .dateTime.month().day().inZone(tz)) →") }
                     }
                 }
                 .buttonStyle(.bordered).tint(.white)
@@ -295,7 +320,7 @@ struct PlaybackView: View {
                         Button {
                             startOrSeek(e.source == .log ? e.start.addingTimeInterval(-3) : e.start, snap: false)
                         } label: {
-                            EventRow(event: e, current: controller.currentTime)
+                            EventRow(event: e, current: controller.currentTime, timeZone: tz)
                         }
                         .buttonStyle(.plain)
                     }
@@ -314,7 +339,7 @@ struct PlaybackView: View {
     private var timeText: some View {
         Group {
             if let t = controller.currentTime {
-                Text(t, format: .dateTime.hour().minute().second())
+                Text(t, format: .dateTime.hour().minute().second().inZone(tz))
             } else {
                 Text("--:--:--")
             }
@@ -323,7 +348,7 @@ struct PlaybackView: View {
     }
 
     private var timeline: some View {
-        PhoneTimeline(day: day, ranges: ranges, current: controller.currentTime,
+        PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
                       markers: events.filter { $0.source == .log }.map(\.start), zoom: $zoom) { t in
             startOrSeek(t)
         }
@@ -399,9 +424,10 @@ struct PlaybackView: View {
             Button { shiftDay(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44) }
                 .accessibilityLabel("前一天")
             Spacer()
-            DatePicker("日期", selection: Binding(get: { day }, set: { day = Calendar.current.startOfDay(for: $0) }),
+            DatePicker("日期", selection: Binding(get: { day }, set: { day = zone.startOfDay(for: $0) }),
                        in: ...Date(), displayedComponents: .date)
                 .labelsHidden()
+                .environment(\.timeZone, tz)   // 以 DVR 時區選日期
             Spacer()
             Button { shiftDay(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44) }
                 .disabled(isToday)
@@ -414,9 +440,10 @@ struct PlaybackView: View {
         HStack(spacing: 0) {
             Button { shiftDay(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 36, minHeight: 44) }
                 .accessibilityLabel("前一天")
-            DatePicker("日期", selection: Binding(get: { day }, set: { day = Calendar.current.startOfDay(for: $0) }),
+            DatePicker("日期", selection: Binding(get: { day }, set: { day = zone.startOfDay(for: $0) }),
                        in: ...Date(), displayedComponents: .date)
                 .labelsHidden()
+                .environment(\.timeZone, tz)   // 以 DVR 時區選日期
             Button { shiftDay(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 36, minHeight: 44) }
                 .disabled(isToday)
                 .accessibilityLabel("後一天")
@@ -435,7 +462,7 @@ struct PlaybackView: View {
     // MARK: - 動作
 
     private func shiftDay(_ d: Int) {
-        if let n = Calendar.current.date(byAdding: .day, value: d, to: day) { day = n }
+        day = zone.day(day, adding: d)
     }
 
     private func loadRanges() async {
@@ -508,8 +535,8 @@ struct PlaybackView: View {
     /// 播放時間跨過午夜（往後播到隔天，或倒退到前一天）：日期直接換過去
     private func followDay(_ t: Date) {
         guard controller.phase == .playing, loadedDay == day,
-              !Calendar.current.isDate(t, inSameDayAs: day) else { return }
-        let d = Calendar.current.startOfDay(for: t)
+              !zone.isSameDay(t, day) else { return }
+        let d = zone.startOfDay(for: t)
         followedDay = d
         day = d
     }

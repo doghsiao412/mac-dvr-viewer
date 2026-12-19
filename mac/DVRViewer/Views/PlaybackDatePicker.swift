@@ -6,12 +6,14 @@ import SwiftUI
 struct PlaybackDatePicker: View {
     @Binding var selection: Date
     @Binding var isPresented: Bool
+    /// 日期以這個時區計算（DVR 的時區）
+    var timeZone: TimeZone = .current
 
     var body: some View {
         Button { isPresented.toggle() } label: {
             HStack(spacing: 7) {
                 Image(systemName: "calendar")
-                Text(selection, format: .dateTime.year().month(.twoDigits).day(.twoDigits).weekday(.abbreviated))
+                Text(selection, format: .dateTime.year().month(.twoDigits).day(.twoDigits).weekday(.abbreviated).inZone(timeZone))
                     .monospacedDigit()
                 Image(systemName: "chevron.down").font(.caption2)
             }
@@ -20,8 +22,8 @@ struct PlaybackDatePicker: View {
         .buttonStyle(.borderless)
         .help("選擇回放日期")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-            PlaybackCalendarPopover(selection: selection) { date in
-                selection = PlaybackCalendarMonth.calendar.startOfDay(for: date)
+            PlaybackCalendarPopover(selection: selection, timeZone: timeZone) { date in
+                selection = PlaybackCalendarMonth.calendar(timeZone).startOfDay(for: date)
                 isPresented = false
             }
         }
@@ -29,17 +31,17 @@ struct PlaybackDatePicker: View {
 }
 
 struct PlaybackCalendarMonth {
-    static var calendar: Calendar {
+    static func calendar(_ tz: TimeZone) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
+        calendar.timeZone = tz
         return calendar
     }
 
     let start: Date
     let days: [Date?]
 
-    init(containing date: Date) {
-        let calendar = Self.calendar
+    init(containing date: Date, timeZone: TimeZone) {
+        let calendar = Self.calendar(timeZone)
         let parts = calendar.dateComponents([.year, .month], from: date)
         let monthStart = calendar.date(from: parts)!
         start = monthStart
@@ -56,19 +58,20 @@ struct PlaybackCalendarMonth {
 
 struct PlaybackCalendarPopover: View {
     let selection: Date
+    let timeZone: TimeZone
     let onSelect: (Date) -> Void
     @State private var displayedMonth: Date
     private let columns = Array(repeating: GridItem(.fixed(40), spacing: 4), count: 7)
-    private var calendar: Calendar { PlaybackCalendarMonth.calendar }
+    private var calendar: Calendar { PlaybackCalendarMonth.calendar(timeZone) }
     private var today: Date { calendar.startOfDay(for: Date()) }
     private var year: Int { calendar.component(.year, from: displayedMonth) }
     private var month: Int { calendar.component(.month, from: displayedMonth) }
     private var currentYear: Int { calendar.component(.year, from: today) }
-    private var atLatestMonth: Bool { displayedMonth >= PlaybackCalendarMonth(containing: today).start }
+    private var atLatestMonth: Bool { displayedMonth >= PlaybackCalendarMonth(containing: today, timeZone: timeZone).start }
 
-    init(selection: Date, onSelect: @escaping (Date) -> Void) {
-        self.selection = selection; self.onSelect = onSelect
-        _displayedMonth = State(initialValue: PlaybackCalendarMonth(containing: selection).start)
+    init(selection: Date, timeZone: TimeZone, onSelect: @escaping (Date) -> Void) {
+        self.selection = selection; self.timeZone = timeZone; self.onSelect = onSelect
+        _displayedMonth = State(initialValue: PlaybackCalendarMonth(containing: selection, timeZone: timeZone).start)
     }
 
     var body: some View {
@@ -99,7 +102,7 @@ struct PlaybackCalendarPopover: View {
                 ForEach(Array(["日", "一", "二", "三", "四", "五", "六"].enumerated()), id: \.offset) { _, name in
                     Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary).frame(height: 22)
                 }
-                ForEach(Array(PlaybackCalendarMonth(containing: displayedMonth).days.enumerated()), id: \.offset) { _, date in
+                ForEach(Array(PlaybackCalendarMonth(containing: displayedMonth, timeZone: timeZone).days.enumerated()), id: \.offset) { _, date in
                     if let date { dayButton(date) } else { Color.clear.frame(width: 40, height: 38).accessibilityHidden(true) }
                 }
             }
@@ -108,7 +111,7 @@ struct PlaybackCalendarPopover: View {
             .help("上下滾動切換月份；點選日期開始回放")
             Divider()
             HStack {
-                Text("選取：\(selection.formatted(.dateTime.month().day().weekday()))")
+                Text("選取：\(selection.formatted(.dateTime.month().day().weekday().inZone(timeZone)))")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("今天") { onSelect(today) }.buttonStyle(.bordered)
@@ -135,19 +138,19 @@ struct PlaybackCalendarPopover: View {
         }
         .buttonStyle(.plain)
         .disabled(future)
-        .help(date.formatted(.dateTime.year().month().day().weekday()))
-        .accessibilityLabel(date.formatted(.dateTime.year().month().day().weekday()))
+        .help(date.formatted(.dateTime.year().month().day().weekday().inZone(timeZone)))
+        .accessibilityLabel(date.formatted(.dateTime.year().month().day().weekday().inZone(timeZone)))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func setMonth(year: Int, month: Int) {
         guard let date = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else { return }
-        displayedMonth = min(date, PlaybackCalendarMonth(containing: today).start)
+        displayedMonth = min(date, PlaybackCalendarMonth(containing: today, timeZone: timeZone).start)
     }
 
     private func shiftMonth(_ offset: Int) {
         guard let date = calendar.date(byAdding: .month, value: offset, to: displayedMonth) else { return }
-        displayedMonth = min(date, PlaybackCalendarMonth(containing: today).start)
+        displayedMonth = min(date, PlaybackCalendarMonth(containing: today, timeZone: timeZone).start)
     }
 }
 
