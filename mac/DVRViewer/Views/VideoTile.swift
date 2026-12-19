@@ -193,7 +193,12 @@ struct VideoTile: View {
         HStack(spacing: 6) {
             Text(device.displayName(ref.channelID)).fontWeight(.medium)
             if audioOn { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.yellow) }
-            if mainStream && store.advancedFeatures { Text("主").font(.caption2.weight(.semibold)).foregroundStyle(.tint) }
+            if controller.mainStreamLimited {
+                // DVR 主串流名額已滿，這格自動改用子串流
+                Text("子").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+            } else if mainStream && store.advancedFeatures {
+                Text("主").font(.caption2.weight(.semibold)).foregroundStyle(.tint)
+            }
             if let t = controller.lastFrameTime {
                 Text(t, format: .dateTime.hour().minute().second()).monospacedDigit().foregroundStyle(.white.opacity(0.85))
             }

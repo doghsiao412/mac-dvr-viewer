@@ -18,6 +18,8 @@ final class LiveTileController {
     private(set) var phase: Phase = .idle
     private(set) var lastFrameTime: Date?
     private(set) var audioUnsupported = false
+    /// 要求主串流，但 DVR 主串流名額已滿，已自動改用子串流
+    private(set) var mainStreamLimited = false
     private var player: LiveStreamPlayer?
     private var wantAudio = false
     private var volume: Float = 0.8
@@ -44,6 +46,7 @@ final class LiveTileController {
         let token = RunToken()
         current = token
         renderer.clear()
+        mainStreamLimited = false
         let p = LiveStreamPlayer(connection: connection, channelId: channelID, mainStream: mainStream)
         let r = renderer
         // 時間顯示只需約每秒更新數次：在解碼執行緒節流，不要每幀都切到主執行緒
@@ -65,6 +68,12 @@ final class LiveTileController {
                 case .undecodable(let why): self.phase = .undecodable(why)
                 case .stopped: self.phase = .idle
                 }
+            }
+        }
+        p.onMainStreamLimited = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, token.active else { return }
+                self.mainStreamLimited = true
             }
         }
         p.onAudioUnsupported = { [weak self] in

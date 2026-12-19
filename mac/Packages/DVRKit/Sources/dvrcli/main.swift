@@ -805,12 +805,12 @@ func runMuxTest(client: NVMSClient, channels: [DVRChannel], seconds: Int) async 
 }
 
 /// 同時開 N 個即時串流（經 DVRConnection，與 App 相同路徑），統計每個頻道的幀數
-func runMultiLive(conn: DVRConnection, channels: [DVRChannel], seconds: Int) async {
+func runMultiLive(conn: DVRConnection, channels: [DVRChannel], seconds: Int, main: Bool = false) async {
     let results = await withTaskGroup(of: (Int, Int, String?).self) { g in
         for ch in channels {
             g.addTask {
                 do {
-                    let ms = try await conn.openLive(channelId: ch.id, mainStream: false)
+                    let ms = try await conn.openLive(channelId: ch.id, mainStream: main)
                     var n = 0
                     let t0 = ContinuousClock.now
                     let reader = Task { () -> Int in
@@ -860,7 +860,7 @@ func runPageSwitch(conn: DVRConnection, all: [DVRChannel], per: Int, rounds: Int
     try? await Task.sleep(for: .seconds(1))
 }
 
-func runMultiPlayer(conn: DVRConnection, channels: [DVRChannel], seconds: Int) async {
+func runMultiPlayer(conn: DVRConnection, channels: [DVRChannel], seconds: Int, main: Bool = false) async {
     final class Stat: @unchecked Sendable {
         let lock = NSLock(); var frames: [Int: Int] = [:]; var state: [Int: String] = [:]
     }
@@ -868,9 +868,10 @@ func runMultiPlayer(conn: DVRConnection, channels: [DVRChannel], seconds: Int) a
     var players: [LiveStreamPlayer] = []
     for ch in channels {
         let n = ch.index + 1
-        let p = LiveStreamPlayer(connection: conn, channelId: ch.id, mainStream: false)
+        let p = LiveStreamPlayer(connection: conn, channelId: ch.id, mainStream: main)
         p.onFrame = { _, _ in st.lock.withLock { st.frames[n, default: 0] += 1 } }
         p.onState = { s in st.lock.withLock { st.state[n] = "\(s)" } }
+        p.onMainStreamLimited = { print("   頻道 \(n)：主串流被拒，改用子串流") }
         p.start(); players.append(p)
     }
     var last: [Int: Int] = [:]
@@ -1274,19 +1275,21 @@ func run() async -> Int32 {
             if args.flags["pages"] != nil {
                 await runPageSwitch(conn: conn, all: chls, per: Int(rest.first ?? "9") ?? 9, rounds: args.int("pages", 8), hold: args.int("hold", 8))
             } else {
-                await runMultiPlayer(conn: conn, channels: Array(chls.prefix(Int(rest.first ?? "16") ?? 16)), seconds: args.int("seconds", 30))
+                await runMultiPlayer(conn: conn, channels: Array(chls.dropFirst(max(args.int("from", 1) - 1, 0)).prefix(Int(rest.first ?? "16") ?? 16)),
+                                     seconds: args.int("seconds", 30), main: args.bool("main"))
             }
         } catch { print("✖ \(error.localizedDescription)"); return 1 }
         await conn.disconnect()
         return 0
     }
     if cmd == "multilive" {
-        // multilive <N> [--private --service-port P --seconds S]
+        // multilive <N> [--from 起始頻道 --main --private --service-port P --seconds S]
         let conn = DVRConnection(host: host, port: port, username: user, servicePort: args.int("service-port", 6036), autoDetectServicePort: args.flags["service-port"] == nil) { try devPassword(user: user, host: host) }
         if args.bool("private") { await conn.setForcePrivateProtocol(true) }
         do {
             let chls = try await conn.connect()
-            await runMultiLive(conn: conn, channels: Array(chls.prefix(Int(rest.first ?? "9") ?? 9)), seconds: args.int("seconds", 5))
+            let from = max(args.int("from", 1) - 1, 0)
+            await runMultiLive(conn: conn, channels: Array(chls.dropFirst(from).prefix(Int(rest.first ?? "9") ?? 9)), seconds: args.int("seconds", 5), main: args.bool("main"))
         } catch { print("✖ \(error.localizedDescription)"); return 1 }
         await conn.disconnect()
         return 0

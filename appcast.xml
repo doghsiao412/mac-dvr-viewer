@@ -4,16 +4,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.6.9</title>
-      <pubDate>Sat, 19 Dec 2026 05:38:14 GMT</pubDate>
-      <sparkle:version>50</sparkle:version>
-      <sparkle:shortVersionString>1.6.9</sparkle:shortVersionString>
+      <title>DVR Viewer 1.6.10</title>
+      <pubDate>Sat, 19 Dec 2026 08:08:05 GMT</pubDate>
+      <sparkle:version>51</sparkle:version>
+      <sparkle:shortVersionString>1.6.10</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.6.9
+      <description sparkle:format="markdown"><![CDATA[v1.6.10
+
+- 有些 DVR 同時能送出的高畫質（主串流）路數有上限，例如 16 路的機種只給 12 路，超過的格子原本會一直顯示「重新連線中」。現在高畫質 5 秒內沒有畫面，該格就自動改用流暢的子串流，名稱旁顯示橘色「子」；換頁或重新排列時會再試一次高畫質。
+- iPhone 版（測試中）：同樣會自動改用子串流（畫面上沒有標示）；附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝。
+
+v1.6.9
 
 - 即時影像預設一律用高畫質（主串流），分割畫面也是。
 - 流暢模式（子串流）移到「設定 → 進階功能 →『分割畫面使用流暢的子串流』」：網路較慢，或某台 DVR 經網際網路觀看時分割畫面變卡，再開啟。
-- iPhone 版（測試中）：分割畫面、單一攝影機與回放預設也改為高畫質；附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝。
+- iPhone 版（測試中）：分割畫面、單一攝影機與回放預設也改為高畫質；新增設定畫面（首頁右上角齒輪），開啟「進階功能」後可讓分割畫面改用流暢的子串流，單一攝影機與回放也會出現「流暢／高畫質」切換；附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝。
 
 v1.6.8
 
@@ -255,11 +260,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.9/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.9/DVR-Viewer-1.6.9.dmg" sparkle:edSignature="YQXgiEgEdNGjxB6F2kECbVb+UE/bV8AqXv4A5nrpb/DWNaIbQ2TYyTMgRjYtED0RM0s5BGPoTzDPghD+FPFXDQ==" length="3255265" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.10/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.10/DVR-Viewer-1.6.10.dmg" sparkle:edSignature="1qfosLmCQluqOkysXgCkF0qk/YW8cpW8VVxDXpdcZ+R9vrB3k73dTmm3csSU8JKaG9KYnKUzsk8T5V2crmGjDg==" length="3258559" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Rz0Gh+1FHsp5DCzzuub21ofpAFL1njE6mizdW6B+/4AGBDb2+PTK8WbNyrtBHWCd15bLW0KmVlCnA5DLRgbsDw==
-length: 17277
+edSignature: teyLnJ3f3T4TW0nDy6dUIYj/CBtuc9Wywt9RYnLwh8Urrn4Dvy1lFV0z7HwvlPMs89AGKyGOhZeUumRPuArQCg==
+length: 18007
 -->

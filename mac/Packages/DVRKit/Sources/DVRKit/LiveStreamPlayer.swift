@@ -30,6 +30,9 @@ public final class LiveStreamPlayer: @unchecked Sendable {
     /// DVR 回報此頻道沒有聲音
     public var onAudioUnsupported: (@Sendable () -> Void)?
 
+    /// 主串流被 DVR 拒絕（同時輸出的主串流已達上限），已自動改用子串流
+    public var onMainStreamLimited: (@Sendable () -> Void)?
+
     /// 解碼後的畫面與擷取時間（在背景執行緒呼叫）
     public var onFrame: (@Sendable (CVPixelBuffer, Date) -> Void)?
     public var onState: (@Sendable (State) -> Void)?
@@ -91,6 +94,12 @@ public final class LiveStreamPlayer: @unchecked Sendable {
 
     private func emit(_ s: State) { onState?(s) }
 
+    /// 這次串流是否收到過任何影音資料
+    private var gotData = false
+    /// 部分 DVR 限制同時輸出的主串流路數（實測某台 16 路機種只給 12 路）：
+    /// 超過時 preview/open 照樣回 success，但之後完全不送資料。正常主串流 1～2 秒內就有第一幀。
+    static let mainNoDataTimeout: Duration = .seconds(5)
+
     private func run() async {
         var backoff: Double = 1
         var first = true
@@ -101,15 +110,17 @@ public final class LiveStreamPlayer: @unchecked Sendable {
             let audio = isAudioEnabled
             do {
                 let ms = try await connection.openLive(channelId: channelId, mainStream: main, audio: audio)
-                lock.withLock { current = ms; lastFrameAt = .now }
+                lock.withLock { current = ms; lastFrameAt = .now; gotData = false }
                 if audio, let f = ms.setAudio { await f(true) }
 
-                // 監看：10 秒沒有訊框就關閉重連
+                // 監看：10 秒沒有訊框就關閉重連（主串流從頭到尾沒有資料：5 秒）
                 let watchdog = Task.detached { [weak self] in
                     while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(2))
+                        try? await Task.sleep(for: .seconds(1))
                         guard let self else { return }
-                        if ContinuousClock.now - self.lock.withLock({ self.lastFrameAt }) > .seconds(10) {
+                        let (last, got) = self.lock.withLock { (self.lastFrameAt, self.gotData) }
+                        let limit: Duration = main && !got ? Self.mainNoDataTimeout : .seconds(10)
+                        if ContinuousClock.now - last > limit {
                             await ms.close(); return
                         }
                     }
@@ -124,7 +135,7 @@ public final class LiveStreamPlayer: @unchecked Sendable {
                 for try await payload in ms.frames {
                     if Task.isCancelled { break }
                     guard let frame = SHFLFrame.parse(payload) else { continue }
-                    lock.withLock { lastFrameAt = .now }
+                    lock.withLock { lastFrameAt = .now; gotData = true }
                     if frame.isAudio {
                         if isAudioEnabled { audioPlayer.feed(frame.videoData, sampleRate: frame.audioSampleRate ?? 8000) }
                         continue
@@ -144,6 +155,12 @@ public final class LiveStreamPlayer: @unchecked Sendable {
                 await ms.close()
                 if Task.isCancelled { break }
                 if isMainStream != main || isAudioEnabled != audio { continue }  // 切換串流或聲音：立即重開
+                if main, !lock.withLock({ gotData }) {
+                    // 主串流被拒（名額已滿）：改用子串流，畫質較低但有畫面
+                    lock.withLock { _main = false }
+                    onMainStreamLimited?()
+                    continue
+                }
                 throw NVMSError.transport("串流已結束")
             } catch {
                 if Task.isCancelled { break }
