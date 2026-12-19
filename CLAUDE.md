@@ -7,6 +7,18 @@
 原生 macOS（Apple Silicon）DVR 用戶端，直接連 TVT 系列 DVR/NVR。取代 SuperLive Plus。
 驗收標準：不開 SuperLive Plus、不用 Docker，就能用自己的 App 看即時影像並回放 DVR 硬碟中的錄影。
 
+## 多台 Mac 協作（開始任何工作前必做）
+
+本專案**同時在多台 Mac 上開發與發佈**，其他 Mac 可能已經推了新 commit 或發了新版。每次開始工作、以及發佈前，都要先核對 GitHub 狀態：
+
+1. `git fetch origin --tags && git status -sb`：本機落後就先 `git pull --ff-only`；本機有未推送或未提交的修改、或與 origin 分岔時，先問使用者，不要自行覆蓋或強制推送。
+2. `gh release list --repo doghsiao412/mac-dvr-viewer --limit 3`：確認目前最新的版本號；新版本號與內部版本號（`CURRENT_PROJECT_VERSION`／appcast 的 `sparkle:version`）都必須大於線上的。
+3. 發佈用 `tools/release.sh`，它會再自動核對一次（在 main、沒有落後 origin/main、tag 與 Release 尚未存在、內部版本號大於線上 appcast），不符就中斷。
+4. 發佈後立刻 commit＋push，再 `gh release create`，縮短兩台同時發佈的空窗。
+5. 改完程式也盡快 commit＋push，避免兩台改同一處造成衝突。
+
+每台要能發佈的 Mac 需要：鑰匙圈裡的 Sparkle 私鑰（帳號 `local.dvrviewer.app`）、Apple Development 憑證（SHA-1 `9089551691FACD9CF14904C69F96F1D47723251C`，團隊 P97GT4S4XG）、本機的 `tools/private-patterns.txt`（不進 Git）。Sparkle 工具可用 Xcode 抓下的 `SourcePackages/artifacts/sparkle/Sparkle/bin`。
+
 ## 溝通
 
 * 所有進度、文件、App UI 使用**繁體中文**。

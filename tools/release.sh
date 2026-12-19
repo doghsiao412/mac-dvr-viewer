@@ -27,6 +27,26 @@ minos="26.0"
 
 head -1 RELEASE_NOTES.md | grep -qx "v$ver" || { echo "RELEASE_NOTES.md 第一行必須是 v$ver"; exit 1; }
 
+# 核對 GitHub 狀態：本專案在多台 Mac 上開發與發佈，別台可能已推了新 commit 或發了新版
+echo "■ 核對 GitHub 狀態"
+git fetch -q origin --tags
+[[ "$(git rev-parse --abbrev-ref HEAD)" == "main" ]] || { echo "✖ 請在 main 分支發佈"; exit 1; }
+behind=$(git rev-list --count HEAD..origin/main)
+(( behind == 0 )) || { echo "✖ 本機 main 落後 origin/main $behind 個 commit（其他 Mac 有新修改）：請先 git pull --ff-only"; exit 1; }
+ahead=$(git rev-list --count origin/main..HEAD)
+(( ahead == 0 )) || echo "⚠️ 本機有 $ahead 個 commit 尚未推送，發佈後會一起推上去"
+if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null || gh release view "v$ver" --repo "$repo" >/dev/null 2>&1; then
+  echo "✖ v$ver 已經存在（可能其他 Mac 已發佈）：請換版本號"; exit 1
+fi
+live=$(curl -fsSL "https://github.com/$repo/releases/latest/download/appcast.xml" 2>/dev/null \
+  | sed -n 's:.*<sparkle\:version>\([0-9][0-9]*\)</sparkle\:version>.*:\1:p' | head -1)
+if [[ -z "$live" ]]; then
+  echo "⚠️ 讀不到線上 appcast，無法核對內部版本號"
+elif (( build <= live )); then
+  echo "✖ 內部版本號 $build 必須大於線上最新的 $live"; exit 1
+fi
+echo "   ✓ 與 GitHub 一致（線上最新內部版本號 ${live:-未知}）"
+
 # 個資檢查：repo 是公開的，發現 IP、帳號、設備名稱、本機路徑或 Email 就中斷
 #   tools/private-patterns.txt（只在本機、不進 Git）列出自己的 IP／帳號／設備名稱
 echo "■ 個資檢查"

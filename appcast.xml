@@ -4,12 +4,19 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.7.1</title>
-      <pubDate>Sat, 19 Dec 2026 10:20:59 GMT</pubDate>
-      <sparkle:version>55</sparkle:version>
-      <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
+      <title>DVR Viewer 1.8</title>
+      <pubDate>Sat, 19 Dec 2026 10:45:30 GMT</pubDate>
+      <sparkle:version>56</sparkle:version>
+      <sparkle:shortVersionString>1.8</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.7.1
+      <description sparkle:format="markdown"><![CDATA[v1.8
+
+- 回放時間改以 DVR 的時區為準：人在國外、或這台 Mac 的時區和 DVR 不同時，錄影時間軸不再整段偏移；回放的日期、時間軸、事件、下載與截圖的檔名，都和錄影畫面上的時間一致。時區不同時，回放畫面右上角會顯示「時間以 DVR 時區（UTC+8）顯示」。
+- 即時畫面每格下方的時間也改用 DVR 的時區。
+- DVR 設定了夏令時間時，依 DVR 自己的規則換算。
+- iPhone 版（測試中）：同樣的修正；附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝。
+
+v1.7.1
 
 - 修正幾種會讓 App 突然關閉的情況：DVR 傳來異常的影像資料時，以及在「加入／編輯 DVR」輸入 IPv6 位址或中間有空白的主機名稱時。
 - 「加入／編輯 DVR」的位址欄可以直接貼上網址（例如 http://192.168.1.100:8080/）：會自動去掉 http://，並把 Port 帶入「網頁 Port」；格式不正確時直接提示，不會送出連線。
@@ -277,11 +284,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.7.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.7.1/DVR-Viewer-1.7.1.dmg" sparkle:edSignature="mxsdAqUBeQQgdN/03tiAsZq3WDcLu6u/R2dxsZCNJBt1FovQN2ygZMrhxeZtSyxPaKOqzP+Lt9BAhtzAoGZWBA==" length="3285793" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.8/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.8/DVR-Viewer-1.8.dmg" sparkle:edSignature="n3FxgQwCTwBBRfu73Dzzig3ZFK0WThTotLacemtiVnHeGx9UxAA+VVKTHsTiLUrlN4CPKi6dB1xQL4sneSU2BQ==" length="3335970" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: OexEqNkLPiEeylA+qu/eX6KWfhnYoVeNWcyu5vzPkuMXvCfB8yoqP87ZGQkev4ygJoR1EHovE2ZCRcl+GXdkCg==
-length: 19628
+edSignature: vqHtGf/JvLuDQrJHo17qQ8ar2XW/LW1BMZmikRgH9t/sVAGaEn2AZswCW3XVxOzq+BL2BuurUQXK2u9UfJ37AA==
+length: 20237
 -->
