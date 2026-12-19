@@ -57,6 +57,7 @@ struct PlaybackView: View {
             await loadEvents()
         }
         .onChange(of: day) { markIn = nil; markOut = nil }
+        .onChange(of: controller.currentTime) { _, t in if let t { followDay(t) } }
         .focusedSceneValue(\.playbackActions, playbackActions)
         #if DEBUG
         .onAppear { if UITestHarness.scene == "transcript" { showTranscript = true } }
@@ -565,6 +566,16 @@ struct PlaybackView: View {
         controller.setAudio(!controller.audioOn)
     }
 
+    /// 播放時間跨過午夜（往後播到隔天，或倒退到前一天）：日期直接換過去。
+    /// 先把「已開始播放的組合」記成新的一天，載入時只更新錄影範圍，所有格子繼續播、不中斷
+    private func followDay(_ t: Date) {
+        guard controller.phase == .playing, lastStart?.day == day,
+              !Calendar.current.isDate(t, inSameDayAs: day) else { return }
+        let d = Calendar.current.startOfDay(for: t)
+        lastStart = StartKey(grid: store.playbackGrid, day: d)
+        day = d
+    }
+
     private func shiftDay(_ d: Int) {
         if let n = Calendar.current.date(byAdding: .day, value: d, to: day) { day = n }
     }
@@ -592,11 +603,11 @@ struct PlaybackView: View {
             guard restart else { return }
             lastStart = key
             if let resumeAt { startOrSeek(resumeAt); return }
-            // 自動從當日第一段錄影開始（今天則從 10 分鐘前開始）
+            // 自動從當日第一段錄影開始（今天則從 10 分鐘前開始）；錄影段從前一天開始時從當天 00:00 播
             if let first = r.first {
-                var start = first.start
+                var start = max(first.start, day)
                 if Calendar.current.isDateInToday(day), let last = r.last {
-                    start = max(first.start, min(last.end, Date()).addingTimeInterval(-600))
+                    start = max(start, min(last.end, Date()).addingTimeInterval(-600))
                 }
                 startOrSeek(start)
             }

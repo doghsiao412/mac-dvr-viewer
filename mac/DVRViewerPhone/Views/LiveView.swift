@@ -131,11 +131,10 @@ struct LiveView: View {
             guard visible, scenePhase != .background, device.webStreaming != nil else { return }  // 等待偵測完成（WebSocket 或私有協定）
             // 串流向保留區借用：畫面因摺疊／展開被重建時直接接手，不必重新連線
             await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channelID,
-                                               mainStream: mainStream, role: .single) { c in
+                                               mainStream: mainStream) { c in
                 controller = c
                 c.setAudio(audioOn)
             }
-            controller.setAudio(false)   // 保留期間不要繼續出聲
         }
         // 雲台面板：半高工作表，影像仍在上方可見
         .sheet(isPresented: $showPTZ) {

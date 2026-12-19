@@ -12,7 +12,13 @@ struct VideoTile: View {
     /// 呼叫端加在右鍵選單後段的項目
     var extraMenu: AnyView?
 
+    /// 顯示中的串流（向 `LiveStreamPool` 借用）
     @State private var controller = LiveTileController()
+    /// 同一支攝影機換碼流（放大／縮回）時，新串流出畫面前先繼續顯示原本的
+    @State private var pending: LiveTileController?
+    @State private var shownKey: StreamKey?
+    /// 放大時暫時借來顯示的子碼流（主碼流出畫面後放開）
+    @State private var preview: LiveStreamPool.Lease?
     @State private var zoom: CGFloat = 1
     @State private var baseZoom: CGFloat = 1
     @State private var pan: CGSize = .zero
@@ -78,19 +84,70 @@ struct VideoTile: View {
             #if DEBUG
             if UITestHarness.scene == "ptz" { showPTZ = true }
             #endif
-            controller.onLiveLimit = { [device] in store.noteLiveLimit(device.id) }
-            controller.onAudioUnsupported = { [ref] in
-                if store.audioRef == ref { store.audioRef = nil }
-                store.showToast("此頻道沒有聲音")
-            }
+        }
+        .onChange(of: pending?.phase) { _, p in
+            if p == .playing, let n = pending { pending = nil; promote(n) }
         }
         .task(id: StreamKey(ref: ref, main: mainStream, conn: ObjectIdentifier(device.connection), ready: device.webStreaming != nil)) {
             guard device.webStreaming != nil else { return }  // 等待偵測完成（WebSocket 或私有協定）
             #if DEBUG
             if UITestHarness.enabled { return }   // 版面測試：不開影像串流
             #endif
-            await controller.run(connection: device.connection, channelID: ref.channelID, mainStream: mainStream)
+            // 串流向保留區借用：縮回分割畫面、換頁回來、換格子時直接接手，不必重新等畫面
+            let key = StreamKey(ref: ref, main: mainStream, conn: ObjectIdentifier(device.connection), ready: true)
+            var mine: LiveTileController?
+            // 剛放大成單一畫面（新的格子、還沒有畫面）：先借這支攝影機剛放開的子碼流顯示，主碼流出畫面再換過去
+            if controller.phase != .playing, preview == nil {
+                // 新的格子：稍等舊畫面先把串流還回保留區（同一次畫面更新裡，新格子的 task 可能比舊格子取消得早），
+                // 才接得到原本的串流
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled else { return }
+            }
+            if mainStream, controller.phase != .playing, preview == nil, !Task.isCancelled,
+               let (lease, c) = LiveStreamPool.shared.acquireIdle(connection: device.connection, channelID: ref.channelID, mainStream: false) {
+                preview = lease
+                shownKey = StreamKey(ref: ref, main: false, conn: key.conn, ready: true)
+                promote(c)
+            }
+            await LiveStreamPool.shared.borrow(connection: device.connection, channelID: ref.channelID,
+                                               mainStream: mainStream) { c in
+                mine = c
+                show(c, key: key)
+            }
+            if let mine, pending === mine { pending = nil }
+            releasePreview()
         }
+    }
+
+    /// 換上新借到的串流。同一支攝影機只是換碼流、新串流還沒出畫面時，先留著原本的畫面
+    private func show(_ c: LiveTileController, key: StreamKey) {
+        c.onLiveLimit = { [device] in store.noteLiveLimit(device.id) }
+        c.onAudioUnsupported = { [ref] in
+            if store.audioRef == ref { store.audioRef = nil }
+            store.showToast("此頻道沒有聲音")
+        }
+        let sameCamera = shownKey?.ref == key.ref && shownKey?.conn == key.conn
+        shownKey = key
+        if sameCamera, controller !== c, controller.phase == .playing, c.phase != .playing {
+            c.setAudio(false)
+            pending = c
+        } else {
+            pending = nil
+            promote(c)
+        }
+    }
+
+    private func promote(_ c: LiveTileController) {
+        if controller !== c { controller.setAudio(false) }
+        let wasPreview = preview != nil && controller !== c && shownKey?.main == true
+        controller = c
+        c.setAudio(audioOn)
+        c.setVolume(store.volume)
+        if wasPreview { releasePreview() }
+    }
+
+    private func releasePreview() {
+        if let p = preview { preview = nil; LiveStreamPool.shared.release(p) }
     }
 
     // MARK: - 疊加資訊

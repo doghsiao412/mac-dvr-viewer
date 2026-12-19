@@ -4,12 +4,19 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.6.7</title>
-      <pubDate>Thu, 03 Dec 2026 11:00:39 GMT</pubDate>
-      <sparkle:version>48</sparkle:version>
-      <sparkle:shortVersionString>1.6.7</sparkle:shortVersionString>
+      <title>DVR Viewer 1.6.8</title>
+      <pubDate>Sat, 19 Dec 2026 05:29:20 GMT</pubDate>
+      <sparkle:version>49</sparkle:version>
+      <sparkle:shortVersionString>1.6.8</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.6.7
+      <description sparkle:format="markdown"><![CDATA[v1.6.8
+
+- 放大單一畫面時，會先繼續顯示原本的畫面，等高畫質串流出畫面再換過去，不再先黑一下。
+- 縮回分割畫面、換頁再換回來、拖動格子換位置時，幾秒內回來的畫面會直接接上原本的串流，不用重新等畫面。
+- 錄影回放播過午夜時，日期會自動換到隔天，影像不中斷；剛過午夜打開回放時，從當天 00:00 開始播，不會先播到前一天的錄影。
+- iPhone 版（測試中）：附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝；免費 Apple ID 簽的 App 約 7 天要重新簽一次。
+
+v1.6.7
 
 - 即時影像和錄影回放互相切換時，會帶過去目前選取的攝影機：例如在即時畫面看 camera2，切到回放就是回放 camera2；從回放切回 DVR 畫面也會選取同一支（原本放大中則改放大這支）。
 - 自訂畫面不會因此自動改動排列：畫面裡有這支攝影機才會選取它。
@@ -242,11 +249,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.7/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.7/DVR-Viewer-1.6.7.dmg" sparkle:edSignature="x9q+lCc7ciuJpkz2kg0ZWyPePTG5tnMxazPYhE8pJbDLxc6hEf9ZMZs5kuZEMRqrnbMgqFi7ufJTpToTrRqTCA==" length="3230607" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.8/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.8/DVR-Viewer-1.6.8.dmg" sparkle:edSignature="WohTIE6d3BW1ikyiX5JDilDmR3ABEFT4A1zY/ZUSC77GgMckq5G4lrb4fX1WJDxr8YsT95hkPkL5OdQfw8HCCw==" length="3254513" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ajaFRWSB65krpIj8Mxjdgxyy3s8/Nse+aTOUgfY0qd/koRaXGMp+fhslirMCwncc5mzWiihQFFNZDHeytGNiCQ==
-length: 16146
+edSignature: 0IPkUJnA6E+sTczwosmvTG/kOOYKso5mEAMtndpPQzw+/s3T6JDtK9gpUgK6L2ClfMgNYNTILeKGMmIF6SEKBw==
+length: 16795
 -->
