@@ -4,14 +4,14 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.6.12</title>
-      <pubDate>Sat, 19 Dec 2026 08:31:52 GMT</pubDate>
-      <sparkle:version>53</sparkle:version>
-      <sparkle:shortVersionString>1.6.12</sparkle:shortVersionString>
+      <title>DVR Viewer 1.7</title>
+      <pubDate>Sat, 19 Dec 2026 08:34:03 GMT</pubDate>
+      <sparkle:version>54</sparkle:version>
+      <sparkle:shortVersionString>1.7</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.6.12
+      <description sparkle:format="markdown"><![CDATA[v1.7
 
-- Mac 版改用固定的開發者憑證簽章：更新到這版時鑰匙圈會最後一次詢問密碼（請按「永遠允許」），之後再更新就不會每次都要重新輸入鑰匙圈密碼。
+- Mac 版改用固定的開發者憑證簽章：從 1.6.11 以前的版本更新到這版時，鑰匙圈會最後一次詢問密碼（請按「永遠允許」），之後再更新就不會每次都要重新輸入鑰匙圈密碼。
 - iPhone 版（測試中）：沒有變動；附上未簽章的 IPA，需要自行用 Sideloadly 等工具以自己的 Apple ID 簽名安裝。
 
 v1.6.11
@@ -271,11 +271,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.6.12/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.6.12/DVR-Viewer-1.6.12.dmg" sparkle:edSignature="FO9sFLJy06/l0xL11iUWB+8uqRvjrL7sBzDoirJXyanP/ZdDJv1VrXIyQffySsTq08zPMwBelxzHD5pOOl/DAQ==" length="3279916" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.7/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.7/DVR-Viewer-1.7.dmg" sparkle:edSignature="WsY97NEYk+aCvstAuGwbygWj6UNzX2Op48z+N+FpUfoYnNIGmURnoCZj69Dfn8Uzoeq0PnNJ0egGCW/Q7A+UBw==" length="3279832" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: bjVvwXGX++XzVgRnKJPdgzMvqajolGWcEwU6zfgrRBG2er565+4+nScWqw+tRVzjjkw0DRZpiAbUyBWqgNt4Bw==
-length: 19049
+edSignature: QhuHsXSf8lHsrXswvBXG/gH80FSi2c2+DQfXsTyUBYKlhb0CfpUaH+D+sCp7xCYpIOKrCspDNAhh4USOQkJmBw==
+length: 19060
 -->
