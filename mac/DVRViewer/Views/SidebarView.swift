@@ -123,15 +123,20 @@ struct SidebarView: View {
     private func channelRow(dev: DeviceModel, ch: DVRChannel) -> some View {
         let ref = CameraRef(deviceID: dev.id, channelID: ch.id)
         let online = dev.isOnline(ch.id)
+        let empty = dev.isEmpty(ch.id)
         let selected = store.mode == .playback ? store.playbackGrid.contains(ref)
             : store.gridSlots.prefix(store.gridLayout).contains(ref)
         // 不用 Button：List 中的 Button 會吃掉滑鼠拖曳，無法拖到即時畫面
         HStack {
-            Image(systemName: online ? "video.fill" : "video.slash")
-                .foregroundStyle(online ? Color.accentColor : .secondary)
+            Image(systemName: online && !empty ? "video.fill" : "video.slash")
+                .foregroundStyle(online && !empty ? Color.accentColor : .secondary)
                 .frame(width: 18)
             Text(dev.displayName(ch.id))
-                .foregroundStyle(online ? .primary : .secondary)
+                .foregroundStyle(online && !empty ? .primary : .secondary)
+            if empty {
+                // 沒接攝影機：DVR 分割畫面會略過（仍可點開或拖到自訂畫面）
+                Text("無影像").font(.caption2).foregroundStyle(.tertiary)
+            }
             Spacer()
             if selected {
                 Image(systemName: store.mode == .playback ? "checkmark" : "eye")
@@ -144,7 +149,7 @@ struct SidebarView: View {
         // 旁白：讀成按鈕，啟動時與單擊相同
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityValue(online ? (selected ? "顯示中" : "") : "離線")
+        .accessibilityValue(online ? (empty ? "無影像" : (selected ? "顯示中" : "")) : "離線")
         .accessibilityAction { activate(ref) }
         .accessibilityAction(named: "放大") { store.openSingle(ref) }
         .accessibilityAction(named: "重新命名") { store.renaming = ref }

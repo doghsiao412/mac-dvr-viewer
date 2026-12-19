@@ -139,6 +139,7 @@ struct LiveView: View {
                 c.setAudio(audioOn)
             }
         }
+        .reportsEmptyChannel(controller, device: device, channelID: channelID)
         // 雲台面板：半高工作表，影像仍在上方可見
         .sheet(isPresented: $showPTZ) {
             PTZPad(connection: device.connection, channelID: channelID, onError: { ptzError = $0 }, glassBackground: false)
@@ -261,9 +262,9 @@ struct LiveView: View {
         .contentMargins(.top, 0, for: .scrollContent)
     }
 
-    /// 左右滑切換：在線上的頻道之間循環（依自訂排序）
+    /// 左右滑切換：在線上的頻道之間循環（依自訂排序，略過空頻道）
     private func switchChannel(by step: Int) {
-        let list = device.orderedChannels.filter { device.isOnline($0.id) }.map(\.id)
+        let list = device.orderedChannels.filter { device.isOnline($0.id) && (!device.isEmpty($0.id) || $0.id == channelID) }.map(\.id)
         guard list.count > 1 else { return }
         let i = list.firstIndex(of: channelID) ?? 0
         channelID = list[(i + step + list.count) % list.count]

@@ -57,6 +57,7 @@ struct VideoTile: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tileWidth = $0 }
+        .reportsEmptyChannel(controller, device: device, channelID: ref.channelID)
         .animation(.snappy(duration: 0.2), value: showPTZ)
         .onHover { hovering = $0 }
         // 滑鼠移上去才出現的按鈕，也放進右鍵選單（鍵盤與旁白可用）
@@ -194,7 +195,7 @@ struct VideoTile: View {
             Text(device.displayName(ref.channelID)).fontWeight(.medium)
             if audioOn { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.yellow) }
             if controller.mainStreamLimited {
-                // DVR 主串流名額已滿，這格自動改用子串流
+                // 主串流沒有資料（例如空頻道），這格自動改用子串流
                 Text("子").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
             } else if mainStream && store.advancedFeatures {
                 Text("主").font(.caption2.weight(.semibold)).foregroundStyle(.tint)

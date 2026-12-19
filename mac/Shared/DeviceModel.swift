@@ -27,6 +27,11 @@ final class DeviceModel: Identifiable {
     private(set) var status: Status = .disconnected
     private(set) var channels: [DVRChannel] = []
     private(set) var online: Set<String> = []
+    /// 有錄影的頻道（nil＝還沒查到）
+    private(set) var recorded: Set<String>?
+    /// 空頻道：沒有錄影、主串流也沒有資料（類比輸入沒接攝影機時 DVR 只送黑畫面子串流）。
+    /// 只存在這台機器（UserDefaults），不進同步檔。DVR 分割畫面會略過，側邊欄顯示灰色。
+    private(set) var emptyChannels: Set<String> = []
     private(set) var info: DVRConnection.DeviceInfo?
     /// 支援雲台的頻道
     private(set) var ptzChannels: Set<String> = []
@@ -47,6 +52,7 @@ final class DeviceModel: Identifiable {
         self.config = config
         self._id = config.id
         self.connection = Self.makeConnection(config)
+        self.emptyChannels = Set(UserDefaults.standard.stringArray(forKey: "emptyChannels.\(config.id.uuidString)") ?? [])
     }
 
     static func makeConnection(_ c: DeviceConfig) -> DVRConnection {
@@ -108,6 +114,10 @@ final class DeviceModel: Identifiable {
                 // 已知的韌體類型不覆蓋成未知（避免所有畫面停下來）
                 if let w = await conn.supportsWebStreaming { webStreaming = w }
                 online = (try? await conn.onlineChannelIds()) ?? Set(channels.map(\.id))
+                if let r = try? await conn.channelsWithRecordings() {
+                    recorded = r
+                    setEmpty(emptyChannels.subtracting(r))  // 之後接上攝影機開始錄影：取消空頻道
+                }
                 ptzChannels = await conn.ptzChannelIds()
                 status = .online
                 needsPassword = false
@@ -178,6 +188,31 @@ final class DeviceModel: Identifiable {
     }
 
     func isOnline(_ channelID: String) -> Bool { online.contains(channelID) }
+
+    func isEmpty(_ channelID: String) -> Bool { emptyChannels.contains(channelID) }
+
+    /// 排除空頻道的頻道清單（DVR 分割畫面用）
+    var videoChannels: [DVRChannel] { orderedChannels.filter { !emptyChannels.contains($0.id) } }
+
+    /// 主串流完全沒有資料：沒有錄影的頻道就視為空頻道
+    func noteMainStreamNoData(_ channelID: String) {
+        guard let recorded, !recorded.contains(channelID) else { return }
+        setEmpty(emptyChannels.union([channelID]))
+    }
+
+    /// 主串流有畫面：一定不是空頻道
+    func noteMainStreamOK(_ channelID: String) {
+        guard emptyChannels.contains(channelID) else { return }
+        setEmpty(emptyChannels.subtracting([channelID]))
+    }
+
+    private var emptyKey: String { "emptyChannels.\(id.uuidString)" }
+
+    private func setEmpty(_ s: Set<String>) {
+        guard s != emptyChannels else { return }
+        emptyChannels = s
+        UserDefaults.standard.set(Array(s).sorted(), forKey: emptyKey)
+    }
 
     /// 影像傳輸方式（顯示用）
     var transportText: String {

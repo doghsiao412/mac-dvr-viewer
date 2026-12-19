@@ -438,7 +438,7 @@ final class AppStore {
     var dvrPage = 0
 
     private var liveDeviceChannels: [DVRChannel] {
-        liveDeviceID.flatMap { device($0) }?.orderedChannels ?? []
+        liveDeviceID.flatMap { device($0) }?.videoChannels ?? []   // 略過空頻道（沒接攝影機）
     }
 
     /// DVR 畫面的總頁數（自訂畫面為 1）
@@ -661,7 +661,7 @@ final class AppStore {
         Task { @MainActor in
             // 等待頻道載入
             for _ in 0..<40 where m.channels.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
-            let chs = m.orderedChannels.prefix(layout)
+            let chs = m.videoChannels.prefix(layout)
             for (i, c) in chs.enumerated() where slots[i] == nil {
                 slots[i] = CameraRef(deviceID: m.id, channelID: c.id)
             }

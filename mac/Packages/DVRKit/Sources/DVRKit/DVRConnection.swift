@@ -214,6 +214,11 @@ public actor DVRConnection {
         try await withSession { try await $0.onlineChannelIds() }
     }
 
+    /// 硬碟裡有錄影的頻道
+    public func channelsWithRecordings() async throws -> Set<String> {
+        try await withSession { try await $0.channelsWithRecordings() }
+    }
+
     public func datesWithRecordings(channelId: String) async throws -> Set<String> {
         do {
             return Set(try await withSession { try await $0.datesWithRecordings(channelIds: [channelId]) })

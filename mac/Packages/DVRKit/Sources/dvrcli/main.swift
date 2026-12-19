@@ -871,7 +871,7 @@ func runMultiPlayer(conn: DVRConnection, channels: [DVRChannel], seconds: Int, m
         let p = LiveStreamPlayer(connection: conn, channelId: ch.id, mainStream: main)
         p.onFrame = { _, _ in st.lock.withLock { st.frames[n, default: 0] += 1 } }
         p.onState = { s in st.lock.withLock { st.state[n] = "\(s)" } }
-        p.onMainStreamLimited = { print("   頻道 \(n)：主串流被拒，改用子串流") }
+        p.onMainStreamLimited = { print("   頻道 \(n)：主串流沒有資料，改用子串流") }
         p.start(); players.append(p)
     }
     var last: [Int: Int] = [:]

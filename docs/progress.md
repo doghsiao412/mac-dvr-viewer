@@ -9,7 +9,8 @@
 
 ## 下一版待辦
 
-* **主串流名額已滿時自動改子串流（2026-12-19，1.6.10 已發佈）**：外網 8083 那台 16 路 DVR 同時只給約 12 路主串流，超過的 `preview/open` 回 success 卻不送資料，1.6.9 預設主串流後第 13–16 格一直「重新連線中／串流已結束」。`LiveStreamPlayer` 改為：主串流開啟後 5 秒完全沒資料 → 視為名額已滿，該格改用子串流（`onMainStreamLimited`）；Mac 格子名稱旁顯示橘色「子」。重新整理版面或換頁時會再試主串流。iPhone 共用同一段邏輯（未加標示）。`dvrcli multilive／multiplayer` 加 `--main`、`--from`。CLI 與 Mac 除錯版實測可行；iPhone ⏳ 未實測。
+* **空頻道自動略過（2026-12-19，1.6.11 已發佈）**：`DeviceModel` 連線時查 `queryChlsExistRec`；沒有錄影的頻道若主串流 5 秒無資料（`LiveTileController.mainStreamLimited`，由格子的 `reportsEmptyChannel` 回報）就記為空頻道，存在本機 UserDefaults（不同步）。Mac DVR 分割畫面與自動填入、iPhone 分割畫面與左右滑略過空頻道；兩邊側邊欄顯示灰色「無影像」，仍可點開或拖進自訂畫面。之後該頻道有錄影或主串流有畫面就自動取消。Mac 實體確認，iPhone 只確認編譯。
+* **主串流沒資料時自動改子串流（2026-12-19，1.6.10 已發佈）**：外網 8083 那台 16 路 DVR 的第 13–16 路是沒接攝影機的空頻道，只有子串流（黑畫面＋OSD），主串流 `preview/open` 回 success 卻不送資料，1.6.9 預設主串流後這幾格一直「重新連線中／串流已結束」。（原先誤判為「主串流名額上限約 12 路」，1.6.10 的發佈說明也這樣寫；App 關閉時單獨測仍是 0 幀，16 路同開時 1–12 路全正常，已更正。）`LiveStreamPlayer` 改為：主串流開啟後 5 秒完全沒資料 → 視為名額已滿，該格改用子串流（`onMainStreamLimited`）；Mac 格子名稱旁顯示橘色「子」。重新整理版面或換頁時會再試主串流。iPhone 共用同一段邏輯（未加標示）。`dvrcli multilive／multiplayer` 加 `--main`、`--from`。CLI 與 Mac 除錯版實測可行；iPhone ⏳ 未實測。
 * **1.6.5 已發佈（build 46）— Liquid Glass 規範修正（2026-11-28）**：依 liquid-glass 技能（部署 26.0、Xcode 27.2）檢查後修正高＋中優先 5 項：
   1. 不再玻璃疊玻璃：Mac 回放控制面板與 iPhone 橫放回放面板裡的播放鍵改 `.borderedProminent`；雲台面板的「預置點」改 `.bordered`，iPhone 工作表裡的雲台面板不畫自己的玻璃（`PTZPad(glassBackground: false)`）；側邊欄的更新提示改填色底。
   2. 玻璃上不用 `.secondary` 灰字（雲台面板的說明文字與圖示、更新提示）。

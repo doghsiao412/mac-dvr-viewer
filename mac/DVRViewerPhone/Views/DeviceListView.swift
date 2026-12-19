@@ -173,14 +173,16 @@ struct DeviceListView: View {
     private func channelRow(_ dev: DeviceModel, _ ch: DVRChannel) -> some View {
         let ref = CameraRef(deviceID: dev.id, channelID: ch.id)
         let on = dev.isOnline(ch.id)
+        let empty = dev.isEmpty(ch.id)
         // 右側正在看這支（從分割畫面點進去、回放、左右滑換到這支），但左側選取停在別處：另外標出來
         let watching = nav.watching == ref && nav.selection != .camera(ref)
         let playback = { if case .playback = nav.path.last { true } else { false } }()
         return Label {
             HStack {
                 Text(dev.displayName(ch.id))
-                    .foregroundStyle(watching ? Color.accentColor : (on ? .primary : .secondary))
+                    .foregroundStyle(watching ? Color.accentColor : (on && !empty ? .primary : .secondary))
                     .fontWeight(watching ? .semibold : .regular)
+                if empty { Text("無影像").font(.caption2).foregroundStyle(.tertiary) }
                 Spacer(minLength: 4)
                 if watching {
                     Image(systemName: playback ? "clock.arrow.circlepath" : "eye")
@@ -188,8 +190,8 @@ struct DeviceListView: View {
                 }
             }
         } icon: {
-            Image(systemName: on ? "video.fill" : "video.slash")
-                .foregroundStyle(on ? Color.accentColor : .secondary)
+            Image(systemName: on && !empty ? "video.fill" : "video.slash")
+                .foregroundStyle(on && !empty ? Color.accentColor : .secondary)
         }
         .listRowBackground(watching ? RoundedRectangle(cornerRadius: 26).fill(Color.accentColor.opacity(0.12)).padding(.horizontal, 10) : nil)
         .tag(WideItem.camera(ref))

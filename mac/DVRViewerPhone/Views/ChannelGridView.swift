@@ -36,7 +36,7 @@ struct ChannelGridView: View {
                 emptyState
             } else {
                 Group {
-                    let chs = device.orderedChannels
+                    let chs = device.videoChannels   // 略過空頻道（沒接攝影機）
                     let area = CGSize(width: gridSize.width - 8, height: gridSize.height)
                     // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
                     let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
@@ -236,6 +236,7 @@ private struct GridTile: View {
             await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channel.id,
                                                mainStream: !(advanced && gridSubStream)) { controller = $0 }
         }
+        .reportsEmptyChannel(controller, device: device, channelID: channel.id)
     }
 
     @ViewBuilder private var overlay: some View {

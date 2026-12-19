@@ -30,7 +30,7 @@ public final class LiveStreamPlayer: @unchecked Sendable {
     /// DVR 回報此頻道沒有聲音
     public var onAudioUnsupported: (@Sendable () -> Void)?
 
-    /// 主串流被 DVR 拒絕（同時輸出的主串流已達上限），已自動改用子串流
+    /// 主串流沒有資料（例如沒接攝影機的空頻道），已自動改用子串流
     public var onMainStreamLimited: (@Sendable () -> Void)?
 
     /// 解碼後的畫面與擷取時間（在背景執行緒呼叫）
@@ -96,8 +96,8 @@ public final class LiveStreamPlayer: @unchecked Sendable {
 
     /// 這次串流是否收到過任何影音資料
     private var gotData = false
-    /// 部分 DVR 限制同時輸出的主串流路數（實測某台 16 路機種只給 12 路）：
-    /// 超過時 preview/open 照樣回 success，但之後完全不送資料。正常主串流 1～2 秒內就有第一幀。
+    /// 沒接攝影機的類比空頻道只有子串流（黑畫面＋OSD）：主串流 preview/open 照樣回 success，
+    /// 但完全不送資料。正常主串流 1～2 秒內就有第一幀。
     static let mainNoDataTimeout: Duration = .seconds(5)
 
     private func run() async {
@@ -156,7 +156,7 @@ public final class LiveStreamPlayer: @unchecked Sendable {
                 if Task.isCancelled { break }
                 if isMainStream != main || isAudioEnabled != audio { continue }  // 切換串流或聲音：立即重開
                 if main, !lock.withLock({ gotData }) {
-                    // 主串流被拒（名額已滿）：改用子串流，畫質較低但有畫面
+                    // 主串流沒有資料：改用子串流，畫質較低但有畫面
                     lock.withLock { _main = false }
                     onMainStreamLimited?()
                     continue
