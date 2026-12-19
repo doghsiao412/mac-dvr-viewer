@@ -204,6 +204,8 @@ private struct GridTile: View {
     let channel: DVRChannel
     let active: Bool
     @State private var controller = LiveTileController()
+    @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
+    @AppStorage(PhoneSettings.gridSubStream) private var gridSubStream = false
 
     private var ref: CameraRef { CameraRef(deviceID: device.id, channelID: channel.id) }
     private var online: Bool { device.isOnline(channel.id) }
@@ -228,10 +230,11 @@ private struct GridTile: View {
             NavigationLink(value: PhoneRoute.live(ref)) { Label("放大觀看", systemImage: "arrow.up.left.and.arrow.down.right") }
             NavigationLink(value: PhoneRoute.playback(ref)) { Label("錄影回放", systemImage: "clock.arrow.circlepath") }
         }
-        .task(id: Key(channelID: channel.id, active: active && online, ready: device.webStreaming != nil, conn: ObjectIdentifier(device.connection))) {
+        .task(id: Key(channelID: channel.id, active: active && online, ready: device.webStreaming != nil,
+                      conn: ObjectIdentifier(device.connection), main: !(advanced && gridSubStream))) {
             guard active, online, device.webStreaming != nil else { return }
             await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channel.id,
-                                               mainStream: true) { controller = $0 }
+                                               mainStream: !(advanced && gridSubStream)) { controller = $0 }
         }
     }
 
@@ -259,5 +262,6 @@ private struct GridTile: View {
         let active: Bool
         let ready: Bool
         let conn: ObjectIdentifier
+        let main: Bool
     }
 }

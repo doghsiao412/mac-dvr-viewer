@@ -20,8 +20,10 @@ struct LiveView: View {
     }
 
     @State private var controller = LiveTileController()
-    /// 預設高畫質（主串流）；網路慢時可切到流暢
+    /// 進階功能開啟時，使用者選的畫質（預設高畫質）；未開啟一律高畫質
     @AppStorage("phone.live.mainStream") private var mainStream = true
+    @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
+    private var useMain: Bool { !advanced || mainStream }
     @AppStorage("phone.live.audio") private var audioOn = false
     @State private var showControls = true
     /// 旁白使用者沒辦法用「點一下畫面」叫出控制列：開啟旁白時一律顯示
@@ -127,12 +129,12 @@ struct LiveView: View {
                 }
             }
         }
-        .task(id: StreamKey(channelID: channelID, main: mainStream, conn: ObjectIdentifier(device.connection),
+        .task(id: StreamKey(channelID: channelID, main: useMain, conn: ObjectIdentifier(device.connection),
                             ready: device.webStreaming != nil, visible: visible && scenePhase != .background)) {
             guard visible, scenePhase != .background, device.webStreaming != nil else { return }  // 等待偵測完成（WebSocket 或私有協定）
             // 串流向保留區借用：畫面因摺疊／展開被重建時直接接手，不必重新連線
             await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channelID,
-                                               mainStream: mainStream) { c in
+                                               mainStream: useMain) { c in
                 controller = c
                 c.setAudio(audioOn)
             }
@@ -195,12 +197,14 @@ struct LiveView: View {
 
     private var controls: some View {
         HStack(spacing: 16) {
-            Picker("畫質", selection: $mainStream) {
-                Text("流暢").tag(false)
-                Text("高畫質").tag(true)
+            if advanced {
+                Picker("畫質", selection: $mainStream) {
+                    Text("流暢").tag(false)
+                    Text("高畫質").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 200)
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 200)
 
             Spacer()
 

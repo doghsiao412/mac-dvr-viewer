@@ -13,6 +13,7 @@ struct DeviceListView: View {
     @State private var editor: EditorTarget?
     @State private var editMode: EditMode = .inactive
     @State private var removing: DeviceModel?
+    @State private var showSettings = false
     /// 使用者自己收起／打開左側清單
     @State private var columns: NavigationSplitViewVisibility = .all
     /// 切換選取後要套用的路徑（選取改變時會清空路徑）
@@ -69,6 +70,7 @@ struct DeviceListView: View {
         .sheet(item: $editor) { target in
             DeviceEditorView(target: target)
         }
+        .sheet(isPresented: $showSettings) { PhoneSettingsView() }
         .confirmationDialog("刪除這台 DVR？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             presenting: removing) { dev in
             Button("刪除「\(dev.config.name)」", role: .destructive) { store.delete(dev) }
@@ -154,6 +156,9 @@ struct DeviceListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("加入 DVR", systemImage: "plus") { editor = .new }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("設定", systemImage: "gearshape") { showSettings = true }
             }
             if !split && !store.devices.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {

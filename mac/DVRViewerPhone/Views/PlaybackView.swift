@@ -27,7 +27,10 @@ struct PlaybackView: View {
     @State private var showControls = true
     /// 旁白開啟時控制列一律顯示（點一下畫面的手勢旁白使用者找不到）
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// 進階功能開啟時，使用者選的畫質（預設高畫質）；未開啟一律高畫質
     @AppStorage("phone.playback.mainStream") private var mainStream = true
+    @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
+    private var useMain: Bool { !advanced || mainStream }
     /// 已載入錄影範圍的日期（同一天重新載入時，從原本播放的時間接著播）
     @State private var loadedDay: Date?
     @Environment(\.scenePhase) private var scenePhase
@@ -187,7 +190,7 @@ struct PlaybackView: View {
             case .export:
                 ExportSheet(device: device, channelID: channelID,
                             initialStart: controller.currentTime ?? ranges.first?.start ?? day,
-                            mainStream: mainStream)
+                            mainStream: useMain)
             }
         }
         .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online)) {
@@ -200,7 +203,7 @@ struct PlaybackView: View {
             // 切到背景：停止播放（保留目前時間），回到前景重新連線後接著播
             if phase == .background { controller.stop() }
         }
-        .onChange(of: mainStream) { _, _ in
+        .onChange(of: useMain) { _, _ in
             if let t = controller.currentTime { startOrSeek(t, reopen: true, snap: false) }
         }
         .onAppear {
@@ -347,9 +350,11 @@ struct PlaybackView: View {
             Picker("速度", selection: Binding(get: { controller.speed }, set: { controller.setSpeed($0) })) {
                 ForEach(speeds, id: \.self) { Text(Self.speedText($0)).tag($0) }
             }
-            Picker("畫質", selection: $mainStream) {
-                Text("流暢").tag(false)
-                Text("高畫質").tag(true)
+            if advanced {
+                Picker("畫質", selection: $mainStream) {
+                    Text("流暢").tag(false)
+                    Text("高畫質").tag(true)
+                }
             }
         } label: {
             Text(Self.speedText(controller.speed))
@@ -497,7 +502,7 @@ struct PlaybackView: View {
             target = next.start
         }
         if reopen { controller.stop() }
-        controller.open(connection: device.connection, channelID: channelID, mainStream: mainStream, at: target)
+        controller.open(connection: device.connection, channelID: channelID, mainStream: useMain, at: target)
     }
 
     /// 播放時間跨過午夜（往後播到隔天，或倒退到前一天）：日期直接換過去
