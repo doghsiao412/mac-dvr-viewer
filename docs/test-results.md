@@ -562,3 +562,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-19 | 空頻道自動略過（Mac 除錯版，外網 8083 DVR）：連線後查有錄影的頻道，沒有錄影且主串流 5 秒無資料 → 記為空頻道 | ✅ 實體：Camera13–16 被記下（UserDefaults `emptyChannels.<設備>`），DVR 分割畫面只排 12 路，側邊欄灰色「無影像」；iPhone 同一邏輯 ⏳ 只確認編譯；接上攝影機後自動取消標記 ⏳ 未實測 |
 | 2026-12-19 | Mac 簽章與鑰匙圈：自簽憑證 vs Apple Development 憑證，改 CURRENT_PROJECT_VERSION 重編模擬更新 | ❌ 自簽：仍跳鑰匙圈（分割區為 cdhash）；✅ Apple Development：第一次允許後，重編再開不再詢問且正常連線所有 DVR。Sparkle 實際更新路徑 ⏳ 未實測 |
 | 2026-12-19 | 公司電腦以 Sparkle 從 1.6.11（臨時簽章）更新到 1.6.12（Apple Development 簽章） | ✅ 使用者實機：更新正常、鑰匙圈只問一次。1.6.12 之後刪除，改發 1.7；1.6.12 → 1.7 ✅ 使用者實機確認鑰匙圈完全沒有詢問 |
+| 2026-12-19 | 異常輸入不當掉（1.7.1）：SHFL FILETIME 最高位元、WebSocket 訊框負數／溢位長度、不合法主機名稱 | ✅ Mock：`MalformedInputTests` 通過（DVRKit 49 項全過）；Mac、iPhone 編譯成功。⏳ App 畫面與實體 DVR 未實測 |
