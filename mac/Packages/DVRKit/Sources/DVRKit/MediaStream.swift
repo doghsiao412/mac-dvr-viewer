@@ -29,7 +29,7 @@ extension MediaStream {
     /// WebSocket（NVMS-9000 新版韌體）
     static func webSocket(host: String, port: Int, sessionId: String, live: Bool,
                           open: @escaping @Sendable (NVMSStream) async throws -> Void) async throws -> MediaStream {
-        let ws = NVMSStream(host: host, port: port, sessionId: sessionId)
+        let ws = try NVMSStream(host: host, port: port, sessionId: sessionId)
         do {
             try await ws.connect()
             try await open(ws)

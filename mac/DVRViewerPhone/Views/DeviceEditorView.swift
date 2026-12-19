@@ -91,7 +91,16 @@ struct DeviceEditorView: View {
     }
 
     private func save() async {
-        guard let p = Int(port), let sp = Int(servicePort) else { return }
+        // 整理輸入（去掉 http://、路徑、IPv6 中括號；帶 Port 時帶入網頁 Port 欄）
+        let normalized = DVRHost.normalize(host)
+        guard DVRHost.isValid(normalized.host) else {
+            resultOK = false
+            result = "主機名稱格式不正確：請輸入 IP（例如 192.168.1.100）或主機名稱（例如 mydvr.ddns.net）"
+            return
+        }
+        host = normalized.host
+        if let np = normalized.port { port = String(np) }
+        guard let p = normalized.port ?? Int(port), let sp = Int(servicePort) else { return }
         testing = true
         result = nil
         defer { testing = false }
@@ -105,7 +114,7 @@ struct DeviceEditorView: View {
             config.port = p
             config.username = username
         }
-        config.host = host.trimmingCharacters(in: .whitespaces)
+        config.host = normalized.host
         config.servicePort = sp == 6036 ? nil : sp
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         config.name = trimmed.isEmpty ? config.host : trimmed

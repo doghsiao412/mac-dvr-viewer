@@ -110,7 +110,7 @@ let tsFormatter: DateFormatter = {
 func runStream(client: NVMSClient, channel: DVRChannel, kind: NVMSStream.Kind, seconds: Int,
                main: Bool, playbackStart: Date? = nil) async throws {
     guard let sid = await client.sessionId else { return }
-    let stream = NVMSStream(host: client.host, port: client.port, sessionId: sid)
+    let stream = try NVMSStream(host: client.host, port: client.port, sessionId: sid)
     try await stream.connect()
     print("   WebSocket 已連線（create_connection code=0）")
     switch kind {
@@ -287,7 +287,7 @@ func runOfflineDecode(_ path: String) -> Int32 {
 /// 即時截圖：開串流、解碼到指定張數，存第一張與最後一張
 func runSnapshot(client: NVMSClient, channel: DVRChannel, main: Bool, frames want: Int) async throws {
     guard let sid = await client.sessionId else { return }
-    let stream = NVMSStream(host: client.host, port: client.port, sessionId: sid)
+    let stream = try NVMSStream(host: client.host, port: client.port, sessionId: sid)
     try await stream.connect()
     try await stream.openPreview(channelId: channel.id, streamIndex: main ? 1 : 2)
     let watchdog = Task { try? await Task.sleep(for: .seconds(20)); await stream.cancelSocket() }
@@ -619,7 +619,7 @@ func runExport(host: String, port: Int, user: String, rest: [String], args: Args
 
 func runAudioProbe(client: NVMSClient, channel: DVRChannel, seconds: Int) async throws {
     guard let sid = await client.sessionId else { return }
-    let stream = NVMSStream(host: client.host, port: client.port, sessionId: sid)
+    let stream = try NVMSStream(host: client.host, port: client.port, sessionId: sid)
     try await stream.connect()
     try await stream.openPreview(channelId: channel.id, streamIndex: 2, audio: true)
     try? await Task.sleep(for: .milliseconds(500))
@@ -715,7 +715,7 @@ func runAudioTest(host: String, port: Int, user: String, rest: [String], args: A
 /// 回放串流中聲音／影像訊框的序號與時間（不輸出內容）
 func runPlaybackAudioProbe(client: NVMSClient, channel: DVRChannel, start: Date, seconds: Int) async throws {
     guard let sid = await client.sessionId else { return }
-    let stream = NVMSStream(host: client.host, port: client.port, sessionId: sid)
+    let stream = try NVMSStream(host: client.host, port: client.port, sessionId: sid)
     try await stream.connect()
     let s0 = Int(start.timeIntervalSince1970)
     try await stream.openPlayback(channelId: channel.id, start: s0, end: s0 + 600, streamIndex: 1)
@@ -771,7 +771,7 @@ func runAudioScan(host: String, port: Int, user: String, args: Args) async -> In
 /// 同一條 WebSocket 同時開 N 個頻道的即時影像，依 task_id 統計（驗證 DVR 是否支援多工）
 func runMuxTest(client: NVMSClient, channels: [DVRChannel], seconds: Int) async throws {
     guard let sid = await client.sessionId else { return }
-    let stream = NVMSStream(host: client.host, port: client.port, sessionId: sid)
+    let stream = try NVMSStream(host: client.host, port: client.port, sessionId: sid)
     try await stream.connect()
     var taskToCh: [String: Int] = [:]
     for ch in channels {

@@ -31,8 +31,11 @@ public actor NVMSStream {
     private var requestId = 0
     public private(set) var taskId: String?
 
-    public init(host: String, port: Int, sessionId: String) {
-        let url = URL(string: "ws://\(host):\(port)/requestWebsocketConnection?sessionID=\(sessionId)")!
+    public init(host: String, port: Int, sessionId: String) throws {
+        let sid = sessionId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sessionId
+        guard let url = DVRHost.url(scheme: "ws", host: host, port: port,
+                                    path: "/requestWebsocketConnection?sessionID=\(sid)")
+        else { throw NVMSError.transport("主機名稱格式不正確：\(host)") }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 15
         session = URLSession(configuration: cfg)
@@ -193,10 +196,11 @@ public actor NVMSStream {
         var payload = Data()
         if let spec {
             let parts = spec.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-            if parts.count == 2 {
-                let start = parts[0] + jsonLen + hdr
-                let end = start + parts[1]
-                if start >= 0, end <= d.count {
+            // 偏移、長度來自網路資料：負數或過大（加法溢位）都視為無效，不取資料
+            if parts.count == 2, parts[0] >= 0, parts[1] >= 0 {
+                let (start, o1) = parts[0].addingReportingOverflow(jsonLen + hdr)
+                let (end, o2) = start.addingReportingOverflow(parts[1])
+                if !o1, !o2, end <= d.count {
                     payload = d.subdata(in: (d.startIndex + start)..<(d.startIndex + end))
                 }
             }

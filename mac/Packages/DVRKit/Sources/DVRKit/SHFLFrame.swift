@@ -58,7 +58,8 @@ public struct SHFLFrame: Sendable {
         var end = start + videoLen
         if videoLen <= 0 || end > d.count { end = d.count }  // 長度欄位異常時取到結尾
         guard start < end else { return nil }
-        let unixSeconds = Double(Int64(ft) - 116_444_736_000_000_000) / 10_000_000
+        // ft 來自網路資料：用 Double 計算，避免最高位元為 1 時 Int64(ft) 溢位當掉
+        let unixSeconds = (Double(ft) - 116_444_736_000_000_000) / 10_000_000
         return SHFLFrame(isKeyframe: keyframe, captureTime: Date(timeIntervalSince1970: unixSeconds),
                          fileTime: ft, sequence: seq, fourCC: fourCC, width: w, height: h,
                          videoData: d.subdata(in: (base + start)..<(base + end)),

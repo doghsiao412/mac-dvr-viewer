@@ -44,7 +44,8 @@ public actor NVMSClient {
         self.session = URLSession(configuration: cfg)
     }
 
-    public var baseURL: URL { URL(string: "http://\(host):\(port)/")! }
+    /// 主機名稱不合法時為 nil（傳送時丟出錯誤，不會當掉）
+    public var baseURL: URL? { DVRHost.url(scheme: "http", host: host, port: port) }
 
     // MARK: - XML 組裝
 
@@ -110,7 +111,8 @@ public actor NVMSClient {
 
     /// 傳送指令並回傳 `<response>`（不檢查 status）
     private func post(_ command: String, body: String?) async throws -> DVRXMLElement {
-        var req = URLRequest(url: baseURL.appending(path: command))
+        guard let base = baseURL else { throw NVMSError.transport("主機名稱格式不正確：\(host)") }
+        var req = URLRequest(url: base.appending(path: command))
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
         req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")

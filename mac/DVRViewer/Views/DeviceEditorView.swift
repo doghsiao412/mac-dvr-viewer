@@ -121,7 +121,16 @@ struct DeviceEditorView: View {
     }
 
     private func save() async {
-        guard let p = Int(port) else { return }
+        // 整理輸入（去掉 http://、路徑、IPv6 中括號；帶 Port 時帶入網頁 Port 欄）
+        let normalized = DVRHost.normalize(host)
+        guard DVRHost.isValid(normalized.host) else {
+            resultOK = false
+            result = "主機名稱格式不正確：請輸入 IP（例如 192.168.1.100）或主機名稱（例如 mydvr.ddns.net）"
+            return
+        }
+        host = normalized.host
+        if let np = normalized.port { port = String(np) }
+        guard let p = normalized.port ?? Int(port) else { return }
         testing = true
         result = nil
         defer { testing = false }
@@ -134,9 +143,9 @@ struct DeviceEditorView: View {
             config = c
             config.host = host; config.port = p; config.username = username
         }
-        config.host = config.host.trimmingCharacters(in: .whitespaces)
+        config.host = normalized.host
         config.servicePort = Int(servicePort).flatMap { $0 == 6036 ? nil : $0 }
-        if config.name.trimmingCharacters(in: .whitespaces).isEmpty || name.isEmpty { config.name = name.isEmpty ? host : name }
+        if config.name.trimmingCharacters(in: .whitespaces).isEmpty || name.isEmpty { config.name = name.isEmpty ? normalized.host : name }
         else { config.name = name }
 
         // 測試登入（用輸入的密碼；編輯時若未輸入則用 Keychain 既有密碼）

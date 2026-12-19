@@ -174,7 +174,7 @@ public actor DVRConnection {
     }
 
     static func probeWebStreaming(host: String, port: Int) async -> Bool? {
-        guard let url = URL(string: "http://\(host):\(port)/js/lib/websocket.cmd.js") else { return nil }
+        guard let url = DVRHost.url(scheme: "http", host: host, port: port, path: "/js/lib/websocket.cmd.js") else { return nil }
         var req = URLRequest(url: url, timeoutInterval: 10)
         req.httpMethod = "HEAD"
         guard let (_, resp) = try? await URLSession.shared.data(for: req), let http = resp as? HTTPURLResponse else { return nil }
