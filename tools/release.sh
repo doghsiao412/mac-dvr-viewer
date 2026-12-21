@@ -1,5 +1,5 @@
 #!/bin/zsh
-# 發佈新版本：版本號 → Release 編譯 → DMG → Sparkle 簽章 → 產生並簽章 appcast.xml
+# 發佈新版本：版本號 → Release 編譯與公證、DMG（tools/package-mac.sh）→ Sparkle 簽章 → 產生並簽章 appcast.xml
 #
 # 用法：SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本，例如 0.3> <內部版本號（必須遞增），例如 3>
 #
@@ -9,6 +9,7 @@
 #   1. 在 RELEASE_NOTES.md 最上方加入「v<版本>」段落（由新到舊列出每個版本的更新內容）
 #   2. Sparkle 工具：https://github.com/sparkle-project/Sparkle/releases（解壓後的 bin 資料夾）
 #   3. EdDSA 私鑰在鑰匙圈（帳號 local.dvrviewer.app；換電腦時用 generate_keys --account local.dvrviewer.app -f <備份檔> 匯入）
+#   4. Developer ID Application 憑證與公證登入資訊（見 tools/package-mac.sh 開頭）
 #
 # 完成後：commit 並推送（含 appcast.xml），再執行腳本最後印出的 gh release create 指令上傳 DMG 與 appcast.xml。
 # appcast 只放最新版本；更新說明（Markdown）包含 RELEASE_NOTES.md 的完整歷史。
@@ -17,7 +18,7 @@
 
 set -euo pipefail
 ver="${1:-}"; build="${2:-}"
-[[ -z "$ver" || -z "$build" ]] && { sed -n '2,13p' "$0"; exit 1; }
+[[ -z "$ver" || -z "$build" ]] && { sed -n '2,14p' "$0"; exit 1; }
 : "${SPARKLE_BIN:?請設定 SPARKLE_BIN（Sparkle 發行包的 bin 資料夾）}"
 cd "$(dirname "$0")/.."
 
@@ -64,26 +65,13 @@ if git grep --untracked -I -n -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}'
 (( leak )) && { echo "✖ 發現可能的個人資訊（如上），請移除後再發佈"; exit 1; }
 echo "   ✓ 未發現個人資訊"
 
+tools/package-mac.sh --check   # 改版本號之前先確認憑證與公證登入可用
+
 proj=mac/DVRViewer.xcodeproj/project.pbxproj
 sed -i '' -E "s/MARKETING_VERSION = [0-9.]+;/MARKETING_VERSION = $ver;/g; s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $build;/g" "$proj"
 
-echo "■ Release 編譯 $ver（$build）"
-xcodebuild -project mac/DVRViewer.xcodeproj -scheme DVRViewer -configuration Release \
-  -derivedDataPath mac/build/DerivedData clean build | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
-app="mac/build/DerivedData/Build/Products/Release/DVR Viewer.app"
-codesign --verify --deep --strict "$app"
-[[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" == "$ver" ]]
-
-echo "■ 製作 DMG"
-stage="$(mktemp -d)"
-ditto "$app" "$stage/DVR Viewer.app"
-ln -s /Applications "$stage/應用程式"
-mkdir -p dist
 dmg="dist/DVR-Viewer-$ver.dmg"
-rm -f "$dmg"
-hdiutil create -volname "DVR Viewer $ver" -srcfolder "$stage" -ov -format UDZO -fs HFS+ "$dmg" >/dev/null
-rm -rf "$stage"
-hdiutil verify "$dmg" >/dev/null
+tools/package-mac.sh "$dmg" "$ver"
 
 echo "■ Sparkle 簽章"
 sig="$("$SPARKLE_BIN/sign_update" --account "$account" "$dmg")"

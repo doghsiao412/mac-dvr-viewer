@@ -570,3 +570,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-21 | iPhone 版新 Bundle ID `io.github.doghsiao412.dvrviewer`，付費團隊開發簽章 | ✅ Release 簽章編譯成功，描述檔效期 365 天。⏳ 尚未裝到 iPhone 實機；發佈用簽章與 TestFlight 尚未測 |
 | 2026-12-21 | iPhone 版 1.8（56）以發佈簽章上傳 App Store Connect | ✅ 上傳成功（`Upload succeeded`），沒有錯誤或警告。⏳ Apple 處理結果、TestFlight 安裝與實機功能尚未確認 |
 | 2026-12-21 | iPhone 版 1.8（56）從 TestFlight 安裝到 iPhone 實機 | ✅ 使用者實機回報：測試都正常（建議項目為加入 DVR、即時、回放、下載、切換 App 後重連、隱私權政策連結；未逐項回報） |
+| 2026-12-21 | Mac Release 改用 Developer ID 簽章＋Hardened Runtime（`SKIP_NOTARIZE=1 tools/package-mac.sh`，1.8 測試 DMG） | ✅ 本機：App、Sparkle 的 5 個執行檔與 DMG 皆為 Developer ID、有時間戳記，`codesign --verify --deep --strict` 通過；以空白設定啟動 8 秒未閃退（沒有連 DVR）；Debug 編譯成功。❌ 臨時簽章的 Release 會閃退（無法載入 Sparkle），需加 `ENABLE_HARDENED_RUNTIME=NO`。⏳ 公證、實體 DVR、Sparkle 更新、鑰匙圈未測 |

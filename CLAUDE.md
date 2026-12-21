@@ -17,7 +17,7 @@
 4. 發佈後立刻 commit＋push，再 `gh release create`，縮短兩台同時發佈的空窗。
 5. 改完程式也盡快 commit＋push，避免兩台改同一處造成衝突。
 
-每台要能發佈的 Mac 需要：鑰匙圈裡的 Sparkle 私鑰（帳號 `local.dvrviewer.app`）、Apple Development 憑證（SHA-1 `9089551691FACD9CF14904C69F96F1D47723251C`，團隊 P97GT4S4XG）、本機的 `tools/private-patterns.txt`（不進 Git）。Sparkle 工具可用 Xcode 抓下的 `SourcePackages/artifacts/sparkle/Sparkle/bin`。
+每台要能發佈的 Mac 需要：鑰匙圈裡的 Sparkle 私鑰（帳號 `local.dvrviewer.app`）、Developer ID Application 憑證與私鑰（團隊 P97GT4S4XG；Release 用，換 Mac 要匯出 `.p12`，只有 `.cer` 不夠）、公證登入資訊（`xcrun notarytool store-credentials DVRViewer`，App 專用密碼由使用者自己在終端機輸入）、Apple Development 憑證（SHA-1 `9089551691FACD9CF14904C69F96F1D47723251C`，Debug 用）、本機的 `tools/private-patterns.txt`（不進 Git）。Sparkle 工具可用 Xcode 抓下的 `SourcePackages/artifacts/sparkle/Sparkle/bin`。
 
 ## 溝通
 
@@ -52,7 +52,8 @@ cd mac/Packages/DVRKit && swift build && swift test
 mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <user> survey   # 在 repo 根目錄執行，輸出到 captures/
 mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <user> export <頻道> "yyyy-MM-dd HH:mm:ss" <秒數>   # 下載 MP4 並驗證
 mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <user> chcheck <yyyy-MM-dd>   # 逐頻道驗證回放頻道
-SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本> <內部版本號>   # 發佈：編譯→DMG→Sparkle 簽章→appcast 項目
+SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本> <內部版本號>   # 發佈：編譯→公證→DMG→Sparkle 簽章→appcast 項目
+SKIP_NOTARIZE=1 tools/package-mac.sh <輸出.dmg>   # 只測試打包與簽章（不公證、不發佈）；拿掉 SKIP_NOTARIZE 則含公證
 python3 -I tools/tests/test_pcap_analyze.py
 python3 -I tools/pcap_analyze.py captures/<f>.pcap --dvr <IP> --user <帳號>
 python3 -I tools/dvr_probe.py <IP> --user <帳號>

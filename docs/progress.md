@@ -9,6 +9,11 @@
 
 ## 下一版待辦
 
+* **Mac 版 Release 改用 Developer ID 簽章，發佈流程加入公證（2026-12-21，未發佈）**：Release 的 `CODE_SIGN_IDENTITY` 改為 `Developer ID Application`（團隊 `P97GT4S4XG`）並開啟 Hardened Runtime；Debug 仍用 Apple Development。打包拆成 `tools/package-mac.sh`（archive → export → 公證 App → DMG → 公證 DMG），`release.sh` 會呼叫它，並在改版本號之前先檢查憑證與公證登入。用 archive → export 是因為直接 build 不會重簽 Sparkle 內的輔助程式，公證會被退。
+  * ✅ 本機確認：App、Sparkle 各元件與 DMG 都是 Developer ID 簽章，有時間戳記；App 以空白設定可啟動。
+  * ⏳ 未做：公證登入資訊尚未設定（`xcrun notarytool store-credentials DVRViewer …`），公證未實測；設定前 `release.sh` 會中斷。
+  * ⏳ 發佈前要實測：Hardened Runtime 下的即時、回放、聲音、逐字稿、下載；從 1.8 以 Sparkle 更新；更新後鑰匙圈是否再詢問（團隊代號相同，預期最多一次）。
+  * 專案資料夾搬過位置後，封存若出現「There is no XCFramework found」，是 `mac/build/DerivedData/SourcePackages` 仍記著舊路徑，移走後重新解析套件即可。
 * **已加入付費 Apple Developer Program、iPhone 版改 Bundle ID（2026-12-21，未發佈）**：團隊代號沿用 `P97GT4S4XG`；iPhone 版 Bundle ID 由 `local.dvrviewer.phone` 改為 `io.github.doghsiao412.dvrviewer`（已上傳過，不能再改），Mac 版不變。開發簽章編譯成功，描述檔效期 365 天。
   * 改 ID 後手機上會是另一個 App：要重新加入 DVR，舊 App 的設定與密碼不會搬過去（先在舊 App 刪除 DVR，再刪舊 App）。`KeychainStore.service` 與 Mac 版共用，不要改。
   * 開發簽章目前用萬用描述檔（`P97GT4S4XG.*`）。`tools/iphone-autoinstall.sh` 以 Bundle ID 找描述檔，不會找到萬用描述檔；付費後效期一年，之後用 TestFlight，排程維持停用。

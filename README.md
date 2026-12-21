@@ -12,7 +12,7 @@ Mac／iPhone SwiftUI App ─▶ 原生網路層（Network.framework）─▶ DVR
 
 * 需求：Apple Silicon Mac、**macOS 26** 以上（0.2 為最後支援 macOS 15 的版本）
 * 內建自動更新：開啟 App 時自動檢查，也可從選單「DVR Viewer → 檢查更新…」，設定頁可關閉自動檢查（0.1 沒有自動更新，請手動下載新版一次）
-* 從 1.7 起以固定的開發者憑證簽章，但未經 Apple 公證。第一次開啟若出現「無法驗證開發者」：在 App 上按右鍵 →「打開」，或到「系統設定 → 隱私權與安全性」按「強制打開」
+* 1.8 以前的版本未經 Apple 公證（下一版起改用 Developer ID 簽章並公證）。第一次開啟若出現「無法驗證開發者」：在 App 上按右鍵 →「打開」，或到「系統設定 → 隱私權與安全性」按「強制打開」
 * ⚠️ 這類 DVR 以未加密方式傳送登入資訊，經網際網路連線時建議使用 VPN
 
 **iPhone 版（測試中）**：同一個 Release 附有 `DVR-Viewer-iPhone-x.y-unsigned.ipa`（未簽章），需要自己用 [Sideloadly](https://sideloadly.io) 等工具以自己的 Apple ID 簽名安裝；免費 Apple ID 簽的 App 約 7 天要重新簽一次。需求 iOS 26 以上。iPhone 版沒有自動更新、也不能搜尋區網中的 DVR。
@@ -137,9 +137,9 @@ mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <帳號> export 1 "2026-10
 mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <帳號> audiotest live 1
 ```
 
-沒有專案簽章憑證時，編譯請加上 `CODE_SIGN_IDENTITY=-`（改用臨時簽章）。
+沒有專案簽章憑證時，編譯請加上 `CODE_SIGN_IDENTITY=-`（改用臨時簽章）；編譯 Release 時還要加 `ENABLE_HARDENED_RUNTIME=NO`，否則 App 會因為無法載入 Sparkle 而一開啟就結束。
 
-發佈新版本：`SPARKLE_BIN=<Sparkle>/bin tools/release.sh <版本> <內部版本號>`（編譯 → DMG → 簽章 → appcast）。本專案在多台 Mac 開發，release.sh 會先核對 GitHub（在 main、沒有落後、版本未發佈過、內部版本號大於線上 appcast），不符合就中斷。
+發佈新版本：`SPARKLE_BIN=<Sparkle>/bin tools/release.sh <版本> <內部版本號>`（編譯 → 公證 → DMG → Sparkle 簽章 → appcast；需要 Developer ID 憑證與公證登入資訊，見 `tools/package-mac.sh` 開頭）。本專案在多台 Mac 開發，release.sh 會先核對 GitHub（在 main、沒有落後、版本未發佈過、內部版本號大於線上 appcast），不符合就中斷。
 
 | 文件 | 內容 |
 |---|---|
