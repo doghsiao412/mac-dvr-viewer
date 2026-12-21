@@ -36,7 +36,7 @@ tools/demo-dvr/serve-mac.sh
 
 ## 放到 Linux 主機
 
-需要 Python 3.9 以上，不用安裝套件。⏳ 尚未在 Linux 實際測過。
+需要 Python 3.8 以上，不用安裝套件。✅ 2026-12-21 在群暉 DSM 7.4（Python 3.8）以下面 NAS 的方式實際執行過；systemd 的做法 ⏳ 尚未測過。
 
 1. 先在 Mac 產生影像，再把 `demo_dvr.py` 與 `local/` 整個複製到主機的 `/opt/demo-dvr/`。
 2. 建立沒有登入權限的使用者 `demodvr`，並讓它擁有該資料夾。
@@ -61,6 +61,16 @@ tools/demo-dvr/serve-mac.sh
    ```
 
 4. 防火牆只開 SSH 與 8080，再執行 `systemctl enable --now demo-dvr`。
+
+## 放到 NAS（群暉）
+
+不需要 root。先在 Mac 產生影像，再從 repo 根目錄複製過去並啟動（帳密由 NAS 自己產生在 `local/credentials.json`）：
+
+```bash
+COPYFILE_DISABLE=1 tar --no-xattrs -C tools/demo-dvr -czhf - demo_dvr.py serve-nas.sh local/scenes | ssh <帳號>@<NAS> 'mkdir -p ~/demo-dvr && tar -xzf - -C ~/demo-dvr && sh ~/demo-dvr/serve-nas.sh start'
+```
+
+`serve-nas.sh` 另有 `stop`、`status`。重新開機後不會自己啟動，要在「控制台 → 任務排程」加一個開機觸發的任務。對外開放前，不要用管理員帳號執行，改用沒有權限的專用帳號或容器。
 
 ## 安全
 
