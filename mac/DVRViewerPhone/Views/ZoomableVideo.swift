@@ -7,9 +7,9 @@ import SwiftUI
 /// - 點兩下：未放大時放大 2.5 倍（以點的位置為中心）；已放大時還原
 /// - 左上角顯示倍率，點一下還原
 /// - 未放大時左右滑：切換到上一支／下一支攝影機（onSwipe：-1 上一支、+1 下一支）
-struct ZoomableVideo: View {
-    let renderer: VideoRenderer
-    var aspect: VideoAspect = .fit
+struct ZoomableVideo<Surface: View>: View {
+    /// 影像本身（即時與回放是 `VideoSurface`，影片庫是 `ClipSurface`）
+    let surface: Surface
     var onSwipe: ((Int) -> Void)? = nil
     /// 倍率按鈕距離左緣的距離（滿版時避開左側的按鈕欄）
     var badgeInset: CGFloat = 0
@@ -28,11 +28,11 @@ struct ZoomableVideo: View {
     @State private var dragStart: (pan: CGSize, translation: CGSize)?
     @State private var size: CGSize = .zero
 
-    private static let maxZoom: CGFloat = 8
+    private var maxZoom: CGFloat { 8 }
     private var zoomed: Bool { zoom > 1.01 }
 
     var body: some View {
-        VideoSurface(renderer: renderer, aspect: aspect)
+        surface
             .scaleEffect(zoom)
             .offset(pan)
             .offset(x: swipeOffset)
@@ -57,10 +57,14 @@ struct ZoomableVideo: View {
                 }
             }
             .sensoryFeedback(.selection, trigger: swipeCount)
-            .accessibilityAction(named: "放大") { setZoom(min(zoom * 2, Self.maxZoom), anchor: center) }
+            .accessibilityAction(named: "放大") { setZoom(min(zoom * 2, maxZoom), anchor: center) }
             .accessibilityAction(named: "還原畫面大小") { reset() }
-            .accessibilityAction(named: "下一支攝影機") { onSwipe?(1) }
-            .accessibilityAction(named: "上一支攝影機") { onSwipe?(-1) }
+            .accessibilityActions {
+                if let onSwipe {
+                    Button("下一支攝影機") { onSwipe(1) }
+                    Button("上一支攝影機") { onSwipe(-1) }
+                }
+            }
     }
 
     private var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
@@ -75,7 +79,7 @@ struct ZoomableVideo: View {
                 dragStart = nil
                 pinchedThisTouch = true
                 swipeOffset = 0
-                let z = min(max(s.zoom * v.magnification, 1), Self.maxZoom)
+                let z = min(max(s.zoom * v.magnification, 1), maxZoom)
                 // 讓手指下方的那一點維持在原位
                 let l = v.startLocation
                 let k = 1 - z / s.zoom
@@ -147,5 +151,11 @@ struct ZoomableVideo: View {
         withAnimation(.snappy) { zoom = 1; pan = .zero }
         pinchStart = nil
         dragStart = nil
+    }
+}
+
+extension ZoomableVideo where Surface == VideoSurface {
+    init(renderer: VideoRenderer, onSwipe: ((Int) -> Void)? = nil, badgeInset: CGFloat = 0) {
+        self.init(surface: VideoSurface(renderer: renderer), onSwipe: onSwipe, badgeInset: badgeInset)
     }
 }

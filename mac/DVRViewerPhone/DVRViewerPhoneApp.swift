@@ -12,6 +12,7 @@ struct DVRViewerPhoneApp: App {
         WindowGroup {
             DeviceListView()
                 .environment(store)
+                .environment(store.library)
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     switch phase {
                     case .active: store.resumeAll()
@@ -29,9 +30,12 @@ struct DVRViewerPhoneApp: App {
 final class PhoneStore: CloudSyncStore {
     private(set) var devices: [DeviceModel] = []
     let sync = CloudSync()
+    /// 影片庫（下載與已下載的錄影）
+    let library = DownloadLibrary()
 
     init() {
         devices = DevicePersistence.load().map { makeModel($0) }
+        library.configFor = { [weak self] id in self?.devices.first { $0.id == id }?.config }
         sync.attach(self)
     }
 
@@ -54,6 +58,7 @@ final class PhoneStore: CloudSyncStore {
         } else {
             devices.forEach { $0.start() }
         }
+        library.resume()
         sync.refresh()
     }
 

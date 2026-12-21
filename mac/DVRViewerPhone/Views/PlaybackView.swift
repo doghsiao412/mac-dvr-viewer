@@ -26,6 +26,7 @@ struct PlaybackView: View {
     @State private var events: [DVRConnection.RecordEvent] = []
     @State private var loadingEvents = false
     @State private var sheet: SheetKind?
+    @State private var showStarted = false
     @State private var showControls = true
     /// 旁白開啟時控制列一律顯示（點一下畫面的手勢旁白使用者找不到）
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -89,7 +90,7 @@ struct PlaybackView: View {
     }
 
     enum SheetKind: String, Identifiable {
-        case events, export
+        case events, export, library
         var id: String { rawValue }
     }
 
@@ -255,8 +256,17 @@ struct PlaybackView: View {
             case .export:
                 ExportSheet(device: device, channelID: channelID,
                             initialStart: controller.currentTime ?? ranges.first?.start ?? day,
-                            mainStream: useMain)
+                            mainStream: useMain) { withAnimation(.snappy) { showStarted = true } }
+            case .library:
+                NavigationStack { LibraryView { sheet = nil } }
             }
+        }
+        .overlay(alignment: cinema ? .top : .bottom) {
+            if showStarted { startedNotice }
+        }
+        .onChange(of: sheet) { _, s in
+            if s == .library, controller.phase == .playing { controller.togglePause() }   // 影片庫要播自己的影片
+            if s == nil { UIApplication.shared.isIdleTimerDisabled = true }   // 影片庫關閉時會恢復自動鎖定
         }
         .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online)) {
             await loadRanges()
@@ -304,6 +314,31 @@ struct PlaybackView: View {
     }
 
     // MARK: - 畫面
+
+    /// 已加入下載的提示，幾秒後自動消失
+    private var startedNotice: some View {
+        HStack(spacing: 12) {
+            Label("已開始下載", systemImage: "arrow.down.circle.fill")
+            Button("查看影片庫") {
+                showStarted = false
+                sheet = .library
+            }
+            .fontWeight(.semibold)
+        }
+        .font(.subheadline)
+        .fixedSize()
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(.regularMaterial, in: .capsule)
+        .contentShape(.capsule)
+        .padding()
+        .transition(.opacity)
+        .sensoryFeedback(.success, trigger: showStarted, condition: { _, on in on })
+        .task {
+            AccessibilityNotification.Announcement("已開始下載").post()
+            try? await Task.sleep(for: .seconds(voiceOver ? 15 : 6))
+            if !Task.isCancelled { withAnimation { showStarted = false } }
+        }
+    }
 
     /// 手機直放：轉成橫向滿版；分欄（iPhone Duo 展開）：留在原方向，只收起其他介面
     private func enterFullScreen() {

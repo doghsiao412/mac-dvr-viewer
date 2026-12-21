@@ -8,6 +8,8 @@ enum WideItem: Hashable {
     case grid(UUID)
     /// 單一攝影機
     case camera(CameraRef)
+    /// 影片庫（下載的錄影）
+    case library
 }
 
 /// 導覽狀態：只有一份，由 NavigationSplitView 依可用寬度自動呈現成單欄（外螢幕）或左右分欄（展開內螢幕）。

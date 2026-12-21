@@ -7,6 +7,7 @@ import SwiftUI
 /// 兩種呈現共用同一份選取與路徑，摺疊／展開時停在同一個畫面；即時串流由 `LiveStreamPool` 持有，畫面重建時直接接手。
 struct DeviceListView: View {
     @Environment(PhoneStore.self) private var store
+    @Environment(DownloadLibrary.self) private var library
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
     @State private var nav = PhoneNav()
@@ -66,7 +67,7 @@ struct DeviceListView: View {
             let current: UUID? = switch nav.selection {
             case .grid(let id): id
             case .camera(let ref): ref.deviceID
-            case nil: nil
+            case .library, nil: nil
             }
             if let current, !ids.contains(current) { nav.selection = split ? ids.first.map { .grid($0) } : nil }
             if ids.isEmpty { editMode = .inactive }
@@ -154,6 +155,9 @@ struct DeviceListView: View {
                 .onMove { store.move(from: $0, to: $1) }
                 .onDelete { idx in idx.map { store.devices[$0] }.forEach(store.delete) }
             }
+            if !store.devices.isEmpty || !library.items.isEmpty {
+                Section { libraryRow }
+            }
         }
         .modifier(PhoneListStyle(split: split))
         .environment(\.editMode, $editMode)
@@ -184,6 +188,22 @@ struct DeviceListView: View {
                 }
             }
         }
+    }
+
+    private var libraryRow: some View {
+        HStack {
+            Label("影片庫", systemImage: "film.stack")
+            Spacer()
+            if library.pending.isEmpty {
+                Text("\(library.items.count)").foregroundStyle(.secondary).monospacedDigit()
+            } else {
+                Text("下載中 \(library.pending.count)").font(.caption).foregroundStyle(.secondary)
+                ProgressView().controlSize(.small)
+            }
+        }
+        .tag(WideItem.library)
+        .selectionDisabled(editMode.isEditing)
+        .accessibilityElement(children: .combine)
     }
 
     private func channelRow(_ dev: DeviceModel, _ ch: DVRChannel) -> some View {
@@ -270,6 +290,8 @@ struct DeviceListView: View {
                          onChannelChange: { nav.selection = .camera(CameraRef(deviceID: ref.deviceID, channelID: $0)) })
                     .id(ref)
             }
+        case .library:
+            LibraryView()
         case nil:
             ContentUnavailableView("選擇左側的 DVR 或攝影機", systemImage: "sidebar.left")
         }
