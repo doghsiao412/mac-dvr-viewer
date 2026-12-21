@@ -70,7 +70,15 @@ tools/demo-dvr/serve-mac.sh
 COPYFILE_DISABLE=1 tar --no-xattrs -C tools/demo-dvr -czhf - demo_dvr.py serve-nas.sh local/scenes | ssh <帳號>@<NAS> 'mkdir -p ~/demo-dvr && tar -xzf - -C ~/demo-dvr && sh ~/demo-dvr/serve-nas.sh start'
 ```
 
-`serve-nas.sh` 另有 `stop`、`status`。重新開機後不會自己啟動，要在「控制台 → 任務排程」加一個開機觸發的任務。對外開放前，不要用管理員帳號執行，改用沒有權限的專用帳號或容器。
+`serve-nas.sh` 另有 `stop`、`status`。重新開機後不會自己啟動，要在「控制台 → 任務排程」加一個開機觸發的任務。對外開放時不要用這個方式（會以登入帳號的權限執行），改用下面的容器版。
+
+### 容器版（Container Manager）
+
+程式以 nobody 執行、檔案系統唯讀、只掛載需要的三項，NAS 重新開機後會自動啟動。⏳ 尚未實際啟動過。
+
+1. 在共用資料夾建立 `docker/demo-dvr/`，放入 `compose.yaml`、`demo_dvr.py`、`local/credentials.json` 與 `local/scenes/`。帳密檔要先存在（先執行一次 `demo_dvr.py` 會產生），容器不會寫入。
+2. 資料夾權限 755、檔案 644（nobody 要讀得到）。
+3. Container Manager → 專案 → 新增：路徑選該資料夾，使用現有的 `compose.yaml`，不要設定網頁入口。
 
 ## 安全
 

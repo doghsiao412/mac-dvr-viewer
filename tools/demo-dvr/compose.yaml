@@ -1,0 +1,26 @@
+# 模擬 DVR 容器版（群暉 Container Manager 的「專案」，或 docker compose up -d）
+# 資料夾內需要：compose.yaml、demo_dvr.py、local/credentials.json、local/scenes/
+name: demo-dvr
+services:
+  demo-dvr:
+    image: python:3.13-alpine
+    container_name: demo-dvr
+    command: ["python3", "-B", "/app/demo_dvr.py", "--host", "0.0.0.0", "--port", "8090", "--credentials", "/app/local/credentials.json", "--scenes", "/app/local/scenes"]
+    init: true
+    restart: unless-stopped        # NAS 重新開機後自動啟動
+    ports:
+      - "8090:8090"
+    environment:
+      TZ: CST-8                    # 只影響記錄的時間；DVR 時區在程式裡固定為台灣
+    volumes:                       # 只掛這三項，全部唯讀
+      - ./demo_dvr.py:/app/demo_dvr.py:ro
+      - ./local/credentials.json:/app/local/credentials.json:ro
+      - ./local/scenes:/app/local/scenes:ro
+    user: "65534:65534"            # nobody，不使用 NAS 上的任何帳號
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
