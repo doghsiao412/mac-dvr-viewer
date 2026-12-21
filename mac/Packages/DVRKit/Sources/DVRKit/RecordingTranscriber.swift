@@ -1,3 +1,5 @@
+// 逐字稿、摘要、潤飾只有 Mac 版使用。iPhone 版不編譯此檔，App 才不會連結 Speech 與 FoundationModels。
+#if os(macOS)
 import AVFoundation
 import Foundation
 import FoundationModels
@@ -325,3 +327,4 @@ public enum TranscriptPolisher {
         }
     }
 }
+#endif

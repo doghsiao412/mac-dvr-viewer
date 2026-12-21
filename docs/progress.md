@@ -9,6 +9,11 @@
 
 ## 下一版待辦
 
+* **iPhone 版 App Store 上架準備（2026-12-21，未發佈、版本號未變）**：付費加入 Apple Developer Program 前能先做的項目，隱私權政策草稿在 `docs/app-store/`；送審備註與評估只留在本機 `docs/app-store/local/`（不進 Git）。
+  * ✅ 已完成：`mac/DVRViewerPhone/PrivacyInfo.xcprivacy`（UserDefaults `CA92.1`、不收集、不追蹤，已確認打包進 App）；`RecordingTranscriber.swift` 改為只在 macOS 編譯，iPhone 版不再連結 Speech 與 FoundationModels，Mac 版仍有；`Phone-Info.plist` 加 `ITSAppUsesNonExemptEncryption = NO`（加密運算都由系統提供）。DVRKit 60 項測試通過，iPhone（未簽章）與 Mac 編譯成功；⏳ iPhone 實機、Mac 逐字稿未實際操作。
+  * 📝 草稿：隱私權政策（中、英）、送審備註（英）。
+  * ⏳ 等使用者決定：隱私權政策的公開網址與聯絡方式（決定後在 `PhoneSettingsView` 加連結）、Bundle ID（付費後、第一次上傳前再改）、審查用的測試方式。
+  * 付費後才能做：App Store 截圖、技術支援網址、年齡分級、隱私問卷、正式簽章、TestFlight。
 * **多台 Mac 協作（2026-12-19）**：本專案同時在多台 Mac 開發與發佈。CLAUDE.md 加「開始工作前先核對 GitHub 狀態」；`tools/release.sh` 發佈前自動核對（在 main、沒有落後 origin/main、tag／Release 尚未存在、內部版本號大於線上 appcast），不符就中斷。
 * **回放改以 DVR 時區為準（2026-12-19，1.8 已發佈，build 56）**：原本錄影清單（`queryChlRecLog`，DVR 當地時間）一律用裝置時區換算，裝置與 DVR 時區不同時（例如人在國外用 iPhone）時間軸整段偏移。DVR 時區取自 `queryTimeCfg` 的 `timezoneInfo/timeZone`（POSIX TZ 字串，DVR 網頁 `js/app/System/dateAndTime.js` 共 60 種）＋`daylightSwitch`；新增 `DVRTimeZone`（依字串裡的夏令時間規則計算，不用系統時區表），`DVRConnection.timeZone` 連線時讀取，錄影區段、有錄影的日期、事件日期範圍改用它；讀不到時退回裝置時區。Mac 與 iPhone 回放的日期、今天／前後一天、跨午夜換日、時間軸、時間顯示、事件、下載（開始時間、檔名）、截圖檔名、逐字稿時間，以及即時畫面格子的時間，都以 DVR 時區顯示；時區與裝置不同時回放畫面顯示「時間以 DVR 時區（UTC+8）顯示」。注意 `Text(_:format:)` 的時區取自環境，須設 `.environment(\.timeZone, …)`。4 分割回放混用不同時區的 DVR 時，以選取格子的 DVR 為準。Mac 實體確認（TZ=Asia/Tokyo 啟動）；iPhone 只確認編譯。
 * **異常輸入閃退修正（2026-12-19，1.7.1 已發佈，build 55）**：`SHFLFrame` 的 FILETIME 最高位元為 1 時 `Int64(ft)` 溢位當掉 → 改用 Double；`NVMSStream.parseFrame` 的「偏移,長度」為負數或過大時建立範圍當掉 → 視為無效；新增 `DVRHost`（整理主機名稱：去掉 scheme／路徑／IPv6 中括號、取出 Port，組網址時 IPv6 加中括號），`NVMSClient`／`NVMSStream`／`DVRConnection` 不再 `URL(string:)!`（原本輸入 `fe80::1` 或含空白的主機名稱會當掉）；Mac 與 iPhone 設備編輯畫面儲存前整理並驗證。`MalformedInputTests`（Mock）通過、Mac／iPhone 編譯成功；App 畫面與實體 DVR ⏳ 未實測。本版起第二台 Mac 也能發佈（Sparkle 私鑰與 Apple Development 憑證已匯入，Sparkle 工具可用 Xcode 抓下的 `SourcePackages/artifacts/sparkle/Sparkle/bin`）。

@@ -565,3 +565,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-19 | 異常輸入不當掉（1.7.1）：SHFL FILETIME 最高位元、WebSocket 訊框負數／溢位長度、不合法主機名稱 | ✅ Mock：`MalformedInputTests` 通過（DVRKit 49 項全過）；Mac、iPhone 編譯成功。⏳ App 畫面與實體 DVR 未實測 |
 | 2026-12-19 | DVR 時區（POSIX TZ 解析、夏令時間規則、當地時間 ↔ UTC） | ✅ Mock：`DVRTimeZoneTests` 通過（60 種 DVR 時區皆可解析；11 個時區與系統時區表 2025–2027 逐小時比對一致）；DVRKit 60 項全過 |
 | 2026-12-19 | Mac 以東京時區（`TZ=Asia/Tokyo`）啟動連外網 DVR（CST-8） | ✅ 實體：回放顯示「時間以 DVR 時區（UTC+8）顯示」、日期 12/19；App 時間 18:30:48 與錄影 OSD 18:30:47 一致，時間軸錄影到 18:40（當時台灣 18:41）；即時格子時間與 OSD 一致。iPhone ⏳ 只確認編譯 |
+| 2026-12-21 | iPhone 版隱私資訊檔打包、移除 Speech／FoundationModels（`otool -L`，Debug 與 Release） | ✅ 編譯檢查：`PrivacyInfo.xcprivacy` 在 App 內，兩個框架都不再連結；Mac Release 仍連結兩者。DVRKit 60 項測試通過（Mock）。⏳ iPhone 實機與 Mac 逐字稿未實際操作 |

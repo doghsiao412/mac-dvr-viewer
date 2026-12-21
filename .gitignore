@@ -42,3 +42,6 @@ __pycache__/
 
 # 發佈前個資檢查清單（本機）
 tools/private-patterns.txt
+
+# 上架送審的內部筆記（本機）
+docs/app-store/local/
