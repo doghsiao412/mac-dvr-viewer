@@ -49,7 +49,17 @@ struct DeviceListView: View {
         .navigationSplitViewStyle(.balanced)
         .environment(\.phoneNav, nav)
         .onChange(of: nav.fullScreen) { _, on in if !on { PhoneOrientation.unlock() } }
-        .onChange(of: nav.selection) { _, _ in nav.path = pendingPath ?? []; pendingPath = nil }
+        .onChange(of: nav.selection) { _, _ in
+            nav.path = []
+            guard let path = pendingPath else { return }
+            pendingPath = nil
+            // 系統會在選取改變的同一輪把堆疊清空，同時設定的路徑會被蓋掉（摺疊時跳回分割畫面）：晚一輪再推入
+            Task { @MainActor in
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { nav.path = path }
+            }
+        }
         .onChange(of: split, initial: true) { _, s in
             openStartDevice()
             // 展開成分欄時右側不要空白：沒選東西就選第一台

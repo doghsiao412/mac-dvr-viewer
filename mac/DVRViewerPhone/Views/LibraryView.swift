@@ -63,7 +63,8 @@ struct LibraryView: View {
                                        description: Text("在錄影回放畫面按「下載」，影片會存到這裡。"))
             }
         }
-        .navigationTitle("影片庫")
+        // 選取數量放標題：放在底部工具列時，iPhone Duo 會單獨浮在清單上擋住內容
+        .navigationTitle(!editMode.isEditing ? "影片庫" : selection.isEmpty ? "選取影片" : "已選 \(selection.count) 段")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .fullScreenCover(item: $playing) { ClipPlayerView(item: $0) }
@@ -121,9 +122,6 @@ struct LibraryView: View {
             ToolbarItemGroup(placement: .bottomBar) {
                 ShareLink(items: selectedURLs) { Label("分享", systemImage: "square.and.arrow.up") }
                     .disabled(selectedURLs.isEmpty)
-                Spacer()
-                Text(selection.isEmpty ? "選取影片" : "已選 \(selection.count) 段").font(.footnote)
-                    .fixedSize()
                 Spacer()
                 Button("刪除", systemImage: "trash", role: .destructive) { removing = selection }
                     .disabled(selection.isEmpty)

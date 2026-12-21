@@ -132,7 +132,8 @@ struct ClipPlayerView: View {
                 .frame(maxWidth: .infinity)
                 .layoutPriority(1)
                 details
-                    .contentMargins(.horizontal, wide ? 16 : nil, for: .scrollContent)
+                    // 只設左邊：右邊由系統避開 iPhone Duo 的右側按鈕欄（自訂會讓卡片伸到按鈕底下）
+                    .contentMargins(.leading, wide ? 16 : nil, for: .scrollContent)
                     .frame(width: wide ? 320 : nil)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
