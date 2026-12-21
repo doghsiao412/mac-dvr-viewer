@@ -27,6 +27,10 @@ enum KeychainStore {
     // 記憶體快取（DVRConnection 會從背景執行緒讀取）
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cache: [String: String]?
+    nonisolated(unsafe) private static var fallback: (@Sendable (UUID) -> String?)?
+
+    /// 本機沒有這台的密碼時改從這裡找（iPhone 的 iCloud 鑰匙圈），找到就存進本機
+    static func setFallback(_ f: (@Sendable (UUID) -> String?)?) { lock.withLock { fallback = f } }
 
     static func setPassword(_ password: String, for id: UUID) throws {
         try lock.withLock {
@@ -38,7 +42,11 @@ enum KeychainStore {
 
     static func password(for id: UUID) throws -> String {
         try lock.withLock {
-            guard let p = try loadLocked()[id.uuidString] else { throw KeychainError.notFound }
+            var all = try loadLocked()
+            if let p = all[id.uuidString] { return p }
+            guard let p = fallback?(id) else { throw KeychainError.notFound }
+            all[id.uuidString] = p
+            try? saveLocked(all)
             return p
         }
     }

@@ -11,6 +11,8 @@ enum PhoneSettings {
 /// 設定：與 Mac 版相同，一般不需要調整；即時影像一律用高畫質，網路慢時再到進階功能改用流暢的子串流
 struct PhoneSettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(PhoneStore.self) private var store
+    @State private var confirmDelete = false
     @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
     @AppStorage(PhoneSettings.gridSubStream) private var gridSubStream = false
 
@@ -30,6 +32,27 @@ struct PhoneSettingsView: View {
                     } footer: {
                         Text("用行動網路、網路較慢，或某台 DVR 經網際網路觀看時分割畫面變卡時開啟。")
                     }
+                }
+                Section {
+                    Toggle("iCloud 同步", isOn: Binding(get: { store.sync.enabled }, set: { $0 ? store.sync.enable() : store.sync.disable() }))
+                    if store.sync.enabled {
+                        if let t = store.sync.lastReceived {
+                            LabeledContent("上次收到更新") { Text(t, format: .dateTime.month().day().hour().minute()) }
+                        }
+                        Button("刪除 iCloud 上的資料…", role: .destructive) { confirmDelete = true }
+                    }
+                    if let n = store.sync.notice {
+                        Label(n, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                    }
+                } header: {
+                    Text("同步")
+                } footer: {
+                    Text("在登入同一個 Apple 帳號的 iPhone 之間同步 DVR 清單（名稱、位址、Port、帳號）。密碼經 iCloud 鑰匙圈同步，需在 iPhone「設定 → 你的名字 → iCloud → 密碼」開啟；沒開啟時，其他手機要自行輸入密碼。每支手機都要開啟這個開關。")
+                }
+                .confirmationDialog("刪除 iCloud 上的 DVR 設定與密碼？", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("刪除並停止同步", role: .destructive) { store.sync.deleteCloudData() }
+                } message: {
+                    Text("所有 iPhone 都會停止同步；各手機上已有的 DVR 會保留。")
                 }
                 Section("關於") {
                     LabeledContent("版本", value: Self.version)

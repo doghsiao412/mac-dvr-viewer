@@ -76,7 +76,7 @@ struct DeviceListView: View {
                             presenting: removing) { dev in
             Button("刪除「\(dev.config.name)」", role: .destructive) { store.delete(dev) }
         } message: { _ in
-            Text("只會刪除本 App 中的設定與密碼，不會影響 DVR 或錄影。")
+            Text(store.sync.enabled ? "會從所有開啟 iCloud 同步的 iPhone 刪除這台的設定與密碼，不會影響 DVR 或錄影。" : "只會刪除本 App 中的設定與密碼，不會影響 DVR 或錄影。")
         }
     }
 
