@@ -150,6 +150,7 @@ mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <帳號> audiotest live 1
 | [docs/test-results.md](docs/test-results.md) | 測試紀錄（Mock 與實體 DVR 分開標示） |
 | [docs/compatibility.md](docs/compatibility.md) | 環境報告與可行性 |
 | [docs/capture-guide.md](docs/capture-guide.md) | 封包分析操作步驟 |
+| [docs/privacy/](docs/privacy/index.md) | iPhone 版隱私權政策（[網頁](https://doghsiao412.github.io/mac-dvr-viewer/privacy/)） |
 
 封包分析工具（`tools/`）：`slp-watch.sh`、`capture.sh`、`pcap_analyze.py`、`dvr_probe.py`、`re/tvt_frames.py`。密碼只存在 macOS 鑰匙圈；封包、截圖與影像只留在本機 `captures/`，不會進 Git。
 

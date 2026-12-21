@@ -33,6 +33,7 @@ struct PhoneSettingsView: View {
                 }
                 Section("關於") {
                     LabeledContent("版本", value: Self.version)
+                    Link("隱私權政策", destination: Self.privacyPolicy)
                 }
             }
             .navigationTitle("設定")
@@ -44,6 +45,9 @@ struct PhoneSettingsView: View {
             }
         }
     }
+
+    /// 內容在 docs/privacy/，由 GitHub Pages 發佈
+    private static let privacyPolicy = URL(string: "https://doghsiao412.github.io/mac-dvr-viewer/privacy/")!
 
     private static var version: String {
         let info = Bundle.main.infoDictionary

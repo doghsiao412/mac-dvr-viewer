@@ -1,8 +1,17 @@
-> **Draft, not yet published.** Before publishing, fill in the effective date and contact details. This covers the iPhone app only; the Mac app has settings sync, transcripts and automatic updates that are outside this policy.
+---
+layout: policy
+title: "DVR Viewer for iPhone: Privacy Policy"
+lang: en
+permalink: /privacy/en/
+---
+
+[繁體中文](../)
 
 # DVR Viewer for iPhone: Privacy Policy
 
-Effective date: [to be filled in when published]
+Effective date: December 21, 2026
+
+This policy covers the iPhone app only. The Mac app works differently and is not covered here.
 
 DVR Viewer lets you view your own DVR/NVR (security camera recorder). **The developer does not receive any of your data.** There is no developer-run server, no sign-up, no advertising, no tracking, and no analytics or third-party statistics tools.
 
@@ -59,6 +68,6 @@ If this policy changes, we will update this page and its effective date.
 
 ## Contact
 
-[to be decided]
+For questions, please open an issue on [GitHub Issues](https://github.com/doghsiao412/mac-dvr-viewer/issues). Issues are public and visible to anyone, so **please do not post your DVR's IP address, user name, password or camera footage**.
 
 DVR Viewer is an independent, unofficial app and is not affiliated with any DVR manufacturer.

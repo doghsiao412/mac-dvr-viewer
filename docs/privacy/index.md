@@ -1,8 +1,17 @@
-> **草稿，尚未公開。** 公開前要補上：生效日期、聯絡方式。只適用 iPhone 版；Mac 版另有設定同步、逐字稿與自動更新，不在此政策範圍。
+---
+layout: policy
+title: DVR Viewer（iPhone 版）隱私權政策
+lang: zh-Hant
+permalink: /privacy/
+---
+
+[English](en/)
 
 # DVR Viewer（iPhone 版）隱私權政策
 
-生效日期：〔公開時填入〕
+生效日期：2026 年 12 月 21 日
+
+本政策只適用 iPhone 版；Mac 版的功能不同，不在此範圍。
 
 DVR Viewer 是用來觀看您自己的 DVR／NVR（監視器主機）的 App。**開發者不會收到您的任何資料**：沒有開發者的伺服器、沒有帳號註冊、沒有廣告、沒有追蹤，也沒有使用分析或第三方統計工具。
 
@@ -59,6 +68,6 @@ App 不會把資料提供給任何第三方。當您自己使用 iOS 的分享�
 
 ## 聯絡方式
 
-〔待決定〕
+有問題請到 [GitHub Issues](https://github.com/doghsiao412/mac-dvr-viewer/issues) 提出。Issues 是公開的，任何人都看得到，**請不要貼上 DVR 的 IP、帳號、密碼或監視畫面**。
 
 DVR Viewer 是獨立開發的非官方 App，與 DVR 製造商無關。
