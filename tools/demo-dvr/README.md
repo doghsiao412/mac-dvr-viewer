@@ -74,7 +74,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -C tools/demo-dvr -czhf - demo_dvr.py serve-n
 
 ### 容器版（Container Manager）
 
-程式以 nobody 執行、檔案系統唯讀、只掛載需要的三項，NAS 重新開機後會自動啟動。⏳ 尚未實際啟動過。
+程式以 nobody 執行、檔案系統唯讀、只掛載需要的三項，NAS 重新開機後會自動啟動。✅ 2026-12-21 在群暉 DSM 7.4 啟動，從外網以固定 IP 連線、登入、查詢 6 個頻道成功。⏳ NAS 重新開機後自動啟動未測。
 
 1. 在共用資料夾建立 `docker/demo-dvr/`，放入 `compose.yaml`、`demo_dvr.py`、`local/credentials.json` 與 `local/scenes/`。帳密檔要先存在（先執行一次 `demo_dvr.py` 會產生），容器不會寫入。
 2. 資料夾權限 755、檔案 644（nobody 要讀得到）。
@@ -83,7 +83,7 @@ COPYFILE_DISABLE=1 tar --no-xattrs -C tools/demo-dvr -czhf - demo_dvr.py serve-n
 ## 安全
 
 * 走未加密的 HTTP（與真的 DVR 相同），所以密碼只給這台用，不要與其他服務共用。
-* 同一個 IP 連續輸錯 8 次會鎖 10 分鐘；連線數、請求大小與登入數都有上限；不提供任何檔案下載。
+* 同一個 IP 連續輸錯 8 次會鎖 10 分鐘；正確的帳號與其他帳號分開計（群暉容器裡所有來源都是同一個 IP，否則別人亂猜會鎖到審查人員）；連線數、請求大小與登入數都有上限；不提供任何檔案下載。
 * 審查結束後關掉，或刪除 `local/credentials.json` 重新產生密碼。
 
 ## 測試

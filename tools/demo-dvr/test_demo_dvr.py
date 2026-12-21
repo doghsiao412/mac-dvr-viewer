@@ -44,12 +44,12 @@ class DemoDVRTests(unittest.IsolatedAsyncioTestCase):
         w.close()
         return out.decode()
 
-    async def login(self, password=CRED["password"]):
+    async def login(self, password=CRED["password"], user=CRED["user"]):
         x = d.ElementTree.fromstring((await self.http("reqLogin", request())).split("\r\n\r\n")[1])
         sid, token, nonce = (x.findtext(f"content/{k}") for k in ("sessionId", "token", "nonce"))
         md5 = hashlib.md5(password.encode()).hexdigest().upper()
         pw = hashlib.sha1((md5 + nonce).encode()).hexdigest().upper()
-        out = await self.http("doLogin", request(f"<content><userName>{CRED['user']}</userName><password>{pw}</password></content>", token), sid.strip("{}"))
+        out = await self.http("doLogin", request(f"<content><userName>{user}</userName><password>{pw}</password></content>", token), sid.strip("{}"))
         return sid.strip("{}"), token, out
 
     async def test_login_and_session(self):
@@ -65,6 +65,12 @@ class DemoDVRTests(unittest.IsolatedAsyncioTestCase):
         for _ in range(d.LOGIN_FAILURES):
             self.assertIn(str(d.ERR_LOGIN), (await self.login("wrong"))[2])
         self.assertIn(str(d.ERR_LOCKED), (await self.login())[2])   # 鎖定期間連正確密碼也不接受
+
+    async def test_guessing_other_users_does_not_lock_the_real_one(self):
+        for i in range(d.LOGIN_FAILURES):
+            self.assertIn(str(d.ERR_LOGIN), (await self.login("wrong", f"admin{i}"))[2])
+        self.assertIn(str(d.ERR_LOCKED), (await self.login("wrong", "root"))[2])
+        self.assertIn("success", (await self.login())[2])
 
     async def test_malformed_requests_do_not_stop_server(self):
         self.assertIn("413", await self.http("", raw=b"POST /x HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n"))

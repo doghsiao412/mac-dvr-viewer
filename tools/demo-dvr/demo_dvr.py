@@ -48,7 +48,7 @@ MAX_CONNECTIONS = 200
 MAX_CONNECTIONS_PER_IP = 40
 MAX_SESSIONS = 200
 SESSION_IDLE = 30 * 60
-LOGIN_FAILURES, LOGIN_LOCK = 8, 10 * 60   # 同一 IP 連續失敗幾次後鎖多久
+LOGIN_FAILURES, LOGIN_LOCK = 8, 10 * 60   # 同一 IP 連續失敗幾次後鎖多久（正確帳號與其他帳號分開計）
 PLAYBACK_WINDOW = 30         # 未回報的影像訊框達到這個數量就停送（流量控制）
 
 
@@ -313,7 +313,10 @@ class Server:
         return f(root) if f else self.fail(ERR_NOT_FOUND)
 
     def login(self, root, sid, ip):
-        count, _ = self.failures.get(ip, (0, 0))
+        user, pw = root.findtext("content/userName") or "", root.findtext("content/password") or ""
+        # 容器或反向代理後面，所有人看起來都是同一個 IP：亂猜其他帳號的失敗另外計，不會鎖到真正的使用者
+        key = (ip, hmac.compare_digest(user.encode(), self.user.encode()))
+        count, _ = self.failures.get(key, (0, 0))
         if count >= LOGIN_FAILURES:
             return self.fail(ERR_LOCKED, "<locked>true</locked>")
         p = self.pending.pop(sid.strip("{}"), None)
@@ -321,13 +324,12 @@ class Server:
             return self.fail(ERR_SESSION)
         token, nonce, _ = p
         want = hashlib.sha1((self.md5 + nonce).encode()).hexdigest().upper()
-        user, pw = root.findtext("content/userName") or "", root.findtext("content/password") or ""
-        good = hmac.compare_digest(user.encode(), self.user.encode()) & hmac.compare_digest(pw.upper().encode(), want.encode())
+        good = key[1] & hmac.compare_digest(pw.upper().encode(), want.encode())
         if not good:
-            self.failures[ip] = (count + 1, time.monotonic())
+            self.failures[key] = (count + 1, time.monotonic())
             log("登入失敗（帳號或密碼錯誤）")
             return self.fail(ERR_LOGIN, f"<ramainingNumber>{LOGIN_FAILURES - count - 1}</ramainingNumber>")
-        self.failures.pop(ip, None)
+        self.failures.pop(key, None)
         self.sessions[sid.strip("{}")] = Session(token)
         log("登入成功")
         return self.ok(f"<sessionId>{{{sid.strip('{}')}}}</sessionId><userId>{{demo}}</userId><adminName>admin</adminName>")
