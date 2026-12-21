@@ -11,6 +11,8 @@ struct ZoomableVideo: View {
     let renderer: VideoRenderer
     var aspect: VideoAspect = .fit
     var onSwipe: ((Int) -> Void)? = nil
+    /// 倍率按鈕距離左緣的距離（滿版時避開左側的按鈕欄）
+    var badgeInset: CGFloat = 0
 
     /// 未放大時左右滑的位移（畫面跟著手指移動一點，放開後彈回）
     @State private var swipeOffset: CGFloat = 0
@@ -49,6 +51,7 @@ struct ZoomableVideo: View {
                     .buttonStyle(.glass)
                     .controlSize(.small)
                     .padding(8)
+                    .padding(.leading, badgeInset)
                     .accessibilityLabel("還原畫面大小")
                     .transition(.opacity)
                 }

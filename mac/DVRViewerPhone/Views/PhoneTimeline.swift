@@ -15,6 +15,10 @@ struct PhoneTimeline: View {
     let current: Date?
     var markers: [Date] = []
     @Binding var zoom: Double
+    /// 滿版影像用的矮版
+    var compact = false
+    /// 手指正在拖曳或縮放
+    var onInteracting: ((Bool) -> Void)?
     var onSeek: (Date) -> Void
 
     @State private var interactiveCenter: Date?
@@ -56,23 +60,24 @@ struct PhoneTimeline: View {
             .gesture(
                 DragGesture(minimumDistance: 4)
                     .onChanged { v in
-                        if dragBase == nil { dragBase = center }
+                        if dragBase == nil { dragBase = center; onInteracting?(true) }
                         guard let base = dragBase else { return }
                         interactiveCenter = clamp(base.addingTimeInterval(-Double(v.translation.width) * secPerPt))
                     }
                     .onEnded { _ in
                         dragBase = nil
+                        onInteracting?(false)
                         commitSeek()
                     }
             )
             .simultaneousGesture(
                 MagnifyGesture()
                     .onChanged { v in
-                        if zoomBase == nil { zoomBase = zoom }
+                        if zoomBase == nil { zoomBase = zoom; onInteracting?(true) }
                         zoom = min(max((zoomBase ?? zoom) * v.magnification, TimelineStyle.zoomRange.lowerBound),
                                    TimelineStyle.zoomRange.upperBound)
                     }
-                    .onEnded { _ in zoomBase = nil }
+                    .onEnded { _ in zoomBase = nil; onInteracting?(false) }
             )
             .onTapGesture { p in
                 let t = clamp(start.addingTimeInterval(Double(p.x) * secPerPt))
@@ -80,8 +85,8 @@ struct PhoneTimeline: View {
                 onSeek(t)
             }
         }
-        .frame(height: 64)
-        .padding(.top, 16)
+        .frame(height: compact ? 44 : 64)
+        .padding(.top, compact ? 0 : 16)
     }
 
     private func commitSeek() {

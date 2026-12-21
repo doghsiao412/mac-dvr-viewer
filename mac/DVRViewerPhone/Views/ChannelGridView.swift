@@ -41,10 +41,13 @@ struct ChannelGridView: View {
                     // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
                     let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
                     let per = g.cols * g.rows
+                    // 自動分割、直放、一頁放得下：高度有剩時把前幾支攝影機放大成整列
+                    let mosaic = capacity == 0 && chs.count <= per ? Self.mosaic(for: area, count: chs.count) : nil
+                    let rows = mosaic ?? Array(repeating: g.cols, count: g.rows)
                     let pages = stride(from: 0, to: chs.count, by: per).map { Array(chs[$0..<min($0 + per, chs.count)]) }
                     TabView(selection: $page) {
                         ForEach(Array(pages.enumerated()), id: \.offset) { i, list in
-                            GridPage(device: device, channels: list, cols: g.cols, rows: g.rows,
+                            GridPage(device: device, channels: list, rows: rows,
                                      active: visible && page == i && scenePhase != .background)
                                 .padding(.horizontal, 4)
                                 .padding(.bottom, pages.count > 1 ? Self.dotsHeight : 0)
@@ -110,6 +113,20 @@ struct ChannelGridView: View {
         .onDisappear { visible = false }
     }
 
+    /// 直放時的大小混排：每列一支（整個寬度）或兩支，回傳每列的格數。
+    /// 在所有攝影機都看得到、不超出高度的前提下，整列的越多越好（例如 6 支：兩支整列＋兩列各兩支）。
+    /// 沒有比平均分割好（一列都放大不了）時回傳 nil。
+    static func mosaic(for size: CGSize, count n: Int) -> [Int]? {
+        guard size.height > size.width, size.width > 0, n > 1 else { return nil }
+        let full = size.width * 9 / 16, half = (size.width - spacing) / 2 * 9 / 16
+        for single in stride(from: n, through: 1, by: -1) where (n - single) % 2 == 0 {
+            let double = (n - single) / 2
+            let height = CGFloat(single) * full + CGFloat(double) * half + CGFloat(single + double - 1) * spacing
+            if height <= size.height { return Array(repeating: 1, count: single) + Array(repeating: 2, count: double) }
+        }
+        return nil
+    }
+
     /// 決定欄數與列數：
     /// - 自動：在格子寬度 ≥ minTile（預設 180 pt）的前提下，一頁放最多頻道（不超過 16、不超過頻道總數），同數量時選格子較大的
     /// - 指定格數：找出放得下該數量、格子最大的欄列組合
@@ -162,25 +179,25 @@ struct ChannelGridView: View {
     }
 }
 
-/// 一頁 cols×rows，依可用空間縮放成 16:9 格子
+/// 一頁的格子：rows 為每列的格數，各列都用滿寬度（16:9），超出高度時整體等比縮小
 private struct GridPage: View {
     let device: DeviceModel
     let channels: [DVRChannel]
-    let cols: Int
-    let rows: Int
+    let rows: [Int]
     let active: Bool
 
     var body: some View {
         GeometryReader { geo in
             let spacing: CGFloat = 4
-            let w = min((geo.size.width - spacing * CGFloat(cols - 1)) / CGFloat(cols),
-                        ((geo.size.height - spacing * CGFloat(rows - 1)) / CGFloat(rows)) * 16 / 9)
-            let h = w * 9 / 16
+            let natural = rows.map { (geo.size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }
+            let scale = min(1, (geo.size.height - spacing * CGFloat(rows.count - 1)) / max(natural.reduce(0, +) * 9 / 16, 1))
             VStack(spacing: spacing) {
-                ForEach(0..<rows, id: \.self) { row in
+                ForEach(rows.indices, id: \.self) { row in
+                    let w = max(natural[row] * scale, 0), h = w * 9 / 16
+                    let first = rows[..<row].reduce(0, +)
                     HStack(spacing: spacing) {
-                        ForEach(0..<cols, id: \.self) { col in
-                            let i = row * cols + col
+                        ForEach(0..<rows[row], id: \.self) { col in
+                            let i = first + col
                             if i < channels.count {
                                 // 以頻道 ID 識別格子：版面改變（例如摺疊／展開）後，同一位置換成別的頻道時重建播放器，
                                 // 否則會留著前一個頻道的影像、只換名稱

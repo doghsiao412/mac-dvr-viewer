@@ -45,6 +45,7 @@ struct DeviceListView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.phoneNav, nav)
+        .onChange(of: nav.fullScreen) { _, on in if !on { PhoneOrientation.unlock() } }
         .onChange(of: nav.selection) { _, _ in nav.path = pendingPath ?? []; pendingPath = nil }
         .onChange(of: split, initial: true) { _, s in
             // 展開成分欄時右側不要空白：沒選東西就選第一台

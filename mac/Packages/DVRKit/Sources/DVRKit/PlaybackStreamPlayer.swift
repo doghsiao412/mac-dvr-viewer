@@ -70,7 +70,7 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
             stream = nil
             queue = []
             deviceEnded = false
-            stepRequested = false
+            stepRequested = paused   // 暫停中跳轉：先顯示新位置的第一格再停住（否則會一直停在載入中）
             currentTime = date
             return generation
         }

@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct DVRViewerPhoneApp: App {
+    @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
     @State private var store = PhoneStore()
     @Environment(\.scenePhase) private var scenePhase
 

@@ -23,6 +23,19 @@ final class PhoneNav {
     /// 分欄時左右滑換攝影機不算換畫面，維持全畫面）
     var fullScreen = false
 
+    /// 推入下一個畫面並維持全畫面（例如橫向滿版看即時影像時進入回放）
+    func pushKeepingFullScreen(_ route: PhoneRoute) {
+        let f = fullScreen
+        path.append(route)
+        fullScreen = f
+    }
+
+    /// 滿版影像沒有導覽列，由畫面上的按鈕返回
+    func goBack() {
+        if !path.isEmpty { path.removeLast() }
+        else if case .camera(let r) = selection { selection = .grid(r.deviceID) }
+    }
+
     // 單頻道、回放畫面回報目前的攝影機（左右滑換過也會更新）：左側清單據此標出正在看哪一支
     var liveChannel: CameraRef?
     var playbackChannel: CameraRef?

@@ -9,6 +9,13 @@
 
 ## 下一版待辦
 
+* **iPhone 介面：影像放到最大（2026-12-21，未發佈、尚未上傳 TestFlight）**：
+  * 橫向滿版（`CinemaLayout`）：影像用滿整個高度，按鈕移到左右黑邊（避開動態島），時間軸縮成影像底部一條，播放中 4 秒自動收起；取代原本蓋住半個畫面的玻璃面板。沒有黑邊的螢幕（iPhone Duo 外螢幕）按鈕避開鏡頭並自動收起。
+  * 直放按「全畫面」會轉成橫向（`PhoneOrientation`），結束時轉回直向；Duo 展開內螢幕維持原本做法。
+  * 直放影像貼齊左右邊緣；分割畫面「自動」在直放時把前幾支攝影機放大成整列（`ChannelGridView.mosaic`），所有攝影機仍在同一頁。
+  * 「加入 DVR」的兩個 Port 留白就用預設值（灰色 80／6036），有輸入用輸入的。
+  * 修正（DVRKit，Mac 共用）：暫停中跳轉會一直停在載入中 → 顯示新位置的第一格並維持暫停。
+  * 注意：版面分支只能看系統的寬高類別，不能看量到的尺寸；尺寸在轉場途中會變，版面來回切換會讓影像圖層掉到被移除的畫面上（黑畫面）。
 * **Mac 版 Release 改用 Developer ID 簽章，發佈流程加入公證（2026-12-21，未發佈）**：Release 的 `CODE_SIGN_IDENTITY` 改為 `Developer ID Application`（團隊 `P97GT4S4XG`）並開啟 Hardened Runtime；Debug 仍用 Apple Development。打包拆成 `tools/package-mac.sh`（archive → export → 公證 App → DMG → 公證 DMG），`release.sh` 會呼叫它，並在改版本號之前先檢查憑證與公證登入。用 archive → export 是因為直接 build 不會重簽 Sparkle 內的輔助程式，公證會被退。
   * ✅ 本機確認：App、Sparkle 各元件與 DMG 都是 Developer ID 簽章，有時間戳記；App 以空白設定可啟動。
   * ✅ 公證實測通過（2026-12-21）：App 與 DMG 都是 Accepted、沒有問題項目，票券已附上，Gatekeeper 顯示 `Notarized Developer ID`；整個打包約 2 分 15 秒。公證登入資訊只設在這台 Mac，其他 Mac 要各自設定。

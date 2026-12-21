@@ -29,6 +29,8 @@ struct LiveView: View {
     /// 旁白使用者沒辦法用「點一下畫面」叫出控制列：開啟旁白時一律顯示
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var showPTZ = false
+    /// 橫向滿版時影像兩側有黑邊放按鈕
+    @State private var sideSpace = true
     @State private var ptzError: String?
     /// 畫面在最上層（推入回放頁時停止即時串流）
     @State private var visible = false
@@ -42,22 +44,71 @@ struct LiveView: View {
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
     private var landscape: Bool { vSize == .compact || fullScreen }
     private var fullScreen: Bool { nav?.fullScreen ?? false }
-    /// 全畫面（導覽列已隱藏）且影像（16:9）下方還有約 120 pt：控制列放在影像下方，不蓋住畫面（例如 iPhone Duo 展開內螢幕）
-    private var controlsBelow: Bool { fullScreen && size.height - size.width * 9 / 16 >= 120 }
+    /// 全畫面且寬高都充裕（iPhone Duo 展開內螢幕）：控制列放在影像下方，不蓋住畫面。
+    /// 只看系統的寬高類別，不看量到的尺寸：尺寸在轉場途中會變，版面來回切換會讓影像圖層留在被移除的畫面上（黑畫面）
+    private var controlsBelow: Bool { fullScreen && hSize == .regular && vSize != .compact }
+
+    /// 手機橫向滿版：影像用滿高度，按鈕在兩側黑邊
+    private var cinema: Bool { landscape && !controlsBelow }
+    private var sideInset: CGFloat { splitLayout ? 16 : 0 }
 
     /// 影像（16:9）與控制列之外還剩約 160 pt 以上，才顯示頻道清單（分欄版面左側已有，不顯示）
     private var showChannelList: Bool {
-        !splitLayout && !landscape && size.height - (size.width - 32) * 9 / 16 - 80 > 160 && device.channels.count > 1
+        !splitLayout && !landscape && size.height - (size.width - sideInset * 2) * 9 / 16 - 80 > 160 && device.channels.count > 1
     }
 
     var body: some View {
         Group {
-            if landscape {
+            if cinema {
+                CinemaLayout(showButtons: showControls || voiceOver, showBar: false,
+                             title: device.displayName(channelID), sideSpace: $sideSpace) {
+                    withAnimation(.snappy) { showControls.toggle() }
+                } video: { video(badgeInset: $0) } leadingTop: {
+                    Button { leaveCinema() } label: {
+                        CinemaButtonLabel(title: fullScreen ? "結束全畫面" : "返回",
+                                          systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "chevron.left")
+                    }
+                } leadingBottom: {
+                    if advanced {
+                        Menu {
+                            Picker("畫質", selection: $mainStream) {
+                                Text("流暢").tag(false)
+                                Text("高畫質").tag(true)
+                            }
+                        } label: { CinemaButtonLabel(title: "畫質", systemImage: "slider.horizontal.3") }
+                    }
+                } trailingTop: {
+                    Button { nav?.pushKeepingFullScreen(.playback(CameraRef(deviceID: device.id, channelID: channelID))) } label: {
+                        CinemaButtonLabel(title: "錄影回放", systemImage: "clock.arrow.circlepath")
+                    }
+                    if device.ptzChannels.contains(channelID) {
+                        Button { showPTZ.toggle() } label: {
+                            CinemaButtonLabel(title: "雲台控制", systemImage: showPTZ ? "dpad.fill" : "dpad")
+                        }
+                    }
+                } trailingBottom: {
+                    Button { audioOn.toggle() } label: {
+                        CinemaButtonLabel(title: audioOn ? "關閉聲音" : "開啟聲音",
+                                          systemImage: audioOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    }
+                    .disabled(controller.audioUnsupported)
+                } bar: { EmptyView() }
+                .buttonStyle(.plain)
+                // 沒有黑邊、按鈕疊在影像上時：4 秒後收起（點一下畫面再出現）
+                .task(id: [showControls, sideSpace, showPTZ]) {
+                    guard showControls, !sideSpace, !showPTZ, !voiceOver else { return }
+                    try? await Task.sleep(for: .seconds(4))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy) { showControls = false }
+                }
+            } else if landscape {
+                // 全畫面但影像下方有空間（iPhone Duo 展開）：控制列放影像下方
+                // （黑底要延伸到安全區域外並和內容同一層：右側欄的「結束全畫面」按鈕在安全區域外，才收得到觸控）
                 ZStack {
                     Color.black.ignoresSafeArea()
                     VStack(spacing: 0) {
-                        video.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if controlsBelow && (showControls || voiceOver) {
+                        video().frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if showControls || voiceOver {
                             controls
                                 .padding(.horizontal)
                                 .padding(.vertical, 10)
@@ -65,36 +116,22 @@ struct LiveView: View {
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    // 玻璃控制列用「浮現」轉場（淡入淡出會留下霧濛濛的殘影）
-                    GlassEffectContainer {
-                        if !controlsBelow && (showControls || voiceOver) {
-                            VStack {
-                                Spacer()
-                                controls
-                                    .padding(12)
-                                    .glassEffect(in: .rect(cornerRadius: 20))
-                                    .glassEffectTransition(.materialize)
-                                    .padding()
-                            }
-                        }
-                    }
                 }
                 .contentShape(.rect)
                 .onTapGesture { withAnimation { showControls.toggle() } }
-                // 按「全畫面」時導覽列一律隱藏（右上角有結束按鈕），影像與控制列才能用到整個高度；手機橫放照舊點一下顯示
-                .toolbarVisibility(!fullScreen && (showControls || voiceOver) ? .visible : .hidden, for: .navigationBar)
-                .statusBarHidden(fullScreen || !(showControls || voiceOver))
-                .fullScreenExitButton(visible: fullScreen && (showControls || voiceOver)) {
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .statusBarHidden()
+                .fullScreenExitButton(visible: showControls || voiceOver) {
                     withAnimation(.snappy) { nav?.fullScreen = false }
                 }
                 .persistentSystemOverlays(.hidden)
             } else {
                 VStack(spacing: 0) {
-                    video
+                    video()
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .background(.black)
-                        .clipShape(.rect(cornerRadius: 12))
-                        .padding(.horizontal)
+                        .clipShape(.rect(cornerRadius: splitLayout ? 12 : 0))
+                        .padding(.horizontal, sideInset)   // 手機直放：影像貼齊左右邊緣
                         .layoutPriority(1)   // 下方清單不可擠壓影像
                     controls.padding()
                     if showChannelList {
@@ -112,9 +149,8 @@ struct LiveView: View {
         .toolbar {
             if vSize != .compact {   // 手機橫放本來就是全畫面
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { withAnimation(.snappy) { nav?.fullScreen.toggle(); showControls = true } } label: {
-                        Label(fullScreen ? "結束全畫面" : "全畫面",
-                              systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    Button { enterFullScreen() } label: {
+                        Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                 }
             }
@@ -167,9 +203,20 @@ struct LiveView: View {
         .onDisappear { visible = false; UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    private var video: some View {
+    /// 手機直放：轉成橫向滿版；分欄（iPhone Duo 展開）：留在原方向，只收起其他介面
+    private func enterFullScreen() {
+        showControls = true
+        withAnimation(.snappy) { nav?.fullScreen = true }
+        if !splitLayout { PhoneOrientation.lockLandscape() }
+    }
+
+    private func leaveCinema() {
+        if fullScreen { withAnimation(.snappy) { nav?.fullScreen = false } } else { nav?.goBack() }
+    }
+
+    private func video(badgeInset: CGFloat = 0) -> some View {
         ZStack {
-            ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) })
+            ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) }, badgeInset: badgeInset)
                 .id(channelID)   // 切換頻道時還原縮放
             overlay
         }

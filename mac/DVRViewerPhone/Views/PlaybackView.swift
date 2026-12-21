@@ -37,7 +37,15 @@ struct PlaybackView: View {
     @State private var loadedDay: Date?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var vSize
+    @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.phoneNav) private var nav
+    /// 橫向滿版：影像底部的時間軸列（播放中會自動收起）
+    @State private var barVisible = true
+    @State private var scrubbing = false
+    /// 影像兩側有黑邊放按鈕（按鈕不擋畫面，時間軸收起時可以留著）
+    @State private var sideSpaceForButtons = true
+    /// 每次跳轉加一，讓自動收起重新計時
+    @State private var seekCount = 0
     /// 摺疊／展開換版面後，第一次載入要接著播的時間
     @State private var initialResume: Date?
     /// 播放跨過午夜、日期自動換過去時設定：重新載入當天錄影範圍但不中斷播放
@@ -47,8 +55,16 @@ struct PlaybackView: View {
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
     private var landscape: Bool { vSize == .compact || fullScreen }
     private var fullScreen: Bool { nav?.fullScreen ?? false }
-    /// 全畫面（導覽列已隱藏）且影像（16:9）下方還有約 120 pt：控制列放在影像下方，不蓋住畫面（例如 iPhone Duo 展開內螢幕）
-    private var controlsBelow: Bool { fullScreen && size.height - size.width * 9 / 16 >= 120 }
+    /// 全畫面且寬高都充裕（iPhone Duo 展開內螢幕）：控制列放在影像下方，不蓋住畫面。
+    /// 只看系統的寬高類別，不看量到的尺寸：尺寸在轉場途中會變，版面來回切換會讓影像圖層留在被移除的畫面上（黑畫面）
+    private var controlsBelow: Bool { fullScreen && hSize == .regular && vSize != .compact }
+
+    /// 手機橫向滿版：影像用滿高度，按鈕在兩側黑邊
+    private var cinema: Bool { landscape && !controlsBelow }
+    private var sideInset: CGFloat { hSize == .regular ? 16 : 0 }
+    private var cinemaTitle: String {
+        "\(device.displayName(channelID))・\(day.formatted(.dateTime.month().day().weekday().inZone(tz)))"
+    }
 
     /// 畫面大小（判斷寬螢幕，例如 iPhone Duo 展開）
     @State private var size: CGSize = .zero
@@ -56,7 +72,7 @@ struct PlaybackView: View {
     private var wide: Bool { !landscape && size.width > size.height * 1.15 }
     /// 直放時影像與控制項之外還剩約 110 pt 以上（約 2 筆事件）（例如 iPhone Duo 外螢幕），事件清單直接列在下方
     private var inlineEvents: Bool {
-        !landscape && !wide && size.height - (size.width - 32) * 9 / 16 - 230 > 110
+        !landscape && !wide && size.height - (size.width - sideInset * 2) * 9 / 16 - 230 > 110
     }
     private var isToday: Bool { day == zone.today }
     /// 日期、時間軸、時間顯示都以 DVR 的時區為準（與錄影畫面上的時間一致）
@@ -79,12 +95,63 @@ struct PlaybackView: View {
 
     var body: some View {
         Group {
-            if landscape {
+            if cinema {
+                CinemaLayout(showButtons: showControls || voiceOver, showBar: barVisible || voiceOver,
+                             title: cinemaTitle, sideSpace: $sideSpaceForButtons) {
+                    let show = !barVisible
+                    withAnimation(.snappy) { showControls = show; barVisible = show }
+                } video: { video(badgeInset: $0) } leadingTop: {
+                    Button { leaveCinema() } label: {
+                        CinemaButtonLabel(title: fullScreen ? "結束全畫面" : "返回",
+                                          systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "chevron.left")
+                    }
+                } leadingBottom: {
+                    speedMenu.foregroundStyle(.white).cinemaButton()
+                } trailingTop: {
+                    Button { sheet = .events } label: { CinemaButtonLabel(title: "事件", systemImage: "list.bullet.rectangle") }
+                    Button { sheet = .export } label: { CinemaButtonLabel(title: "下載", systemImage: "square.and.arrow.down") }
+                        .disabled(ranges.isEmpty)
+                } trailingBottom: {
+                    Button { controller.setAudio(!controller.audioOn) } label: {
+                        CinemaButtonLabel(title: controller.audioOn ? "關閉聲音" : "開啟聲音",
+                                          systemImage: controller.audioOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    }
+                } bar: {
+                    HStack(spacing: 2) {
+                        skipBack
+                        Button { togglePlay() } label: {
+                            Image(systemName: playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 48, height: 44).contentShape(.rect)
+                        }
+                        .accessibilityLabel(playing ? "暫停" : "播放")
+                        skipForward
+                        PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
+                                      markers: events.filter { $0.source == .log }.map(\.start), zoom: $zoom,
+                                      compact: true, onInteracting: { scrubbing = $0 }) { startOrSeek($0) }
+                            .padding(.horizontal, 6)
+                        timeText(.footnote).lineLimit(1).fixedSize()
+                    }
+                    .disabled(ranges.isEmpty)
+                }
+                .buttonStyle(.plain)
+                // 播放中 4 秒沒有操作：收起蓋在影像上的時間軸（兩側按鈕不擋畫面，留著）
+                .task(id: AutoHide(visible: barVisible, playing: controller.phase == .playing, scrubbing: scrubbing,
+                                   sheet: sheet != nil, action: controller.speed, seek: seekCount)) {
+                    guard barVisible, controller.phase == .playing, !scrubbing, sheet == nil, !voiceOver else { return }
+                    try? await Task.sleep(for: .seconds(4))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy) {
+                        barVisible = false
+                        if !sideSpaceForButtons { showControls = false }
+                    }
+                }
+            } else if landscape {
+                // 全畫面但影像下方有空間（iPhone Duo 展開）：控制列放影像下方
+                // （黑底要延伸到安全區域外並和內容同一層：右側欄的「結束全畫面」按鈕在安全區域外，才收得到觸控）
                 ZStack {
                     Color.black.ignoresSafeArea()
                     VStack(spacing: 0) {
-                        video.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if controlsBelow && (showControls || voiceOver) {
+                        video().frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if showControls || voiceOver {
                             VStack(spacing: 6) {
                                 timeline
                                 transport(onGlass: true)
@@ -95,36 +162,18 @@ struct PlaybackView: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    // 玻璃控制列用「浮現」轉場（淡入淡出會留下霧濛濛的殘影）
-                    GlassEffectContainer {
-                        if !controlsBelow && (showControls || voiceOver) {
-                            VStack {
-                                Spacer()
-                                VStack(spacing: 6) {
-                                    timeline
-                                    transport(onGlass: true)
-                                }
-                                .padding(12)
-                                .glassEffect(in: .rect(cornerRadius: 20))
-                                .glassEffectTransition(.materialize)
-                                .padding(.horizontal)
-                                .padding(.bottom, 8)
-                            }
-                        }
-                    }
                 }
                 .contentShape(.rect)
                 .onTapGesture { withAnimation { showControls.toggle() } }
-                // 按「全畫面」時導覽列一律隱藏（右上角有結束按鈕），影像與控制列才能用到整個高度；手機橫放照舊點一下顯示
-                .toolbarVisibility(!fullScreen && (showControls || voiceOver) ? .visible : .hidden, for: .navigationBar)
-                .statusBarHidden(fullScreen || !(showControls || voiceOver))
-                .fullScreenExitButton(visible: fullScreen && (showControls || voiceOver)) {
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .statusBarHidden()
+                .fullScreenExitButton(visible: showControls || voiceOver) {
                     withAnimation(.snappy) { nav?.fullScreen = false }
                 }
                 .persistentSystemOverlays(.hidden)
             } else if wide {
                 VStack(spacing: 8) {
-                    video
+                    video()
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .background(.black)
                         .clipShape(.rect(cornerRadius: 12))
@@ -151,11 +200,11 @@ struct PlaybackView: View {
                 .padding(.bottom, 4)
             } else {
                 VStack(spacing: 8) {
-                    video
+                    video()
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .background(.black)
-                        .clipShape(.rect(cornerRadius: 12))
-                        .padding(.horizontal)
+                        .clipShape(.rect(cornerRadius: hSize == .regular ? 12 : 0))
+                        .padding(.horizontal, sideInset)   // 手機直放：影像貼齊左右邊緣
                         .layoutPriority(1)   // 下方清單不可擠壓影像
                     timeline.padding(.horizontal)
                     transport().padding(.horizontal)
@@ -182,9 +231,8 @@ struct PlaybackView: View {
         .toolbar {
             if vSize != .compact {   // 手機橫放本來就是全畫面
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { withAnimation(.snappy) { nav?.fullScreen.toggle(); showControls = true } } label: {
-                        Label(fullScreen ? "結束全畫面" : "全畫面",
-                              systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    Button { enterFullScreen() } label: {
+                        Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                 }
             }
@@ -256,9 +304,21 @@ struct PlaybackView: View {
 
     // MARK: - 畫面
 
-    private var video: some View {
+    /// 手機直放：轉成橫向滿版；分欄（iPhone Duo 展開）：留在原方向，只收起其他介面
+    private func enterFullScreen() {
+        showControls = true
+        barVisible = true
+        withAnimation(.snappy) { nav?.fullScreen = true }
+        if hSize != .regular { PhoneOrientation.lockLandscape() }
+    }
+
+    private func leaveCinema() {
+        if fullScreen { withAnimation(.snappy) { nav?.fullScreen = false } } else { nav?.goBack() }
+    }
+
+    private func video(badgeInset: CGFloat = 0) -> some View {
         ZStack {
-            ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) })
+            ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) }, badgeInset: badgeInset)
                 .id(channelID)   // 切換頻道時還原縮放
             overlay
         }
@@ -336,7 +396,9 @@ struct PlaybackView: View {
         .contentMargins(.top, 0, for: .scrollContent)
     }
 
-    private var timeText: some View {
+    private var timeText: some View { timeText(.title2) }
+
+    private func timeText(_ font: Font) -> some View {
         Group {
             if let t = controller.currentTime {
                 Text(t, format: .dateTime.hour().minute().second().inZone(tz))
@@ -344,7 +406,7 @@ struct PlaybackView: View {
                 Text("--:--:--")
             }
         }
-        .font(.title2.monospacedDigit().weight(.semibold))
+        .font(font.monospacedDigit().weight(.semibold))
     }
 
     private var timeline: some View {
@@ -389,12 +451,12 @@ struct PlaybackView: View {
     }
 
     private var skipBack: some View {
-        Button { controller.skip(-10) } label: { Image(systemName: "gobackward.10").font(.title2).frame(minWidth: 44, minHeight: 44) }
+        Button { controller.skip(-10); seekCount += 1 } label: { Image(systemName: "gobackward.10").font(.title2).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
             .accessibilityLabel("倒退 10 秒")
     }
 
     private var skipForward: some View {
-        Button { controller.skip(10) } label: { Image(systemName: "goforward.10").font(.title2).frame(minWidth: 44, minHeight: 44) }
+        Button { controller.skip(10); seekCount += 1 } label: { Image(systemName: "goforward.10").font(.title2).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
             .accessibilityLabel("前進 10 秒")
     }
 
@@ -528,6 +590,7 @@ struct PlaybackView: View {
         if snap, !ranges.contains(where: { $0.start <= t && t < $0.end }), let next = ranges.first(where: { $0.start > t }) {
             target = next.start
         }
+        seekCount += 1
         if reopen { controller.stop() }
         controller.open(connection: device.connection, channelID: channelID, mainStream: useMain, at: target)
     }
@@ -556,6 +619,12 @@ struct PlaybackView: View {
         guard list.count > 1 else { return }
         let i = list.firstIndex(of: channelID) ?? 0
         channelID = list[(i + step + list.count) % list.count]
+    }
+
+    private struct AutoHide: Hashable {
+        let visible, playing, scrubbing, sheet: Bool
+        let action: Double
+        let seek: Int
     }
 
     private struct QueryKey: Hashable {

@@ -9,19 +9,31 @@ struct DeviceEditorView: View {
 
     @State private var name = ""
     @State private var host = ""
-    @State private var port = "80"
+    /// Port 欄留白＝用預設值（欄位以灰色提示字顯示 80、6036）
+    @State private var port = ""
     @State private var username = ""
     @State private var password = ""
-    @State private var servicePort = "6036"
+    @State private var servicePort = ""
     @State private var testing = false
     @State private var result: String?
     @State private var resultOK = false
 
     private var isNew: Bool { if case .new = target { return true } else { return false } }
 
+    static let defaultPort = 80
+    static let defaultServicePort = 6036
+
+    /// 留白用預設值；有輸入就用輸入的，不是 1–65535 的數字時為 nil
+    private static func portNumber(_ text: String, default d: Int) -> Int? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return d }
+        return Int(t).flatMap { (1...65535).contains($0) ? $0 : nil }
+    }
+
     private var canSave: Bool {
         !testing && !host.trimmingCharacters(in: .whitespaces).isEmpty && !username.isEmpty
-            && Int(port) != nil && Int(servicePort) != nil && (!isNew || !password.isEmpty)
+            && Self.portNumber(port, default: Self.defaultPort) != nil
+            && Self.portNumber(servicePort, default: Self.defaultServicePort) != nil && (!isNew || !password.isEmpty)
     }
 
     var body: some View {
@@ -34,15 +46,15 @@ struct DeviceEditorView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     LabeledContent("網頁 Port") {
-                        TextField("80", text: $port).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        TextField(String(Self.defaultPort), text: $port).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
                     LabeledContent("影像服務 Port") {
-                        TextField("6036", text: $servicePort).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        TextField(String(Self.defaultServicePort), text: $servicePort).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
                 } header: {
                     Text("DVR 位址")
                 } footer: {
-                    Text("Port 填 DVR 網頁的連接埠。「影像服務 Port」用於同時看超過 6 路即時影像；保持 6036 時，連線成功後會自動帶入 DVR 自己設定的 Port（DVR「網路 → 連接埠」中的伺服器 Port）。只有路由器把它轉發成不同號碼時，才需要手動填外部 Port；填錯時畫面會顯示「影像服務 Port 設定錯誤」。")
+                    Text("兩個 Port 留白就用灰色的預設值。網頁 Port 是 DVR 網頁的連接埠；「影像服務 Port」用於同時看超過 6 路即時影像，留白時連線成功後會自動帶入 DVR 自己設定的 Port（DVR「網路 → 連接埠」中的伺服器 Port）。只有路由器把它轉發成不同號碼時，才需要手動填外部 Port；填錯時畫面會顯示「影像服務 Port 設定錯誤」。")
                 }
                 Section {
                     TextField("帳號", text: $username)
@@ -85,8 +97,9 @@ struct DeviceEditorView: View {
 
     private func load() {
         if case .edit(let c) = target {
-            name = c.name; host = c.host; port = String(c.port); username = c.username
-            servicePort = String(c.servicePort ?? 6036)
+            name = c.name; host = c.host; username = c.username
+            port = c.port == Self.defaultPort ? "" : String(c.port)
+            servicePort = c.servicePort.map { $0 == Self.defaultServicePort ? "" : String($0) } ?? ""
         }
     }
 
@@ -100,7 +113,8 @@ struct DeviceEditorView: View {
         }
         host = normalized.host
         if let np = normalized.port { port = String(np) }
-        guard let p = normalized.port ?? Int(port), let sp = Int(servicePort) else { return }
+        guard let p = normalized.port ?? Self.portNumber(port, default: Self.defaultPort),
+              let sp = Self.portNumber(servicePort, default: Self.defaultServicePort) else { return }
         testing = true
         result = nil
         defer { testing = false }
@@ -115,7 +129,7 @@ struct DeviceEditorView: View {
             config.username = username
         }
         config.host = normalized.host
-        config.servicePort = sp == 6036 ? nil : sp
+        config.servicePort = sp == Self.defaultServicePort ? nil : sp
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         config.name = trimmed.isEmpty ? config.host : trimmed
 
@@ -133,7 +147,7 @@ struct DeviceEditorView: View {
             resultOK = true
             result = "連線成功：\(info?.model ?? "DVR")，\(chs.count) 個頻道"
             // 影像服務 Port 保持預設時，自動帶入 DVR 自己設定的 Port
-            if config.servicePort == nil, let d = detected, d != 6036 {
+            if config.servicePort == nil, let d = detected, d != Self.defaultServicePort {
                 config.servicePort = d
                 servicePort = String(d)
                 result! += "；已自動帶入影像服務 Port \(d)"
