@@ -585,3 +585,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-21 | iPhone 18 Pro 模擬器：開啟同步、以修改同步紀錄模擬另一台裝置新增／改名／刪除 | ✅ 清單與紀錄都正確。⏳ 沒有登入 iCloud，未經過真正的 iCloud |
 | 2026-12-21 | Mac 2.0 加 iCloud 權限後以 Developer ID 匯出 | ✅ 權限與描述檔正確，以空白設定可啟動。⏳ 實際同步、既有密碼讀取未測 |
 | 2026-12-21 | iPhone 版 2.0（60，含 iCloud 同步）上傳 App Store Connect | ✅ 上傳成功，沒有錯誤或警告。⏳ TestFlight 安裝與實際同步未測 |
+| 2026-12-21 | Mac 2.0 測試版與 iPhone 2.0（60，TestFlight）經 iCloud 同步 | ✅ 使用者實機回報：同步正常（未逐項回報） |

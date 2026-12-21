@@ -9,12 +9,12 @@
 
 ## 下一版待辦
 
-* **2.0（build 60，測試中、未發佈）— iCloud 同步，Mac 與 iPhone 共用（2026-12-21）**：預設關閉，兩邊設定頁各自開啟。
+* **2.0（build 61，已發佈）— iCloud 同步，Mac 與 iPhone 共用（2026-12-21）**：預設關閉，兩邊設定頁各自開啟。
   * 內容：DVR 清單（名稱、位址、Port、帳號、頻道名稱與順序、DVR 順序）走 iCloud 鍵值儲存，每台 DVR 一筆；密碼走 iCloud 鑰匙圈（`SyncedPasswords`），不放進鍵值儲存。Mac 的自訂畫面不走 iCloud，仍用原本的同步資料夾，兩種可同時開。
   * 合併規則 `DVRKit/SyncMerge`：逐台以最後修改的為準，刪除也會同步；兩台裝置各自加入同一台 DVR（位址、Port、帳號相同）時保留較早的。換 iCloud 帳號、或在另一台按「刪除 iCloud 上的資料」時自動停止同步，本機 DVR 保留。
   * Mac 簽章：iCloud 權限需要描述檔，由 `tools/package-mac.sh` 打包時才加上（`Config/Mac.entitlements`），專案設定不變；除錯版與自行編譯的版本開關會停用。Developer ID 描述檔不限裝置，由 Xcode 自動取得，所以打包的 Mac 要在 Xcode 登入團隊帳號。
   * Mac 與 iPhone 的 Bundle ID 不同，共用 iPhone 的鍵值儲存識別碼與鑰匙圈群組 `P97GT4S4XG.io.github.doghsiao412.dvrviewer`。
-  * 測試版：Mac 公證 DMG 只在本機 `dist/DVR-Viewer-2.0-test.dmg`，iPhone 2.0（60）已上傳 TestFlight。⏳ 實際經 iCloud 的同步等使用者確認。正式發佈 Mac 2.0 時內部版本號要大於 60。
+  * 測試版：Mac 公證 DMG 只在本機 `dist/DVR-Viewer-2.0-test.dmg`，iPhone 2.0（60）已上傳 TestFlight。✅ 使用者以兩個測試版實測，Mac 與 iPhone 經 iCloud 同步正常。下次上傳 iPhone 版的內部版本號要大於 61。
 * **iPhone 介面：影像放到最大（2026-12-21，TestFlight 1.8 build 57 已上傳）**：
   * 橫向滿版（`CinemaLayout`）：影像用滿整個高度，按鈕移到左右黑邊（避開動態島），時間軸縮成影像底部一條，播放中 4 秒自動收起；取代原本蓋住半個畫面的玻璃面板。沒有黑邊的螢幕（iPhone Duo 外螢幕）按鈕避開鏡頭並自動收起。
   * 直放按「全畫面」會轉成橫向（`PhoneOrientation`），結束時轉回直向；Duo 展開內螢幕維持原本做法。
