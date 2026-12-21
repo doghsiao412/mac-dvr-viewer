@@ -12,10 +12,10 @@ Mac／iPhone SwiftUI App ─▶ 原生網路層（Network.framework）─▶ DVR
 
 * 需求：Apple Silicon Mac、**macOS 26** 以上（0.2 為最後支援 macOS 15 的版本）
 * 內建自動更新：開啟 App 時自動檢查，也可從選單「DVR Viewer → 檢查更新…」，設定頁可關閉自動檢查（0.1 沒有自動更新，請手動下載新版一次）
-* 1.8 以前的版本未經 Apple 公證（下一版起改用 Developer ID 簽章並公證）。第一次開啟若出現「無法驗證開發者」：在 App 上按右鍵 →「打開」，或到「系統設定 → 隱私權與安全性」按「強制打開」
+* 從 1.8.1 起以 Apple Developer ID 簽章並通過 Apple 公證，可直接開啟。1.8 以前的版本未經公證，第一次開啟若出現「無法驗證開發者」：在 App 上按右鍵 →「打開」，或到「系統設定 → 隱私權與安全性」按「強制打開」
 * ⚠️ 這類 DVR 以未加密方式傳送登入資訊，經網際網路連線時建議使用 VPN
 
-**iPhone 版（測試中）**：同一個 Release 附有 `DVR-Viewer-iPhone-x.y-unsigned.ipa`（未簽章），需要自己用 [Sideloadly](https://sideloadly.io) 等工具以自己的 Apple ID 簽名安裝；免費 Apple ID 簽的 App 約 7 天要重新簽一次。需求 iOS 26 以上。iPhone 版沒有自動更新、也不能搜尋區網中的 DVR。
+**iPhone 版（測試中）**：[1.8 的 Release](https://github.com/doghsiao412/mac-dvr-viewer/releases/tag/v1.8) 附有 `DVR-Viewer-iPhone-1.8-unsigned.ipa`（未簽章；1.8.1 起的 Release 只有 Mac 版），需要自己用 [Sideloadly](https://sideloadly.io) 等工具以自己的 Apple ID 簽名安裝；免費 Apple ID 簽的 App 約 7 天要重新簽一次。需求 iOS 26 以上。iPhone 版沒有自動更新、也不能搜尋區網中的 DVR。
 
 各版本更新內容見 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
