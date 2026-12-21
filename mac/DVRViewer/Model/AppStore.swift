@@ -74,6 +74,8 @@ final class AppStore: CloudSyncStore {
         let s = selectedLiveSlot
         return gridSlots.indices.contains(s) ? gridSlots[s] : nil
     }
+    /// 目前模式選取的攝影機（側邊欄反白用）
+    var currentRef: CameraRef? { mode == .playback ? playbackRef : selectedLiveRef }
 
     /// 方向鍵移動選取的格子（分割畫面）
     func moveFocus(dx: Int, dy: Int) {

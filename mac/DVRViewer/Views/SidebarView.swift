@@ -7,8 +7,10 @@ struct SidebarView: View {
     @EnvironmentObject private var updater: UpdaterModel
     @Binding var editor: DeviceEditorTarget?
     @State private var removing: DeviceModel?
-    /// 鍵盤選取的頻道（方向鍵移動、Return 開啟）；滑鼠單擊仍直接開啟
+    /// 反白的頻道：跟著目前選取的攝影機；也可用方向鍵移動、Return 開啟，滑鼠單擊直接開啟
     @State private var selection: CameraRef?
+    /// 從側邊欄開啟後，畫面選取到的攝影機。自訂畫面放入後會跳到下一格，反白仍留在剛點的那支
+    @State private var settled: CameraRef?
 
     var body: some View {
         List(selection: $selection) {
@@ -44,6 +46,11 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        // 點畫面格子、換頁、切換即時／回放時，反白跟著換
+        .onChange(of: store.currentRef, initial: true) { _, now in
+            if settled == nil || now != settled { selection = now }
+            settled = nil
+        }
         .onKeyPress(.return) {
             guard let r = selection else { return .ignored }
             activate(r)
@@ -69,6 +76,8 @@ struct SidebarView: View {
     }
 
     private func activate(_ ref: CameraRef) {
+        selection = ref
+        defer { settled = store.currentRef }
         switch store.mode {
         case .live: store.showInLive(ref)
         case .playback: store.showInPlayback(ref)
@@ -128,9 +137,7 @@ struct SidebarView: View {
             : store.gridSlots.prefix(store.gridLayout).contains(ref)
         // 不用 Button：List 中的 Button 會吃掉滑鼠拖曳，無法拖到即時畫面
         HStack {
-            Image(systemName: online && !empty ? "video.fill" : "video.slash")
-                .foregroundStyle(online && !empty ? Color.accentColor : .secondary)
-                .frame(width: 18)
+            ChannelIcon(active: online && !empty)
             Text(dev.displayName(ch.id))
                 .foregroundStyle(online && !empty ? .primary : .secondary)
             if empty {
@@ -145,7 +152,7 @@ struct SidebarView: View {
         }
         .contentShape(Rectangle())
         .tag(ref)
-        .onTapGesture { selection = ref; activate(ref) }
+        .onTapGesture { activate(ref) }
         // 旁白：讀成按鈕，啟動時與單擊相同
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -172,5 +179,18 @@ struct SidebarView: View {
             Divider()
             Button("重新命名…") { store.renaming = ref }
         }
+    }
+}
+
+/// 頻道圖示：藍底反白時改用白色，其餘用強調色
+private struct ChannelIcon: View {
+    @Environment(\.backgroundProminence) private var prominence
+    let active: Bool
+
+    var body: some View {
+        Image(systemName: active ? "video.fill" : "video.slash")
+            .foregroundStyle(prominence == .increased ? AnyShapeStyle(.white)
+                             : active ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+            .frame(width: 18)
     }
 }
