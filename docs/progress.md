@@ -9,7 +9,7 @@
 
 ## 下一版待辦
 
-* **iPhone 介面：影像放到最大（2026-12-21，未發佈、尚未上傳 TestFlight）**：
+* **iPhone 介面：影像放到最大（2026-12-21，TestFlight 1.8 build 57 已上傳）**：
   * 橫向滿版（`CinemaLayout`）：影像用滿整個高度，按鈕移到左右黑邊（避開動態島），時間軸縮成影像底部一條，播放中 4 秒自動收起；取代原本蓋住半個畫面的玻璃面板。沒有黑邊的螢幕（iPhone Duo 外螢幕）按鈕避開鏡頭並自動收起。
   * 直放按「全畫面」會轉成橫向（`PhoneOrientation`），結束時轉回直向；Duo 展開內螢幕維持原本做法。
   * 直放影像貼齊左右邊緣；分割畫面「自動」在直放時把前幾支攝影機放大成整列（`ChannelGridView.mosaic`），所有攝影機仍在同一頁。
@@ -24,7 +24,7 @@
 * **已加入付費 Apple Developer Program、iPhone 版改 Bundle ID（2026-12-21，未發佈）**：團隊代號沿用 `P97GT4S4XG`；iPhone 版 Bundle ID 由 `local.dvrviewer.phone` 改為 `io.github.doghsiao412.dvrviewer`（已上傳過，不能再改），Mac 版不變。開發簽章編譯成功，描述檔效期 365 天。
   * 改 ID 後手機上會是另一個 App：要重新加入 DVR，舊 App 的設定與密碼不會搬過去（先在舊 App 刪除 DVR，再刪舊 App）。`KeychainStore.service` 與 Mac 版共用，不要改。
   * 開發簽章目前用萬用描述檔（`P97GT4S4XG.*`）。`tools/iphone-autoinstall.sh` 以 Bundle ID 找描述檔，不會找到萬用描述檔；付費後效期一年，之後用 TestFlight，排程維持停用。
-  * **TestFlight**：App Store Connect 已建立 App「DVR Viewer」，1.8（build 56）於 2026-12-21 上傳成功，✅ 使用者以 TestFlight 裝到 iPhone 實機，回報測試都正常。封存檔與上傳設定在本機 `mac/build/testflight/`。上傳指令：`xcodebuild … archive` 後 `xcodebuild -exportArchive -archivePath <xcarchive> -exportOptionsPlist ExportOptions.plist -exportPath export -allowProvisioningUpdates`（method `app-store-connect`、destination `upload`）。同一版本號下次上傳的內部版本號必須大於 56。
+  * **TestFlight**：App Store Connect 已建立 App「DVR Viewer」，1.8（build 56）於 2026-12-21 上傳成功，✅ 使用者以 TestFlight 裝到 iPhone 實機，回報測試都正常。封存檔與上傳設定在本機 `mac/build/testflight/`。上傳指令：`xcodebuild … archive` 後 `xcodebuild -exportArchive -archivePath <xcarchive> -exportOptionsPlist ExportOptions.plist -exportPath export -allowProvisioningUpdates`（method `app-store-connect`、destination `upload`）。iPhone 版的內部版本號與 Mac 版分開遞增（`project.pbxproj` 的 DVRViewerPhone）；`tools/release.sh` 會把兩邊改成同一個號碼，發佈 Mac 版時用的號碼要大於 iPhone 已上傳過的。
   * **模擬 DVR（`tools/demo-dvr/`）**：Python 標準函式庫寫的假設備，只播合成插畫影像，給審查、截圖與測試用；App 不用改。✅ `dvrcli` 與 iPhone 模擬器裡的 App 都能登入、即時、回放、跳到事件、下載。審查期間放在使用者家裡的 Mac（`serve-mac.sh`，Port 8090，路由器轉發；步驟見該資料夾的 README）。⏳ 家裡的 Mac 與外網連線尚未設定。
   * 已知小問題：iPhone「加入 DVR」連線失敗的訊息會被鍵盤擋住，使用者看不到。
   * 下一步：在家裡的 Mac 啟動模擬 DVR 並用行動網路確認連得到、真 DVR 操作影片、技術支援網址 → 送審；若要用公開連結讓別人測試，須先通過 Beta 版審查。
