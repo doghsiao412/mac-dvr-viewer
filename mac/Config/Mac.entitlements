@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Mac 版的 iCloud 同步權限：與 iPhone 版共用同一份鍵值儲存與鑰匙圈群組。
+     需要 Apple 的描述檔才能執行，所以不設在專案裡（自行編譯、除錯版沒有 iCloud 同步也能用），
+     由 tools/package-mac.sh 在打包時加上。 -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.application-identifier</key>
+	<string>P97GT4S4XG.local.dvrviewer.app</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>P97GT4S4XG</string>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>P97GT4S4XG.io.github.doghsiao412.dvrviewer</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>P97GT4S4XG.io.github.doghsiao412.dvrviewer</string>
+	</array>
+</dict>
+</plist>

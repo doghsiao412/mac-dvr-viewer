@@ -26,7 +26,7 @@ struct DVRViewerPhoneApp: App {
 /// iPhone 版的設備清單：設定存在 App 的 Application Support，密碼存在 iPhone 鑰匙圈。
 @Observable
 @MainActor
-final class PhoneStore {
+final class PhoneStore: CloudSyncStore {
     private(set) var devices: [DeviceModel] = []
     let sync = CloudSync()
 
@@ -34,8 +34,6 @@ final class PhoneStore {
         devices = DevicePersistence.load().map { makeModel($0) }
         sync.attach(self)
     }
-
-    var configsByID: [UUID: DeviceConfig] { Dictionary(devices.map { ($0.id, $0.config) }, uniquingKeysWith: { a, _ in a }) }
 
     /// 切到背景時 iOS 會暫停 App、網路連線隨之失效：主動斷線，回到前景再重新登入
     private var suspended = false
@@ -90,24 +88,24 @@ final class PhoneStore {
         persist()
     }
 
-    /// 套用 iCloud 同步的結果：新增、修改、移除，並依同步的順序排列（沒列在順序裡的排最後）
+    /// 套用 iCloud 同步的結果
     func applySynced(_ configs: [UUID: DeviceConfig], order: [UUID]) {
-        for m in devices where configs[m.id] == nil {   // 其他手機刪除的
+        for m in devices where configs[m.id] == nil {   // 其他裝置刪除的
             m.stop()
             let id = m.id
             Task.detached { KeychainStore.deletePassword(for: id) }
         }
-        var models = devices.filter { configs[$0.id] != nil }
-        for m in models { if let c = configs[m.id], c != m.config { m.apply(c) } }
-        let known = Set(models.map(\.id))
-        for c in configs.values.sorted(by: { $0.name < $1.name }) where !known.contains(c.id) {
+        let old = Dictionary(devices.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let list = Self.ordered(configs, order: order, current: devices.map(\.id)).map { c -> DeviceModel in
+            if let m = old[c.id] {
+                if m.config != c { m.apply(c) }
+                return m
+            }
             let m = makeModel(c)
-            models.append(m)
             if !suspended { m.start() }
+            return m
         }
-        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-        let sorted = models.enumerated().sorted { (rank[$0.element.id] ?? .max, $0.offset) < (rank[$1.element.id] ?? .max, $1.offset) }.map(\.element)
-        if sorted.map(\.id) != devices.map(\.id) { devices = sorted }
+        if list.map(\.id) != devices.map(\.id) { devices = list }
         DevicePersistence.save(devices.map(\.config))
     }
 

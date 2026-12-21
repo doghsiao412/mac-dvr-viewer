@@ -3,14 +3,23 @@ import Security
 
 /// iCloud 鑰匙圈裡的 DVR 密碼（每台設備一筆，由 Apple 端對端加密）。只在開啟「iCloud 同步」時使用。
 ///
-/// App 平常用的仍是本機鑰匙圈（`KeychainStore`）；這裡只負責在手機之間傳遞。
-/// 使用者沒有開啟 iCloud 鑰匙圈時，項目只留在這支手機，不會同步。
+/// App 平常用的仍是本機鑰匙圈（`KeychainStore`）；這裡只負責在裝置之間傳遞。
+/// 使用者沒有開啟 iCloud 鑰匙圈時，項目只留在這台裝置，不會同步。
 enum SyncedPasswords {
     private static let service = "local.dvrviewer.sync"
 
+    private static var base: [CFString: Any] {
+        var q: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrSynchronizable: true]
+        #if os(macOS)
+        // Mac 版的 Bundle ID 不同：用 iPhone 版的鑰匙圈群組才看得到同一批密碼（權限在 Config/Mac.entitlements）
+        q[kSecAttrAccessGroup] = "P97GT4S4XG.io.github.doghsiao412.dvrviewer"
+        q[kSecUseDataProtectionKeychain] = true
+        #endif
+        return q
+    }
+
     private static func query(_ id: UUID) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: id.uuidString,
-         kSecAttrSynchronizable: true]
+        base.merging([kSecAttrAccount: id.uuidString]) { $1 }
     }
 
     static func password(for id: UUID) -> String? {
@@ -38,6 +47,10 @@ enum SyncedPasswords {
     static func delete(_ id: UUID) { SecItemDelete(query(id) as CFDictionary) }
 
     static func deleteAll() {
-        SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrSynchronizable: true] as CFDictionary)
+        var q = base
+        #if os(macOS)
+        q[kSecMatchLimit] = kSecMatchLimitAll   // macOS 預設只刪一筆
+        #endif
+        SecItemDelete(q as CFDictionary)
     }
 }

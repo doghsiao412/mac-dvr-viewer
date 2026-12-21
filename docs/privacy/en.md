@@ -25,9 +25,19 @@ DVR Viewer lets you view your own DVR/NVR (security camera recorder). **The deve
 | Live video, recordings, audio and event lists | To show them to you | Handled in memory during playback; the app does not save them automatically |
 | Recordings you choose to download | To save or share them | In the app's temporary folder first, and deleted when you close the download screen. If the app is force-quit before then, the temporary file may remain until iOS clears it |
 
+## iCloud sync (off by default)
+
+You can turn on iCloud Sync in Settings so that iPhones and Macs signed in to the same Apple Account share the same DVR list. When it is on:
+
+- DVR names, IP addresses or host names, ports, user names, and channel names and order are stored in **your own iCloud**.
+- DVR passwords are stored in iCloud Keychain, end-to-end encrypted by Apple. If you have not turned on iCloud Keychain, passwords stay on the device.
+- Video, recordings and downloaded files are not synced.
+
+Apple handles this data under your iCloud settings and Apple's privacy policy, and the developer cannot read it. You can turn sync off at any time, or tap "Delete Data from iCloud" in Settings.
+
 ## Where the app connects
 
-The app connects only to **the DVR addresses you enter**, to sign in, get video and recordings, look up events, and move PTZ cameras when you ask it to. Your data does not pass through servers run by the developer or any other company. Your DVR may keep its own log of sign-in times and source IP addresses; that is controlled by your DVR.
+The app connects only to **the DVR addresses you enter** (and, when iCloud Sync is on, iOS transfers your settings through Apple's iCloud), to sign in, get video and recordings, look up events, and move PTZ cameras when you ask it to. Your data does not pass through servers run by the developer or any other company. Your DVR may keep its own log of sign-in times and source IP addresses; that is controlled by your DVR.
 
 ### Connections may not be encrypted
 
@@ -42,7 +52,7 @@ The app does not use the camera, microphone, location or contacts.
 
 ## Sharing with third parties
 
-The app does not give your data to any third party. When you use the iOS share sheet, or save a video to Photos or Files, the video goes to the app or service you choose and is then handled under that service's policy.
+The app does not give your data to any third party (iCloud Sync, which you choose to turn on, is provided by Apple as described above). When you use the iOS share sheet, or save a video to Photos or Files, the video goes to the app or service you choose and is then handled under that service's policy.
 
 If you have agreed in iPhone settings to share analytics with app developers, Apple may provide the developer with crash reports and usage statistics. These come from Apple, and you can turn this off in Settings → Privacy & Security → Analytics & Improvements.
 
@@ -50,11 +60,13 @@ If you have agreed in iPhone settings to share analytics with app developers, Ap
 
 Data stays on your iPhone until you delete it:
 
-- Deleting a DVR in the app removes its settings and its password from the Keychain. That DVR's list of channels with no video stays until you delete the app.
+- Deleting a DVR in the app removes its settings and its password from the Keychain. If iCloud Sync is on, it is also removed from iCloud and from your other devices that have sync turned on. That DVR's list of channels with no video stays until you delete the app.
 - Deleting the app removes everything in its private storage. **iOS may keep the password in the Keychain**, so delete your DVRs in the app before deleting the app itself.
 - Videos you saved to Photos or Files, or shared, must be deleted by you.
 
-If you back up your iPhone (to iCloud or a computer), the app's settings may be included in the backup; how the Keychain is backed up is controlled by iOS. The app does not itself sync data to iCloud.
+If you back up your iPhone (to iCloud or a computer), the app's settings may be included in the backup; how the Keychain is backed up is controlled by iOS. Unless you turn on iCloud Sync, the app does not sync data to iCloud.
+
+Deleting the app does not delete data already synced to iCloud. If you no longer need it, first tap "Delete Data from iCloud" in Settings.
 
 You can stop the app from using this data at any time by turning off its Local Network or Photos permission in Settings, or by deleting the app.
 

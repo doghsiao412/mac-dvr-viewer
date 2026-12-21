@@ -6,7 +6,7 @@ import Observation
 /// App 全域狀態：設備清單、模式、Live 版面、回放選擇、偏好設定。
 @Observable
 @MainActor
-final class AppStore {
+final class AppStore: CloudSyncStore {
     static let maxSlots = 16
 
     private(set) var devices: [DeviceModel] = []
@@ -240,7 +240,7 @@ final class AppStore {
 
     init() {
         Notifier.shared.activate()
-        defer { sync.attach(self) }
+        defer { sync.attach(self); cloud.attach(self) }
         devices = DevicePersistence.load().map { makeModel($0) }
         loadUI()
         devices.forEach { $0.start() }
@@ -252,6 +252,7 @@ final class AppStore {
 
     func add(_ config: DeviceConfig, password: String) throws {
         try KeychainStore.setPassword(password, for: config.id)
+        cloud.passwordChanged(password, for: config.id)
         let m = makeModel(config)
         devices.append(m)
         persistDevices()
@@ -268,7 +269,10 @@ final class AppStore {
     }
 
     func update(_ config: DeviceConfig, password: String?) throws {
-        if let password, !password.isEmpty { try KeychainStore.setPassword(password, for: config.id) }
+        if let password, !password.isEmpty {
+            try KeychainStore.setPassword(password, for: config.id)
+            cloud.passwordChanged(password, for: config.id)
+        }
         guard let m = device(config.id) else { return }
         m.apply(config)
         if password?.isEmpty == false { m.reconnect(retryLogin: true) }
@@ -282,7 +286,10 @@ final class AppStore {
         m.stop()
         devices.removeAll { $0.id == id }
         // 鑰匙圈存取可能要等使用者回應授權視窗：放到背景，避免畫面卡住
-        if !keepPassword { Task.detached { KeychainStore.deletePassword(for: id) } }
+        if !keepPassword {
+            cloud.deviceDeleted(id)
+            Task.detached { KeychainStore.deletePassword(for: id) }
+        }
         for i in customViews.indices { customViews[i].slots = customViews[i].slots.map { $0?.deviceID == id ? nil : $0 } }
         slots = slots.map { $0?.deviceID == id ? nil : $0 }
         if playbackRef?.deviceID == id { playbackRef = nil }
@@ -293,12 +300,24 @@ final class AppStore {
     func persistDevices() {
         DevicePersistence.save(devices.map(\.config))
         sync.localChanged()
+        cloud.localChanged()
     }
 
     // MARK: - 同步資料夾
 
     /// 多台 Mac 之間同步 DVR 清單與自訂畫面（不含密碼）
     let sync = SyncManager()
+
+    /// 用 iCloud 與自己的 iPhone、其他 Mac 同步 DVR 清單與密碼。可以和同步資料夾同時使用（自訂畫面只走資料夾）
+    let cloud = CloudSync()
+
+    /// 套用 iCloud 同步的結果，並更新同步資料夾
+    func applySynced(_ configs: [UUID: DeviceConfig], order: [UUID]) {
+        let list = Self.ordered(configs, order: order, current: devices.map(\.id))
+        guard list != devices.map(\.config) else { return }
+        applySynced(devices: list, customViews: [])
+        sync.localChanged()
+    }
 
     /// 套用同步資料夾中其他 Mac 的設定（以最後寫入的為準）
     func applySynced(devices cfgs: [DeviceConfig], customViews cv: [CustomView]) {
@@ -318,6 +337,7 @@ final class AppStore {
         }
         devices = list
         DevicePersistence.save(devices.map(\.config))
+        cloud.localChanged()   // 來自同步資料夾的變更也送上 iCloud（正在套用 iCloud 時不會重複）
         if !cv.isEmpty {
             let valid = Set(devices.map(\.id))
             customViews = cv.map { v in
