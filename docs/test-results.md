@@ -569,3 +569,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-21 | iPhone 設定頁「隱私權政策」連結（iPhone 17 模擬器、iOS 27.3，沒有加入 DVR） | ✅ 模擬器：App 可正常啟動，點連結後 Safari 開啟中文政策頁，左上角有返回 App 的按鈕（未點）。⏳ 實機未測 |
 | 2026-12-21 | iPhone 版新 Bundle ID `io.github.doghsiao412.dvrviewer`，付費團隊開發簽章 | ✅ Release 簽章編譯成功，描述檔效期 365 天。⏳ 尚未裝到 iPhone 實機；發佈用簽章與 TestFlight 尚未測 |
 | 2026-12-21 | iPhone 版 1.8（56）以發佈簽章上傳 App Store Connect | ✅ 上傳成功（`Upload succeeded`），沒有錯誤或警告。⏳ Apple 處理結果、TestFlight 安裝與實機功能尚未確認 |
+| 2026-12-21 | iPhone 版 1.8（56）從 TestFlight 安裝到 iPhone 實機 | ✅ 使用者實機回報：測試都正常（建議項目為加入 DVR、即時、回放、下載、切換 App 後重連、隱私權政策連結；未逐項回報） |
