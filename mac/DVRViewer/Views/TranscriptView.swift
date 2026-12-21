@@ -222,7 +222,7 @@ struct TranscriptPanel: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             if markedRange != nil {
-                Label("使用時間軸上標記的範圍", systemImage: "bracket.square.left.fill")
+                Label("使用時間軸上標記的範圍", systemImage: "timeline.selection")
                     .foregroundStyle(RecordTimeline.markColor)
             } else {
                 Picker("範圍", selection: $minutesBefore) {

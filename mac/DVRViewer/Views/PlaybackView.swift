@@ -487,7 +487,7 @@ struct PlaybackView: View {
                     .disabled(markIn == nil && markOut == nil)
             } label: {
                 // 選單的標籤在只顯示圖示時會被省略：直接放圖示
-                toolLabel("標記", "bracket.square.left.fill", labels)
+                toolLabel("標記", "timeline.selection", labels)
             }
             // 用按鈕樣式的選單：無邊框選單在只顯示圖示時會把圖示省略
             .menuStyle(.button)
@@ -517,7 +517,7 @@ struct PlaybackView: View {
     /// 標記的下載範圍
     private var markSummary: some View {
         HStack(spacing: 4) {
-            Image(systemName: "bracket.square.left.fill").foregroundStyle(RecordTimeline.markColor)
+            Image(systemName: "timeline.selection").foregroundStyle(RecordTimeline.markColor)
             Group {
                 if let r = markedRange {
                     Text("\(r.lowerBound.formatted(.dateTime.hour().minute().second().inZone(tz)))–\(r.upperBound.formatted(.dateTime.hour().minute().second().inZone(tz)))（\(EventListView.duration(r.upperBound.timeIntervalSince(r.lowerBound)))）")
