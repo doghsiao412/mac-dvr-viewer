@@ -66,7 +66,7 @@ struct DeviceEditorView: View {
                 } header: {
                     Text("登入")
                 } footer: {
-                    Text("密碼儲存在 iPhone 鑰匙圈。注意：此類 DVR 以未加密的 HTTP 傳送登入資訊，經網際網路連線時建議使用 VPN。")
+                    Text("密碼儲存在這台裝置的鑰匙圈。注意：此類 DVR 以未加密的 HTTP 傳送登入資訊，經網際網路連線時建議使用 VPN。")
                 }
                 if let result {
                     Section {

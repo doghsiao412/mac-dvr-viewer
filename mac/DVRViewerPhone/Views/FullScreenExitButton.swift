@@ -38,6 +38,7 @@ struct FullScreenExitButton: ViewModifier {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
+        .keyboardShortcut(.cancelAction)   // 接鍵盤時按 Esc 結束
     }
 }
 

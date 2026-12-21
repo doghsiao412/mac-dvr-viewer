@@ -216,30 +216,29 @@ private struct GridPage: View {
     }
 }
 
-private struct GridTile: View {
+struct GridTile: View {
     let device: DeviceModel
     let channel: DVRChannel
     let active: Bool
+    /// 固定用子串流（iPad 主畫面下方的小畫面）
+    var preferSubStream = false
+    /// 點一下的動作；沒有設定時進入單一攝影機畫面
+    var onSelect: (() -> Void)?
     @State private var controller = LiveTileController()
     @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
     @AppStorage(PhoneSettings.gridSubStream) private var gridSubStream = false
 
     private var ref: CameraRef { CameraRef(deviceID: device.id, channelID: channel.id) }
     private var online: Bool { device.isOnline(channel.id) }
+    private var useMain: Bool { !preferSubStream && !(advanced && gridSubStream) }
 
     var body: some View {
-        NavigationLink(value: PhoneRoute.live(ref)) {
-            ZStack(alignment: .bottomLeading) {
-                VideoSurface(renderer: controller.renderer, aspect: .fill)
-                overlay.frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(device.displayName(channel.id))
-                    .font(.caption2.weight(.semibold))
-                    .lineLimit(1)
-                    .videoLabelStyle()
-                    .padding(4)
+        Group {
+            if let onSelect {
+                Button(action: onSelect) { picture }.accessibilityHint("換到主畫面")
+            } else {
+                NavigationLink(value: PhoneRoute.live(ref)) { picture }
             }
-            .background(.black)
-            .clipShape(.rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .disabled(!online)
@@ -248,12 +247,26 @@ private struct GridTile: View {
             NavigationLink(value: PhoneRoute.playback(ref)) { Label("錄影回放", systemImage: "clock.arrow.circlepath") }
         }
         .task(id: Key(channelID: channel.id, active: active && online, ready: device.webStreaming != nil,
-                      conn: ObjectIdentifier(device.connection), main: !(advanced && gridSubStream))) {
+                      conn: ObjectIdentifier(device.connection), main: useMain)) {
             guard active, online, device.webStreaming != nil else { return }
             await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channel.id,
-                                               mainStream: !(advanced && gridSubStream)) { controller = $0 }
+                                               mainStream: useMain) { controller = $0 }
         }
         .reportsEmptyChannel(controller, device: device, channelID: channel.id)
+    }
+
+    private var picture: some View {
+        ZStack(alignment: .bottomLeading) {
+            VideoSurface(renderer: controller.renderer, aspect: .fill)
+            overlay.frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text(device.displayName(channel.id))
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .videoLabelStyle()
+                .padding(4)
+        }
+        .background(.black)
+        .clipShape(.rect(cornerRadius: 8))
     }
 
     @ViewBuilder private var overlay: some View {

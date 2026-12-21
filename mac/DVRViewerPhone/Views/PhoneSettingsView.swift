@@ -6,6 +6,15 @@ enum PhoneSettings {
     static let advancedFeatures = "phone.advancedFeatures"
     /// 進階功能：分割畫面改用流暢的子串流
     static let gridSubStream = "phone.gridSubStream"
+    /// 進階功能：開啟 App 時直接進入的 DVR（設備 ID）；空字串＝DVR 選擇器。只存在這台裝置，不同步
+    static let startDevice = "phone.startDevice"
+
+    /// 開啟 App 時要直接進入的 DVR；沒有設定、或進階功能沒開時為 nil
+    static var startDeviceID: UUID? {
+        let d = UserDefaults.standard
+        guard d.bool(forKey: advancedFeatures) else { return nil }
+        return d.string(forKey: startDevice).flatMap(UUID.init(uuidString:))
+    }
 }
 
 /// 設定：與 Mac 版相同，一般不需要調整；即時影像一律用高畫質，網路慢時再到進階功能改用流暢的子串流
@@ -14,6 +23,7 @@ struct PhoneSettingsView: View {
     @Environment(PhoneStore.self) private var store
     @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
     @AppStorage(PhoneSettings.gridSubStream) private var gridSubStream = false
+    @AppStorage(PhoneSettings.startDevice) private var startDevice = ""
 
     var body: some View {
         NavigationStack {
@@ -30,6 +40,16 @@ struct PhoneSettingsView: View {
                         Toggle("分割畫面使用流暢的子串流", isOn: $gridSubStream)
                     } footer: {
                         Text("用行動網路、網路較慢，或某台 DVR 經網際網路觀看時分割畫面變卡時開啟。")
+                    }
+                    Section {
+                        Picker("初始畫面", selection: Binding(
+                            get: { store.devices.contains { $0.id.uuidString == startDevice } ? startDevice : "" },   // 已刪除的 DVR 視為選擇器
+                            set: { startDevice = $0 })) {
+                            Text("DVR 選擇器").tag("")
+                            ForEach(store.devices) { Text($0.config.name).tag($0.id.uuidString) }
+                        }
+                    } footer: {
+                        Text("開啟 App 時先顯示 DVR 選擇器，或直接進入選定的 DVR。只套用在這台裝置；那台 DVR 被刪除時會回到選擇器。")
                     }
                 }
                 CloudSyncSection(cloud: store.sync)

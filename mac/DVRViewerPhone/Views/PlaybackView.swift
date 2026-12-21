@@ -123,6 +123,7 @@ struct PlaybackView: View {
                             Image(systemName: playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 48, height: 44).contentShape(.rect)
                         }
                         .accessibilityLabel(playing ? "暫停" : "播放")
+                        .keyboardShortcut(.space, modifiers: [])
                         skipForward
                         PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
                                       markers: events.filter { $0.source == .log }.map(\.start), zoom: $zoom,
@@ -453,11 +454,13 @@ struct PlaybackView: View {
     private var skipBack: some View {
         Button { controller.skip(-10); seekCount += 1 } label: { Image(systemName: "gobackward.10").font(.title2).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
             .accessibilityLabel("倒退 10 秒")
+            .keyboardShortcut(.leftArrow, modifiers: [])   // iPad 接鍵盤：與 Mac 版相同
     }
 
     private var skipForward: some View {
         Button { controller.skip(10); seekCount += 1 } label: { Image(systemName: "goforward.10").font(.title2).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
             .accessibilityLabel("前進 10 秒")
+            .keyboardShortcut(.rightArrow, modifiers: [])
     }
 
     @ViewBuilder private func playButton(onGlass: Bool = false) -> some View {
@@ -471,6 +474,7 @@ struct PlaybackView: View {
         }
         .buttonBorderShape(.circle)
         .accessibilityLabel(playing ? "暫停" : "播放")
+        .keyboardShortcut(.space, modifiers: [])
     }
 
     private var audioButton: some View {

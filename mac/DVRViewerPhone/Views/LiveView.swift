@@ -136,6 +136,10 @@ struct LiveView: View {
                     controls.padding()
                     if showChannelList {
                         channelList
+                    } else if UIDevice.current.userInterfaceIdiom == .pad && splitLayout {
+                        OtherCameras(device: device, current: channelID, active: visible && scenePhase != .background) { channelID = $0 }
+                            .padding(.horizontal, sideInset)
+                            .padding(.bottom, 8)
                     } else {
                         Spacer()
                     }

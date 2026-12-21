@@ -1,13 +1,15 @@
 import UIKit
 
-/// 直放時按「全畫面」：把畫面轉成橫向，影像才會真的變大；結束時轉回直向並恢復隨手機旋轉。
+/// 手機直放時按「全畫面」：把畫面轉成橫向，影像才會真的變大；結束時轉回直向並恢復隨手機旋轉。
+/// iPad 不強制轉向（四個方向都支援，視窗大小也由使用者決定）。
 @MainActor
 enum PhoneOrientation {
-    fileprivate static var mask: UIInterfaceOrientationMask = .allButUpsideDown
+    private static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+    fileprivate static var mask: UIInterfaceOrientationMask = isPhone ? .allButUpsideDown : .all
     private static var locked = false
 
     static func lockLandscape() {
-        guard !locked else { return }
+        guard isPhone, !locked else { return }
         locked = true
         apply(mask: .landscape, request: .landscapeRight)
     }

@@ -30,7 +30,7 @@ struct CloudSyncSection: View {
         } header: {
             Text("iCloud 同步")
         } footer: {
-            Text("在登入同一個 Apple 帳號的 iPhone 與 Mac 之間同步 DVR 清單（名稱、位址、Port、帳號、頻道名稱與順序）。每台裝置都要開啟這個開關。密碼經 iCloud 鑰匙圈同步，需在\(Self.passwordPath)開啟；沒開啟時，其他裝置要自行輸入密碼。")
+            Text("在登入同一個 Apple 帳號的 iPhone、iPad 與 Mac 之間同步 DVR 清單（名稱、位址、Port、帳號、頻道名稱與順序）。每台裝置都要開啟這個開關。密碼經 iCloud 鑰匙圈同步，需在\(Self.passwordPath)開啟；沒開啟時，其他裝置要自行輸入密碼。")
                 #if os(macOS)
                 .font(.caption).foregroundStyle(.secondary)
                 #endif

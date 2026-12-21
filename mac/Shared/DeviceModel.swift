@@ -168,7 +168,7 @@ final class DeviceModel: Identifiable {
                 #if os(macOS)
                 return "這台 Mac 尚未輸入密碼"
                 #else
-                return "這台 iPhone 尚未輸入密碼"
+                return "這台裝置尚未輸入密碼"
                 #endif
             }
             return k.localizedDescription

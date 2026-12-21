@@ -18,6 +18,8 @@ struct DeviceListView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     /// 切換選取後要套用的路徑（選取改變時會清空路徑）
     @State private var pendingPath: [PhoneRoute]?
+    /// 「初始畫面」只在開啟 App 時套用一次
+    @State private var appliedStart = false
 
     private var split: Bool { hSize == .regular }
 
@@ -48,6 +50,7 @@ struct DeviceListView: View {
         .onChange(of: nav.fullScreen) { _, on in if !on { PhoneOrientation.unlock() } }
         .onChange(of: nav.selection) { _, _ in nav.path = pendingPath ?? []; pendingPath = nil }
         .onChange(of: split, initial: true) { _, s in
+            openStartDevice()
             // 展開成分欄時右側不要空白：沒選東西就選第一台
             if s, nav.selection == nil, let d = store.devices.first { nav.selection = .grid(d.id) }
             // 摺疊成單欄時，左側選的是單一攝影機：改成「該 DVR 的分割畫面 → 這支攝影機」，
@@ -80,6 +83,13 @@ struct DeviceListView: View {
         }
     }
 
+    /// 設定了「初始畫面」：開啟 App 時直接進入那台 DVR 的分割畫面（單欄時按返回可回到 DVR 清單）
+    private func openStartDevice() {
+        guard !appliedStart else { return }
+        appliedStart = true
+        if let id = PhoneSettings.startDeviceID, device(id) != nil { nav.selection = .grid(id) }
+    }
+
     private func open(_ item: WideItem, path p: [PhoneRoute]) {
         if nav.selection == item { nav.path = p } else { pendingPath = p; nav.selection = item }
     }
@@ -101,7 +111,12 @@ struct DeviceListView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 if case .error = dev.status {
-                                    Button("重新連線") { dev.reconnect(retryLogin: true) }.font(.caption)
+                                    HStack(spacing: 16) {
+                                        Button("重新連線") { dev.reconnect(retryLogin: true) }
+                                        Button("編輯…") { editor = .edit(dev.config) }   // 例如 iCloud 同步來的 DVR 還沒有密碼
+                                    }
+                                    .font(.caption)
+                                    .buttonStyle(.borderless)
                                 }
                             }
                             .selectionDisabled()
