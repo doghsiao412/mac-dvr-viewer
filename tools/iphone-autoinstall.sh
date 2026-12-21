@@ -97,7 +97,7 @@ if (( exp > 0 && exp - now < 3 * 86400 )); then
   log "描述檔將於 $(date -r $exp '+%m/%d %H:%M') 到期，刪除後重新產生"
   for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
     for f in "$dir"/*.mobileprovision(N); do
-      security cms -D -i "$f" 2>/dev/null | grep -q "local.dvrviewer.phone" && rm -f "$f"
+      security cms -D -i "$f" 2>/dev/null | grep -qF "io.github.doghsiao412.dvrviewer" && rm -f "$f"
     done
   done
   rm -f "$STATE/built"

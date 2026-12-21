@@ -9,11 +9,15 @@
 
 ## 下一版待辦
 
+* **已加入付費 Apple Developer Program、iPhone 版改 Bundle ID（2026-12-21，未發佈）**：團隊代號沿用 `P97GT4S4XG`；iPhone 版 Bundle ID 由 `local.dvrviewer.phone` 改為 `io.github.doghsiao412.dvrviewer`（第一次上傳後不能再改），Mac 版不變。開發簽章編譯成功，描述檔效期 365 天。
+  * 改 ID 後手機上會是另一個 App：要重新加入 DVR，舊 App 的設定與密碼不會搬過去（先在舊 App 刪除 DVR，再刪舊 App）。`KeychainStore.service` 與 Mac 版共用，不要改。
+  * 目前用的是萬用描述檔（`P97GT4S4XG.*`），新 Bundle ID 尚未在 Apple 後台註冊。`tools/iphone-autoinstall.sh` 以 Bundle ID 找描述檔，不會找到萬用描述檔；付費後效期一年，之後用 TestFlight，排程維持停用。
+  * 下一步：註冊 App ID → App Store Connect 建立 App → 上傳 TestFlight → 實機測試。
 * **iPhone 版 App Store 上架準備（2026-12-21，未發佈、版本號未變）**：付費加入 Apple Developer Program 前能先做的項目，隱私權政策在 `docs/privacy/`；送審備註與評估只留在本機 `docs/app-store/local/`（不進 Git）。
   * ✅ 已完成：`mac/DVRViewerPhone/PrivacyInfo.xcprivacy`（UserDefaults `CA92.1`、不收集、不追蹤，已確認打包進 App）；`RecordingTranscriber.swift` 改為只在 macOS 編譯，iPhone 版不再連結 Speech 與 FoundationModels，Mac 版仍有；`Phone-Info.plist` 加 `ITSAppUsesNonExemptEncryption = NO`（加密運算都由系統提供）。DVRKit 60 項測試通過，iPhone（未簽章）與 Mac 編譯成功；⏳ iPhone 實機、Mac 逐字稿未實際操作。
   * 隱私權政策（中、英，只適用 iPhone 版）由 GitHub Pages 發佈（來源 main 的 `docs/`，`docs/_config.yml` 排除其他文件）：<https://doghsiao412.github.io/mac-dvr-viewer/privacy/>，聯絡方式為 GitHub Issues；iPhone 設定頁「關於」有連結。**App 的資料處理方式若有改變，要同步更新政策；新增 docs 文件時記得加進 `_config.yml` 的 exclude。**
   * 📝 草稿：送審備註（英）。
-  * ⏳ 等使用者決定：Bundle ID（付費後、第一次上傳前再改）、審查用的測試方式。
+  * ⏳ 送審前處理：審查用的測試 DVR 帳號與操作影片。
   * 付費後才能做：App Store 截圖、技術支援網址、年齡分級、隱私問卷、正式簽章、TestFlight。
 * **多台 Mac 協作（2026-12-19）**：本專案同時在多台 Mac 開發與發佈。CLAUDE.md 加「開始工作前先核對 GitHub 狀態」；`tools/release.sh` 發佈前自動核對（在 main、沒有落後 origin/main、tag／Release 尚未存在、內部版本號大於線上 appcast），不符就中斷。
 * **回放改以 DVR 時區為準（2026-12-19，1.8 已發佈，build 56）**：原本錄影清單（`queryChlRecLog`，DVR 當地時間）一律用裝置時區換算，裝置與 DVR 時區不同時（例如人在國外用 iPhone）時間軸整段偏移。DVR 時區取自 `queryTimeCfg` 的 `timezoneInfo/timeZone`（POSIX TZ 字串，DVR 網頁 `js/app/System/dateAndTime.js` 共 60 種）＋`daylightSwitch`；新增 `DVRTimeZone`（依字串裡的夏令時間規則計算，不用系統時區表），`DVRConnection.timeZone` 連線時讀取，錄影區段、有錄影的日期、事件日期範圍改用它；讀不到時退回裝置時區。Mac 與 iPhone 回放的日期、今天／前後一天、跨午夜換日、時間軸、時間顯示、事件、下載（開始時間、檔名）、截圖檔名、逐字稿時間，以及即時畫面格子的時間，都以 DVR 時區顯示；時區與裝置不同時回放畫面顯示「時間以 DVR 時區（UTC+8）顯示」。注意 `Text(_:format:)` 的時區取自環境，須設 `.environment(\.timeZone, …)`。4 分割回放混用不同時區的 DVR 時，以選取格子的 DVR 為準。Mac 實體確認（TZ=Asia/Tokyo 啟動）；iPhone 只確認編譯。
