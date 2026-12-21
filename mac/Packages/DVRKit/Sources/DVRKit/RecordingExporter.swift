@@ -38,13 +38,15 @@ public enum RecordingExporter {
         case formatChanged
         case writer(String)
         case stalled
+        case disconnected
 
         public var description: String {
             switch self {
             case .noData: return "這段時間沒有可下載的錄影"
             case .formatChanged: return "錄影中途改變了影像格式（解析度或編碼），已停止下載"
             case .writer(let s): return "寫入 MP4 失敗：\(s)"
-            case .stalled: return "DVR 停止傳送資料（逾時 20 秒）"
+            case .stalled: return "DVR 停止傳送資料（逾時 20 秒），影片不完整"
+            case .disconnected: return "與 DVR 的連線中斷，影片不完整"
             }
         }
     }
@@ -78,6 +80,8 @@ public enum RecordingExporter {
         var pending: [SHFLFrame] = []     // 寫檔開始前暫存（自第一個關鍵幀起）
         var firstKeyFT: UInt64?
         var sawAudio = false
+        var reachedEnd = false
+        var lastSeen = start              // 最後收到的錄影時間
         let span = max(end.timeIntervalSince(start), 1)
 
         func cleanup() async {
@@ -92,7 +96,8 @@ public enum RecordingExporter {
                 guard let f = SHFLFrame.parse(payload) else { continue }
                 // 流量控制只依影像訊框（聲音沿用影像序號）：立即回報，讓 DVR 持續快速傳送
                 if !f.isAudio, f.sequence > 0, f.sequence % 8 == 0 { await ms.acknowledge(Int(f.sequence)) }
-                if f.captureTime >= end { break }
+                if f.captureTime >= end { reachedEnd = true; break }
+                lastSeen = max(lastSeen, f.captureTime)
                 if f.isAudio && !includeAudio { continue }
 
                 if !w.started {
@@ -128,7 +133,7 @@ public enum RecordingExporter {
             w.cancel()
             throw error
         }
-        let stalled = lastData.stalled
+        let stalled = lastData.stalled, dropped = ms.endedByDisconnect()   // 要在自己關閉串流之前讀取
         await cleanup()
         // 取消時串流迭代會直接結束：不可當成完成，刪除未完成的檔案
         if Task.isCancelled {
@@ -139,11 +144,33 @@ public enum RecordingExporter {
             w.cancel()
             throw stalled ? ExportError.stalled : ExportError.noData
         }
+        // 還沒收完就停住或斷線：不可把前半段當成完成（後面本來就沒有錄影則不算）
+        if !reachedEnd, stalled || dropped, await hasMore(connection, channelId: channelId, after: lastSeen, until: end) {
+            w.cancel()
+            throw Task.isCancelled ? CancellationError() : stalled ? ExportError.stalled : ExportError.disconnected
+        }
         try await w.finish()
         progress(Progress(fraction: 1, mediaTime: w.lastTime, frames: w.frames, bytes: w.bytes))
         return Result(url: url, frames: w.frames, keyframes: w.keyframes, bytes: w.bytes, codec: w.codec,
                       width: w.dims.width, height: w.dims.height, firstFrameTime: w.firstTime, lastFrameTime: w.lastTime,
                       gapsRemoved: w.gaps, audioFrames: w.audioFrames)
+    }
+
+    /// 向 DVR 確認 `after` 之後是否還有錄影；查不到時當作還有（寧可回報失敗，不要默默少一段）
+    private static func hasMore(_ connection: DVRConnection, channelId: String, after: Date, until: Date) async -> Bool {
+        guard isMissing([DVRConnection.RecordRange(type: "", start: after, end: until)], after: after, until: until) else { return false }
+        var ranges: [DVRConnection.RecordRange] = []
+        // 跨午夜的下載：兩天都查
+        for day in [after, until] {
+            guard let r = try? await connection.recordRanges(channelId: channelId, day: day) else { return true }
+            ranges += r
+        }
+        return isMissing(ranges, after: after, until: until)
+    }
+
+    /// `after` 到 `until` 之間還有超過 3 秒的錄影
+    static func isMissing(_ ranges: [DVRConnection.RecordRange], after: Date, until: Date) -> Bool {
+        ranges.contains { min($0.end, until).timeIntervalSince(max($0.start, after)) > 3 }
     }
 
     /// MP4 寫入：影像 passthrough（hvc1/avc1）＋ 聲音 G.711 → PCM → AAC

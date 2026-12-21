@@ -15,6 +15,8 @@ public struct MediaStream: Sendable {
     public var setAudio: (@Sendable (Bool) async -> Void)? = nil
     /// DVR 回報此頻道不支援聲音（536870944）
     public var audioUnsupported: @Sendable () -> Bool = { false }
+    /// 回放在 DVR 通知「播放結束」之前連線就關閉（播放器視同播完；下載要確認影片是否完整）
+    public var endedByDisconnect: @Sendable () -> Bool = { false }
 }
 
 /// 跨 Task 共用的旗標
@@ -40,6 +42,7 @@ extension MediaStream {
         }
         let (stream, cont) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: live ? .bufferingNewest(240) : .unbounded)
         let noAudio = FlagBox()
+        let dropped = FlagBox()
         let reader = Task {
             while !Task.isCancelled {
                 let ev: NVMSStream.Event? = try? await ws.receive()
@@ -56,7 +59,7 @@ extension MediaStream {
                         return
                     }
                 case .closed(let why)?:
-                    if live { cont.finish(throwing: NVMSError.transport(why)) } else { cont.finish() }
+                    if live { cont.finish(throwing: NVMSError.transport(why)) } else { dropped.set(); cont.finish() }
                     return
                 case nil:
                     cont.finish(throwing: NVMSError.transport("WebSocket 讀取失敗"))
@@ -81,6 +84,7 @@ extension MediaStream {
             try? await ws.send(url: path + (on ? "open" : "close"), data: ["task_id": tid])
         }
         ms.audioUnsupported = { noAudio.value }
+        ms.endedByDisconnect = { dropped.value }
         return ms
     }
 }

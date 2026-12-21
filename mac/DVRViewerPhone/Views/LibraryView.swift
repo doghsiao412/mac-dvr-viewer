@@ -67,12 +67,6 @@ struct LibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .fullScreenCover(item: $playing) { ClipPlayerView(item: $0) }
-        .confirmationDialog("刪除 \(removing.count) 段影片？", isPresented: Binding(get: { !removing.isEmpty }, set: { if !$0 { removing = [] } }),
-                            titleVisibility: .visible) {
-            Button("刪除", role: .destructive) { delete(removing) }
-        } message: {
-            Text("會從這台裝置刪除，不影響 DVR 裡的錄影，也不影響已存到「照片」或分享出去的影片。")
-        }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
         // 看著下載進度時不要自動鎖定（鎖定後 iOS 會暫停下載）
         .onChange(of: library.pending.isEmpty, initial: true) { _, idle in UIApplication.shared.isIdleTimerDisabled = !idle }
@@ -90,6 +84,7 @@ struct LibraryView: View {
                 .accessibilityHint("播放")
                 .swipeActions { deleteButton(item) }
                 .contextMenu { menu(item) }
+                .modifier(DeleteConfirmation(removing: $removing, active: removing == [item.id]) { delete(removing) })
         }
     }
 
@@ -132,6 +127,7 @@ struct LibraryView: View {
                 Spacer()
                 Button("刪除", systemImage: "trash", role: .destructive) { removing = selection }
                     .disabled(selection.isEmpty)
+                    .modifier(DeleteConfirmation(removing: $removing, active: !removing.isEmpty) { delete(removing) })
             }
         }
     }
@@ -139,10 +135,27 @@ struct LibraryView: View {
     private func delete(_ ids: Set<UUID>) {
         withAnimation { library.delete(ids) }
         selection.subtract(ids)
+        removing = []   // 那一列已經不在了，確認框不會自己清掉
     }
 
     private func save(_ item: DownloadItem) {
         Task { message = await PhotoSaver.save(library.videoURL(item)) }
+    }
+}
+
+/// 刪除前的確認。附在觸發的按鈕或那一列上：iPad 會從該處彈出（附在整個清單會跑到側邊欄上）
+private struct DeleteConfirmation: ViewModifier {
+    @Binding var removing: Set<UUID>
+    let active: Bool
+    let onDelete: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("刪除 \(removing.count) 段影片？", isPresented: Binding(get: { active }, set: { if !$0 { removing = [] } }),
+                                   titleVisibility: .visible) {
+            Button("刪除", role: .destructive, action: onDelete)
+        } message: {
+            Text("會從這台裝置刪除，不影響 DVR 裡的錄影，也不影響已存到「照片」或分享出去的影片。")
+        }
     }
 }
 

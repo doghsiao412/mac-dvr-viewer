@@ -218,6 +218,12 @@ final class DownloadLibrary {
             if !Task.isCancelled {
                 let text = (error as? RecordingExporter.ExportError)?.description ?? DeviceModel.describe(error)
                 update(id) { $0.state = .failed(text) }
+                // 密碼被拒：同一台排隊中的也停下，不要一段一段再試（DVR 會鎖定帳號）
+                if await conn.credentialsRejected != nil {
+                    for other in items where other.state == .queued && other.camera.deviceID == item.camera.deviceID {
+                        update(other.id) { $0.state = .failed(text) }
+                    }
+                }
             }
         }
         await conn.disconnect()

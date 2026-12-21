@@ -13,6 +13,7 @@ struct ClipPlayerView: View {
     @State private var showControls = true
     @State private var barVisible = true
     @State private var sideSpaceForButtons = true
+    @State private var wide = false
     @State private var confirmDelete = false
     @State private var message: String?
 
@@ -41,16 +42,16 @@ struct ClipPlayerView: View {
                     } label: {
                         Label("更多", systemImage: "ellipsis")
                     }
+                    .confirmationDialog("刪除這段影片？", isPresented: $confirmDelete, titleVisibility: .visible) {
+                        Button("刪除", role: .destructive) {
+                            dismiss()
+                            library.delete([item.id])
+                        }
+                    } message: {
+                        Text("會從這台裝置刪除，不影響 DVR 裡的錄影。")
+                    }
                 }
             }
-        }
-        .confirmationDialog("刪除這段影片？", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("刪除", role: .destructive) {
-                dismiss()
-                library.delete([item.id])
-            }
-        } message: {
-            Text("會從這台裝置刪除，不影響 DVR 裡的錄影。")
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
         .onAppear {
@@ -114,17 +115,28 @@ struct ClipPlayerView: View {
                 }
             }
         } else {
-            VStack(spacing: 0) {
-                video(clip)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .background(.black, ignoresSafeAreaEdges: [])   // 不要把導覽列後面也塗黑
-                    .layoutPriority(1)
-                controls(clip)
-                    .padding(.horizontal)
-                    .padding(.top, 12)
-                    .frame(maxWidth: 700)
+            // 寬畫面（iPad 橫向、iPhone Duo 內螢幕）：資訊放右側，否則會被影像擠到看不見。
+            // 用 AnyLayout 切換，影像 View 不會重建（重建會讓影像圖層變黑）
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
+                VStack(spacing: 0) {
+                    video(clip)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .background(.black, ignoresSafeAreaEdges: [])   // 不要把導覽列後面也塗黑
+                        .layoutPriority(1)
+                    controls(clip)
+                        .padding(.horizontal)
+                        .padding(.top, 12)
+                        .frame(maxWidth: 700)
+                }
+                .frame(maxWidth: .infinity)
+                .layoutPriority(1)
                 details
+                    .contentMargins(.horizontal, wide ? 16 : nil, for: .scrollContent)
+                    .frame(width: wide ? 320 : nil)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onGeometryChange(for: Bool.self) { $0.size.width > 800 && $0.size.width > $0.size.height * 1.2 } action: { wide = $0 }
         }
     }
 
