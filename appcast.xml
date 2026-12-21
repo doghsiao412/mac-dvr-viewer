@@ -4,12 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 2.0</title>
-      <pubDate>Mon, 21 Dec 2026 09:07:13 GMT</pubDate>
-      <sparkle:version>61</sparkle:version>
-      <sparkle:shortVersionString>2.0</sparkle:shortVersionString>
+      <title>DVR Viewer 2.0.1</title>
+      <pubDate>Mon, 21 Dec 2026 13:41:40 GMT</pubDate>
+      <sparkle:version>63</sparkle:version>
+      <sparkle:shortVersionString>2.0.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v2.0
+      <description sparkle:format="markdown"><![CDATA[v2.0.1
+
+- 修正錄影回放的「標記」選單在視窗較窄時變成空白的問題：換成可正常顯示的圖示。
+- 側邊欄的反白會跟著目前選取的攝影機：點畫面格子、換頁、切換 DVR 或切換即時影像／錄影回放時一起更新，不再停在之前點的那支。
+- 側邊欄反白時，攝影機圖示改成白色，不再是藍底藍圖看不清楚。
+
+v2.0
 
 - 新增 **iCloud 同步**：登入同一個 Apple 帳號的 Mac 與 iPhone 會有相同的 DVR 清單（名稱、位址、Port、帳號、頻道名稱與順序）。預設關閉，到「設定 → iCloud 同步」開啟，每台裝置都要開。
 - 密碼經 iCloud 鑰匙圈同步，由 Apple 端對端加密，需在「系統設定 → 你的名字 → iCloud → 密碼」開啟；沒開啟時，其他裝置要自行輸入一次密碼。
@@ -297,11 +303,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.0/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.0/DVR-Viewer-2.0.dmg" sparkle:edSignature="6jvq98Yg2nSgbh43hnqAOWxzucd0swRyMG46ubaa1uwXdka2MVHJT+AyENYrINdgb+xF6ceaSRH+vyh+5p7hAQ==" length="4212925" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.0.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.0.1/DVR-Viewer-2.0.1.dmg" sparkle:edSignature="eZkfm6v5tj3zqQZSwogqN5kVme4q31mkGM8bnSMa+Aq9pURxDrr7FgmtyO7T1UQKlVqhtqvZvEuK4Fpj3P3jBQ==" length="4221778" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: x9g5D/6XGeEu5uc5Ibq8iHEsgSQYRdqjRc1VH+VdVIbWGVIvlmIdA05hmsVfr7lSn9ERTzIui1jMnXDw3W5ODA==
-length: 21342
+edSignature: FBUl7hdwEq+0H/4skCTDhkMKhJdAQ35egkXnJq3Ci73DcbTw80jJlUtRzGU9UE4UhSOy26KpcqhwRD5J0B/0AA==
+length: 21750
 -->
