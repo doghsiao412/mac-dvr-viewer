@@ -4,12 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 1.8</title>
-      <pubDate>Sat, 19 Dec 2026 10:45:30 GMT</pubDate>
-      <sparkle:version>56</sparkle:version>
-      <sparkle:shortVersionString>1.8</sparkle:shortVersionString>
+      <title>DVR Viewer 1.8.1</title>
+      <pubDate>Mon, 21 Dec 2026 08:48:18 GMT</pubDate>
+      <sparkle:version>58</sparkle:version>
+      <sparkle:shortVersionString>1.8.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v1.8
+      <description sparkle:format="markdown"><![CDATA[v1.8.1
+
+- Mac 版改用 Apple 的 Developer ID 憑證簽章，並通過 Apple 公證：第一次安裝時，不必再到「系統設定 → 隱私權與安全性」按「強制打開」。
+- 從舊版更新後，鑰匙圈可能會再詢問一次密碼，請按「永遠允許」。
+- 修正回放暫停時拖動時間軸會一直停在載入中：現在會顯示新位置的畫面，並維持暫停。
+
+v1.8
 
 - 回放時間改以 DVR 的時區為準：人在國外、或這台 Mac 的時區和 DVR 不同時，錄影時間軸不再整段偏移；回放的日期、時間軸、事件、下載與截圖的檔名，都和錄影畫面上的時間一致。時區不同時，回放畫面右上角會顯示「時間以 DVR 時區（UTC+8）顯示」。
 - 即時畫面每格下方的時間也改用 DVR 的時區。
@@ -284,11 +290,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.8/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.8/DVR-Viewer-1.8.dmg" sparkle:edSignature="n3FxgQwCTwBBRfu73Dzzig3ZFK0WThTotLacemtiVnHeGx9UxAA+VVKTHsTiLUrlN4CPKi6dB1xQL4sneSU2BQ==" length="3335970" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v1.8.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v1.8.1/DVR-Viewer-1.8.1.dmg" sparkle:edSignature="nMf4h6rn0AL9Uh12VzRyj278g5nUG3sXow4tnO/tlQB8SCbhqEI095VbQ5uUvyRK5DKwWeBEuggcRs0f6lX0Ag==" length="4078919" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: vqHtGf/JvLuDQrJHo17qQ8ar2XW/LW1BMZmikRgH9t/sVAGaEn2AZswCW3XVxOzq+BL2BuurUQXK2u9UfJ37AA==
-length: 20237
+edSignature: KGz9ZiYuDcgE5Gf33ghzrp8PJubHTAH78SglTNfUb2imqlybZBIA0wTvC5KX0dVtVjIiQ5wF0zIZd3ewPCdQBg==
+length: 20650
 -->

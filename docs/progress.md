@@ -16,10 +16,11 @@
   * 「加入 DVR」的兩個 Port 留白就用預設值（灰色 80／6036），有輸入用輸入的。
   * 修正（DVRKit，Mac 共用）：暫停中跳轉會一直停在載入中 → 顯示新位置的第一格並維持暫停。
   * 注意：版面分支只能看系統的寬高類別，不能看量到的尺寸；尺寸在轉場途中會變，版面來回切換會讓影像圖層掉到被移除的畫面上（黑畫面）。
-* **Mac 版 Release 改用 Developer ID 簽章，發佈流程加入公證（2026-12-21，未發佈）**：Release 的 `CODE_SIGN_IDENTITY` 改為 `Developer ID Application`（團隊 `P97GT4S4XG`）並開啟 Hardened Runtime；Debug 仍用 Apple Development。打包拆成 `tools/package-mac.sh`（archive → export → 公證 App → DMG → 公證 DMG），`release.sh` 會呼叫它，並在改版本號之前先檢查憑證與公證登入。用 archive → export 是因為直接 build 不會重簽 Sparkle 內的輔助程式，公證會被退。
+* **Mac 版 Release 改用 Developer ID 簽章，發佈流程加入公證（2026-12-21，1.8.1，build 58）**：Release 的 `CODE_SIGN_IDENTITY` 改為 `Developer ID Application`（團隊 `P97GT4S4XG`）並開啟 Hardened Runtime；Debug 仍用 Apple Development。打包拆成 `tools/package-mac.sh`（archive → export → 公證 App → DMG → 公證 DMG），`release.sh` 會呼叫它，並在改版本號之前先檢查憑證與公證登入。用 archive → export 是因為直接 build 不會重簽 Sparkle 內的輔助程式，公證會被退。
   * ✅ 本機確認：App、Sparkle 各元件與 DMG 都是 Developer ID 簽章，有時間戳記；App 以空白設定可啟動。
   * ✅ 公證實測通過（2026-12-21）：App 與 DMG 都是 Accepted、沒有問題項目，票券已附上，Gatekeeper 顯示 `Notarized Developer ID`；整個打包約 2 分 15 秒。公證登入資訊只設在這台 Mac，其他 Mac 要各自設定。
-  * ⏳ 發佈前要實測：Hardened Runtime 下的即時、回放、聲音、逐字稿、下載；從 1.8 以 Sparkle 更新；更新後鑰匙圈是否再詢問（團隊代號相同，預期最多一次）。
+  * ✅ 使用者以公證過的 1.8 測試 DMG 實測，回報都正常。⏳ 從 1.8 以 Sparkle 更新到 1.8.1、更新後鑰匙圈是否詢問，待使用者確認（識別條件與 1.8 不同，可能問一次）。
+  * 1.8.1 另含「暫停中跳轉停在載入中」的修正（iPhone 模擬器確認；Mac 版 ⏳ 未實際操作）。Release 只放 Mac 版，不再附 iPhone 未簽章 IPA（改走 TestFlight）。
   * 專案資料夾搬過位置後，封存若出現「There is no XCFramework found」，是 `mac/build/DerivedData/SourcePackages` 仍記著舊路徑，移走後重新解析套件即可。
 * **已加入付費 Apple Developer Program、iPhone 版改 Bundle ID（2026-12-21，未發佈）**：團隊代號沿用 `P97GT4S4XG`；iPhone 版 Bundle ID 由 `local.dvrviewer.phone` 改為 `io.github.doghsiao412.dvrviewer`（已上傳過，不能再改），Mac 版不變。開發簽章編譯成功，描述檔效期 365 天。
   * 改 ID 後手機上會是另一個 App：要重新加入 DVR，舊 App 的設定與密碼不會搬過去（先在舊 App 刪除 DVR，再刪舊 App）。`KeychainStore.service` 與 Mac 版共用，不要改。
