@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 影片庫的播放器。直放：影像在上、控制與影片資訊在下；橫放或「全畫面」：與回放相同的滿版影像。
+/// 「下載項目」的播放器。直放：影像在上、控制與影片資訊在下；橫放或「全畫面」：與回放相同的滿版影像。
 struct ClipPlayerView: View {
     let item: DownloadItem
 
@@ -14,6 +14,7 @@ struct ClipPlayerView: View {
     @State private var barVisible = true
     @State private var sideSpaceForButtons = true
     @State private var wide = false
+    @State private var awake = UUID()
     @State private var confirmDelete = false
     @State private var message: String?
 
@@ -63,9 +64,9 @@ struct ClipPlayerView: View {
         .onDisappear {
             clip?.close()
             PhoneOrientation.unlock()
-            UIApplication.shared.isIdleTimerDisabled = false
+            ScreenAwake.set(awake, false)
         }
-        .onChange(of: clip?.playing) { _, on in UIApplication.shared.isIdleTimerDisabled = on == true }
+        .onChange(of: clip?.playing) { _, on in ScreenAwake.set(awake, on == true) }
     }
 
     @ViewBuilder private func content(_ clip: ClipPlayer) -> some View {

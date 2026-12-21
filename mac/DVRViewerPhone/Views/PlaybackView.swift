@@ -40,6 +40,8 @@ struct PlaybackView: View {
     @Environment(\.verticalSizeClass) private var vSize
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.phoneNav) private var nav
+    @Environment(\.showDownloads) private var showDownloads
+    @State private var awake = UUID()
     /// 橫向滿版：影像底部的時間軸列（播放中會自動收起）
     @State private var barVisible = true
     @State private var scrubbing = false
@@ -90,7 +92,7 @@ struct PlaybackView: View {
     }
 
     enum SheetKind: String, Identifiable {
-        case events, export, library
+        case events, export
         var id: String { rawValue }
     }
 
@@ -257,16 +259,10 @@ struct PlaybackView: View {
                 ExportSheet(device: device, channelID: channelID,
                             initialStart: controller.currentTime ?? ranges.first?.start ?? day,
                             mainStream: useMain) { withAnimation(.snappy) { showStarted = true } }
-            case .library:
-                NavigationStack { LibraryView { sheet = nil } }
             }
         }
         .overlay(alignment: cinema ? .top : .bottom) {
             if showStarted { startedNotice }
-        }
-        .onChange(of: sheet) { _, s in
-            if s == .library, controller.phase == .playing { controller.togglePause() }   // 影片庫要播自己的影片
-            if s == nil { UIApplication.shared.isIdleTimerDisabled = true }   // 影片庫關閉時會恢復自動鎖定
         }
         .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online)) {
             await loadRanges()
@@ -282,7 +278,7 @@ struct PlaybackView: View {
             if let t = controller.currentTime { startOrSeek(t, reopen: true, snap: false) }
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            ScreenAwake.set(awake, true)
             // 摺疊／展開後畫面被重建：同一支攝影機、同一天，從原本的時間接著播
             if let nav, nav.justChangedLayout, let c = nav.playbackChannel, c.deviceID == device.id {
                 channelID = c.channelID
@@ -309,7 +305,7 @@ struct PlaybackView: View {
         }
         .onDisappear {
             controller.stop()
-            UIApplication.shared.isIdleTimerDisabled = false
+            ScreenAwake.set(awake, false)
         }
     }
 
@@ -319,9 +315,10 @@ struct PlaybackView: View {
     private var startedNotice: some View {
         HStack(spacing: 12) {
             Label("已開始下載", systemImage: "arrow.down.circle.fill")
-            Button("查看影片庫") {
+            Button("查看下載項目") {
                 showStarted = false
-                sheet = .library
+                nav?.fullScreen = false   // 手機全畫面時轉回直向
+                showDownloads()
             }
             .fontWeight(.semibold)
         }

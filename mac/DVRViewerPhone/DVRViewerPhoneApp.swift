@@ -10,7 +10,7 @@ struct DVRViewerPhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DeviceListView()
+            RootView()
                 .environment(store)
                 .environment(store.library)
                 .onChange(of: scenePhase, initial: true) { _, phase in
@@ -30,7 +30,7 @@ struct DVRViewerPhoneApp: App {
 final class PhoneStore: CloudSyncStore {
     private(set) var devices: [DeviceModel] = []
     let sync = CloudSync()
-    /// 影片庫（下載與已下載的錄影）
+    /// 下載項目（下載中與已下載的錄影）
     let library = DownloadLibrary()
 
     init() {

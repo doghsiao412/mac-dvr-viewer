@@ -6,8 +6,10 @@ import SwiftUI
 /// - 寬（iPhone Duo 展開內螢幕）：左側列出所有 DVR 與攝影機，右側顯示分割畫面或單一攝影機
 /// 兩種呈現共用同一份選取與路徑，摺疊／展開時停在同一個畫面；即時串流由 `LiveStreamPool` 持有，畫面重建時直接接手。
 struct DeviceListView: View {
+    /// 回報給外層：目前只顯示影像
+    @Binding var videoOnly: Bool
+
     @Environment(PhoneStore.self) private var store
-    @Environment(DownloadLibrary.self) private var library
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
     @State private var nav = PhoneNav()
@@ -27,13 +29,17 @@ struct DeviceListView: View {
     /// 全畫面，或一般 iPhone 橫放看單一畫面時，只顯示右側
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding {
-            let watching = !nav.path.isEmpty || { if case .camera = nav.selection { true } else { false } }()
-            return nav.fullScreen || (vSize == .compact && watching) ? .detailOnly : columns
+            onlyVideo ? .detailOnly : columns
         } set: { v in
             // 全畫面、橫放強制只顯示右側時，系統寫回的 .detailOnly 不要記下來（否則結束全畫面後左側不會回來）
-            let watching = !nav.path.isEmpty || { if case .camera = nav.selection { true } else { false } }()
-            if !(nav.fullScreen || (vSize == .compact && watching)) { columns = v }
+            if !onlyVideo { columns = v }
         }
+    }
+
+    /// 全畫面，或手機橫放看單一攝影機：只留影像，收起左側清單與分頁標籤
+    private var onlyVideo: Bool {
+        let watching = !nav.path.isEmpty || { if case .camera = nav.selection { true } else { false } }()
+        return nav.fullScreen || (vSize == .compact && watching)
     }
 
     var body: some View {
@@ -47,6 +53,8 @@ struct DeviceListView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .toolbarVisibility(onlyVideo ? .hidden : .automatic, for: .tabBar)
+        .onChange(of: onlyVideo, initial: true) { _, on in videoOnly = on }
         .environment(\.phoneNav, nav)
         .onChange(of: nav.fullScreen) { _, on in if !on { PhoneOrientation.unlock() } }
         .onChange(of: nav.selection) { _, _ in
@@ -77,7 +85,7 @@ struct DeviceListView: View {
             let current: UUID? = switch nav.selection {
             case .grid(let id): id
             case .camera(let ref): ref.deviceID
-            case .library, nil: nil
+            case nil: nil
             }
             if let current, !ids.contains(current) { nav.selection = split ? ids.first.map { .grid($0) } : nil }
             if ids.isEmpty { editMode = .inactive }
@@ -165,9 +173,6 @@ struct DeviceListView: View {
                 .onMove { store.move(from: $0, to: $1) }
                 .onDelete { idx in idx.map { store.devices[$0] }.forEach(store.delete) }
             }
-            if !store.devices.isEmpty || !library.items.isEmpty {
-                Section { libraryRow }
-            }
         }
         .modifier(PhoneListStyle(split: split))
         .environment(\.editMode, $editMode)
@@ -198,22 +203,6 @@ struct DeviceListView: View {
                 }
             }
         }
-    }
-
-    private var libraryRow: some View {
-        HStack {
-            Label("影片庫", systemImage: "film.stack")
-            Spacer()
-            if library.pending.isEmpty {
-                Text("\(library.items.count)").foregroundStyle(.secondary).monospacedDigit()
-            } else {
-                Text("下載中 \(library.pending.count)").font(.caption).foregroundStyle(.secondary)
-                ProgressView().controlSize(.small)
-            }
-        }
-        .tag(WideItem.library)
-        .selectionDisabled(editMode.isEditing)
-        .accessibilityElement(children: .combine)
     }
 
     private func channelRow(_ dev: DeviceModel, _ ch: DVRChannel) -> some View {
@@ -300,8 +289,6 @@ struct DeviceListView: View {
                          onChannelChange: { nav.selection = .camera(CameraRef(deviceID: ref.deviceID, channelID: $0)) })
                     .id(ref)
             }
-        case .library:
-            LibraryView()
         case nil:
             ContentUnavailableView("選擇左側的 DVR 或攝影機", systemImage: "sidebar.left")
         }

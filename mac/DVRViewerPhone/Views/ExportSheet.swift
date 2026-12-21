@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 設定要下載的錄影範圍。按「開始下載」就關閉，下載在影片庫（`DownloadLibrary`）裡繼續。
+/// 設定要下載的錄影範圍。按「開始下載」就關閉，下載在「下載項目」（`DownloadLibrary`）裡繼續。
 struct ExportSheet: View {
     let device: DeviceModel
     let channelID: String
@@ -41,15 +41,7 @@ struct ExportSheet: View {
                     }
                     Toggle("包含聲音", isOn: $includeAudio)
                 } footer: {
-                    Text("直接儲存 DVR 原始影像，不重新壓縮；沒有錄影的空檔會自動略過。")
-                }
-                Section {
-                    NavigationLink { LibraryView() } label: {
-                        Label("影片庫", systemImage: "film.stack")
-                            .badge(library.items.count)
-                    }
-                } footer: {
-                    Text("下載時可以繼續看其他畫面，完成後到影片庫播放、分享或存到「照片」。")
+                    Text("直接儲存 DVR 原始影像，不重新壓縮；沒有錄影的空檔會自動略過。\n\n下載時可以繼續看其他畫面，完成後到「下載項目」分頁播放、分享或存到「照片」。")
                 }
             }
             .navigationTitle("下載錄影")
@@ -64,7 +56,7 @@ struct ExportSheet: View {
             }
         }
         .onAppear {
-            guard !loaded else { return }   // 從影片庫返回時保留已改的設定
+            guard !loaded else { return }   // 畫面重新出現時保留已改的設定
             loaded = true
             start = initialStart
             highQuality = mainStream

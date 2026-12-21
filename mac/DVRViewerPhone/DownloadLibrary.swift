@@ -3,7 +3,7 @@ import DVRKit
 import Observation
 import UIKit
 
-/// 影片庫裡的一段錄影（下載中、已完成或失敗）
+/// 下載項目裡的一段錄影（下載中、已完成或失敗）
 struct DownloadItem: Codable, Identifiable, Hashable {
     enum State: Codable, Hashable {
         case queued
@@ -14,7 +14,7 @@ struct DownloadItem: Codable, Identifiable, Hashable {
 
     var id = UUID()
     let camera: CameraRef
-    /// 名稱在下載當下記住：之後改名或刪除 DVR，影片庫仍看得出是哪一支
+    /// 名稱在下載當下記住：之後改名或刪除 DVR，下載項目仍看得出是哪一支
     let cameraName: String
     let deviceName: String
     let start: Date
@@ -62,7 +62,7 @@ struct DownloadItem: Codable, Identifiable, Hashable {
     }
 }
 
-/// 影片庫：下載佇列與已下載的錄影。
+/// 下載項目：下載佇列與已下載的錄影。
 ///
 /// - 每段錄影一個資料夾（影片、縮圖、`item.json`），放在 App 專屬空間，不列入備份、不同步
 /// - 同一台 DVR 一次下載一段，其餘排隊（DVR 的連線數有限，要留給即時與回放）

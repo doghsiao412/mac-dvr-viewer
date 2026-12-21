@@ -8,7 +8,7 @@ import SwiftUI
 /// - 左上角顯示倍率，點一下還原
 /// - 未放大時左右滑：切換到上一支／下一支攝影機（onSwipe：-1 上一支、+1 下一支）
 struct ZoomableVideo<Surface: View>: View {
-    /// 影像本身（即時與回放是 `VideoSurface`，影片庫是 `ClipSurface`）
+    /// 影像本身（即時與回放是 `VideoSurface`，下載項目是 `ClipSurface`）
     let surface: Surface
     var onSwipe: ((Int) -> Void)? = nil
     /// 倍率按鈕距離左緣的距離（滿版時避開左側的按鈕欄）

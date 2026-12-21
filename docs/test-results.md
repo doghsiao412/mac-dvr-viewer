@@ -602,3 +602,5 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-22 | iPhone Duo 模擬器：展開時從左側選攝影機、進回放後摺疊 | 修正前 ❌ 跳回分割畫面。修正後 ✅ 模擬器：停在回放、日期與時間接續，返回依序為即時、分割畫面。iPad 側邊欄長按「錄影回放」也正常 |
 | 2026-12-22 | 同上版本：iPhone Release 編譯（未簽章）；iPad 橫向播放器與選取模式回歸 | ✅ |
 | 2026-12-22 | iPhone／iPad 版 2.1（64，影片庫）上傳 App Store Connect | ✅ 上傳成功（`Upload succeeded`），沒有錯誤。這台 Mac 沒有本機的 Apple Distribution 憑證，以 `-allowProvisioningUpdates` 完成簽章。⏳ Apple 處理結果、TestFlight 安裝與實機功能未測 |
+| 2026-12-22 | 「下載項目」獨立分頁（iPhone 18 Pro、iPad Pro 11 吋、iPhone Duo 模擬器＋模擬 DVR）：切換分頁、下載數字、提示切到分頁（直向與全畫面）、切回後回放接續、選取、播放、進出全畫面；iPad 直橫向與收起側邊欄；Duo 摺疊、展開、回放中摺疊 | ✅ 模擬器（iPad 修正三個版面問題）。⏳ 實機、螢幕自動鎖定未測 |
+| 2026-12-22 | 同上版本：iPhone Release 編譯（未簽章） | ✅ |

@@ -2,7 +2,7 @@ import AVFoundation
 import Observation
 import SwiftUI
 
-/// 播放影片庫裡的 MP4：播放／暫停、倍速、跳轉與拖曳預覽
+/// 播放「下載項目」裡的 MP4：播放／暫停、倍速、跳轉與拖曳預覽
 @Observable
 @MainActor
 final class ClipPlayer {

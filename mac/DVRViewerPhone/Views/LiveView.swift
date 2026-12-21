@@ -40,6 +40,7 @@ struct LiveView: View {
     @Environment(\.horizontalSizeClass) private var hSize
     private var splitLayout: Bool { hSize == .regular }
     @Environment(\.phoneNav) private var nav
+    @State private var awake = UUID()
 
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
     private var landscape: Bool { vSize == .compact || fullScreen }
@@ -198,13 +199,13 @@ struct LiveView: View {
         } message: { Text(ptzError ?? "") }
         .onAppear {
             visible = true
-            UIApplication.shared.isIdleTimerDisabled = true   // 看影像時不自動鎖定
+            ScreenAwake.set(awake, true)   // 看影像時不自動鎖定
             // 摺疊／展開後畫面被重建：沿用左右滑換過的攝影機
             if nav?.justChangedLayout == true, let c = nav?.liveChannel, c.deviceID == device.id, c.channelID != channelID {
                 channelID = c.channelID
             }
         }
-        .onDisappear { visible = false; UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { visible = false; ScreenAwake.set(awake, false) }
     }
 
     /// 手機直放：轉成橫向滿版；分欄（iPhone Duo 展開）：留在原方向，只收起其他介面

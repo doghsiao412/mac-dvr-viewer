@@ -1,17 +1,16 @@
 import Photos
 import SwiftUI
 
-/// 影片庫：下載中與已下載的錄影。點一下播放；左滑或「選取」刪除、分享。
-struct LibraryView: View {
-    /// 以工作表開啟時（回放畫面）顯示「關閉」
-    var onClose: (() -> Void)?
-
+/// 下載項目：下載中與已下載的錄影。點一下播放；左滑或「選取」刪除、分享。
+struct DownloadsView: View {
     @Environment(DownloadLibrary.self) private var library
     @State private var playing: DownloadItem?
     @State private var editMode: EditMode = .inactive
     @State private var selection: Set<UUID> = []
     @State private var removing: Set<UUID> = []
     @State private var message: String?
+    @State private var visible = false
+    @State private var awake = UUID()
 
     private var waiting: [DownloadItem] { library.items.filter { !$0.isDone } }
     private var done: [DownloadItem] { library.items.filter(\.isDone) }
@@ -59,19 +58,20 @@ struct LibraryView: View {
         .environment(\.editMode, $editMode)
         .overlay {
             if library.items.isEmpty {
-                ContentUnavailableView("還沒有影片", systemImage: "film.stack",
+                ContentUnavailableView("還沒有下載項目", systemImage: "arrow.down.circle",
                                        description: Text("在錄影回放畫面按「下載」，影片會存到這裡。"))
             }
         }
         // 選取數量放標題：放在底部工具列時，iPhone Duo 會單獨浮在清單上擋住內容
-        .navigationTitle(!editMode.isEditing ? "影片庫" : selection.isEmpty ? "選取影片" : "已選 \(selection.count) 段")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(!editMode.isEditing ? "下載項目" : selection.isEmpty ? "選取項目" : "已選 \(selection.count) 段")
+        .navigationBarTitleDisplayMode(.large)   // iPad 的分頁標籤會佔掉小標題的位置
         .toolbar { toolbar }
         .fullScreenCover(item: $playing) { ClipPlayerView(item: $0) }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
         // 看著下載進度時不要自動鎖定（鎖定後 iOS 會暫停下載）
-        .onChange(of: library.pending.isEmpty, initial: true) { _, idle in UIApplication.shared.isIdleTimerDisabled = !idle }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: visible && !library.pending.isEmpty, initial: true) { _, on in ScreenAwake.set(awake, on) }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
         .onChange(of: library.items.isEmpty) { _, empty in if empty { editMode = .inactive } }
     }
 
@@ -107,9 +107,6 @@ struct LibraryView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if let onClose {
-            ToolbarItem(placement: .cancellationAction) { Button("關閉", role: .cancel, action: onClose) }
-        }
         if !library.items.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(editMode.isEditing ? "完成" : "選取") {
