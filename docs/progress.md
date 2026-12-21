@@ -18,12 +18,14 @@
   * 改 ID 後手機上會是另一個 App：要重新加入 DVR，舊 App 的設定與密碼不會搬過去（先在舊 App 刪除 DVR，再刪舊 App）。`KeychainStore.service` 與 Mac 版共用，不要改。
   * 開發簽章目前用萬用描述檔（`P97GT4S4XG.*`）。`tools/iphone-autoinstall.sh` 以 Bundle ID 找描述檔，不會找到萬用描述檔；付費後效期一年，之後用 TestFlight，排程維持停用。
   * **TestFlight**：App Store Connect 已建立 App「DVR Viewer」，1.8（build 56）於 2026-12-21 上傳成功，✅ 使用者以 TestFlight 裝到 iPhone 實機，回報測試都正常。封存檔與上傳設定在本機 `mac/build/testflight/`。上傳指令：`xcodebuild … archive` 後 `xcodebuild -exportArchive -archivePath <xcarchive> -exportOptionsPlist ExportOptions.plist -exportPath export -allowProvisioningUpdates`（method `app-store-connect`、destination `upload`）。同一版本號下次上傳的內部版本號必須大於 56。
-  * 下一步：測試用 DVR 帳號與操作影片、截圖、技術支援網址 → 送審；若要用公開連結讓別人測試，須先通過 Beta 版審查。
+  * **模擬 DVR（`tools/demo-dvr/`）**：Python 標準函式庫寫的假設備，只播合成插畫影像，給審查、截圖與測試用；App 不用改。✅ `dvrcli` 與 iPhone 模擬器裡的 App 都能登入、即時、回放、跳到事件、下載。⏳ 尚未放到外面連得到的地方，Linux 未測。說明見該資料夾的 README。
+  * 已知小問題：iPhone「加入 DVR」連線失敗的訊息會被鍵盤擋住，使用者看不到。
+  * 下一步：把模擬 DVR 放到外網、真 DVR 操作影片、技術支援網址 → 送審；若要用公開連結讓別人測試，須先通過 Beta 版審查。
 * **iPhone 版 App Store 上架準備（2026-12-21，未發佈、版本號未變）**：付費加入 Apple Developer Program 前能先做的項目，隱私權政策在 `docs/privacy/`；送審備註與評估只留在本機 `docs/app-store/local/`（不進 Git）。
   * ✅ 已完成：`mac/DVRViewerPhone/PrivacyInfo.xcprivacy`（UserDefaults `CA92.1`、不收集、不追蹤，已確認打包進 App）；`RecordingTranscriber.swift` 改為只在 macOS 編譯，iPhone 版不再連結 Speech 與 FoundationModels，Mac 版仍有；`Phone-Info.plist` 加 `ITSAppUsesNonExemptEncryption = NO`（加密運算都由系統提供）。DVRKit 60 項測試通過，iPhone（未簽章）與 Mac 編譯成功；⏳ iPhone 實機、Mac 逐字稿未實際操作。
   * 隱私權政策（中、英，只適用 iPhone 版）由 GitHub Pages 發佈（來源 main 的 `docs/`，`docs/_config.yml` 排除其他文件）：<https://doghsiao412.github.io/mac-dvr-viewer/privacy/>，聯絡方式為 GitHub Issues；iPhone 設定頁「關於」有連結。**App 的資料處理方式若有改變，要同步更新政策；新增 docs 文件時記得加進 `_config.yml` 的 exclude。**
   * 📝 草稿：送審備註（英）。
-  * ⏳ 送審前處理：審查用的測試 DVR 帳號與操作影片。
+  * ⏳ 送審前處理：模擬 DVR 上線與操作影片。
   * 付費後才能做：App Store 截圖、技術支援網址、年齡分級、隱私問卷、正式簽章、TestFlight。
 * **多台 Mac 協作（2026-12-19）**：本專案同時在多台 Mac 開發與發佈。CLAUDE.md 加「開始工作前先核對 GitHub 狀態」；`tools/release.sh` 發佈前自動核對（在 main、沒有落後 origin/main、tag／Release 尚未存在、內部版本號大於線上 appcast），不符就中斷。
 * **回放改以 DVR 時區為準（2026-12-19，1.8 已發佈，build 56）**：原本錄影清單（`queryChlRecLog`，DVR 當地時間）一律用裝置時區換算，裝置與 DVR 時區不同時（例如人在國外用 iPhone）時間軸整段偏移。DVR 時區取自 `queryTimeCfg` 的 `timezoneInfo/timeZone`（POSIX TZ 字串，DVR 網頁 `js/app/System/dateAndTime.js` 共 60 種）＋`daylightSwitch`；新增 `DVRTimeZone`（依字串裡的夏令時間規則計算，不用系統時區表），`DVRConnection.timeZone` 連線時讀取，錄影區段、有錄影的日期、事件日期範圍改用它；讀不到時退回裝置時區。Mac 與 iPhone 回放的日期、今天／前後一天、跨午夜換日、時間軸、時間顯示、事件、下載（開始時間、檔名）、截圖檔名、逐字稿時間，以及即時畫面格子的時間，都以 DVR 時區顯示；時區與裝置不同時回放畫面顯示「時間以 DVR 時區（UTC+8）顯示」。注意 `Text(_:format:)` 的時區取自環境，須設 `.environment(\.timeZone, …)`。4 分割回放混用不同時區的 DVR 時，以選取格子的 DVR 為準。Mac 實體確認（TZ=Asia/Tokyo 啟動）；iPhone 只確認編譯。

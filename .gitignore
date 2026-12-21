@@ -45,3 +45,6 @@ tools/private-patterns.txt
 
 # 上架送審的內部筆記（本機）
 docs/app-store/local/
+
+# 模擬 DVR 的帳密與合成影像（本機產生）
+tools/demo-dvr/local/
