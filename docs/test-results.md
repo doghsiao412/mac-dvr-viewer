@@ -568,3 +568,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 2026-12-21 | iPhone 版隱私資訊檔打包、移除 Speech／FoundationModels（`otool -L`，Debug 與 Release） | ✅ 編譯檢查：`PrivacyInfo.xcprivacy` 在 App 內，兩個框架都不再連結；Mac Release 仍連結兩者。DVRKit 60 項測試通過（Mock）。⏳ iPhone 實機與 Mac 逐字稿未實際操作 |
 | 2026-12-21 | iPhone 設定頁「隱私權政策」連結（iPhone 17 模擬器、iOS 27.3，沒有加入 DVR） | ✅ 模擬器：App 可正常啟動，點連結後 Safari 開啟中文政策頁，左上角有返回 App 的按鈕（未點）。⏳ 實機未測 |
 | 2026-12-21 | iPhone 版新 Bundle ID `io.github.doghsiao412.dvrviewer`，付費團隊開發簽章 | ✅ Release 簽章編譯成功，描述檔效期 365 天。⏳ 尚未裝到 iPhone 實機；發佈用簽章與 TestFlight 尚未測 |
+| 2026-12-21 | iPhone 版 1.8（56）以發佈簽章上傳 App Store Connect | ✅ 上傳成功（`Upload succeeded`），沒有錯誤或警告。⏳ Apple 處理結果、TestFlight 安裝與實機功能尚未確認 |
