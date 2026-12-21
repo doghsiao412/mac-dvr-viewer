@@ -232,7 +232,7 @@ final class DeviceModel: Identifiable {
     var transportText: String {
         switch webStreaming {
         case true: return "影像：WebSocket（Port \(config.port)）"
-        case false: return "影像：TVT 私有協定（Port \(config.servicePort ?? 6036)）"
+        case false: return "影像：DVR 私有協定（Port \(config.servicePort ?? 6036)）"
         default: return "影像：偵測中"
         }
     }

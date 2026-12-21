@@ -1,4 +1,4 @@
-# GitHub Pages（來源：main 分支的 docs/）：只發佈 docs/privacy/ 的隱私權政策
+# GitHub Pages（來源：main 分支的 docs/）：只發佈 docs/privacy/ 的隱私權政策與 docs/support/ 的技術支援
 title: DVR Viewer
 exclude:
   - app-store
