@@ -18,9 +18,9 @@
   * 改 ID 後手機上會是另一個 App：要重新加入 DVR，舊 App 的設定與密碼不會搬過去（先在舊 App 刪除 DVR，再刪舊 App）。`KeychainStore.service` 與 Mac 版共用，不要改。
   * 開發簽章目前用萬用描述檔（`P97GT4S4XG.*`）。`tools/iphone-autoinstall.sh` 以 Bundle ID 找描述檔，不會找到萬用描述檔；付費後效期一年，之後用 TestFlight，排程維持停用。
   * **TestFlight**：App Store Connect 已建立 App「DVR Viewer」，1.8（build 56）於 2026-12-21 上傳成功，✅ 使用者以 TestFlight 裝到 iPhone 實機，回報測試都正常。封存檔與上傳設定在本機 `mac/build/testflight/`。上傳指令：`xcodebuild … archive` 後 `xcodebuild -exportArchive -archivePath <xcarchive> -exportOptionsPlist ExportOptions.plist -exportPath export -allowProvisioningUpdates`（method `app-store-connect`、destination `upload`）。同一版本號下次上傳的內部版本號必須大於 56。
-  * **模擬 DVR（`tools/demo-dvr/`）**：Python 標準函式庫寫的假設備，只播合成插畫影像，給審查、截圖與測試用；App 不用改。✅ `dvrcli` 與 iPhone 模擬器裡的 App 都能登入、即時、回放、跳到事件、下載。⏳ 尚未放到外面連得到的地方，Linux 未測。說明見該資料夾的 README。
+  * **模擬 DVR（`tools/demo-dvr/`）**：Python 標準函式庫寫的假設備，只播合成插畫影像，給審查、截圖與測試用；App 不用改。✅ `dvrcli` 與 iPhone 模擬器裡的 App 都能登入、即時、回放、跳到事件、下載。審查期間放在使用者家裡的 Mac（`serve-mac.sh`，Port 8090，路由器轉發；步驟見該資料夾的 README）。⏳ 家裡的 Mac 與外網連線尚未設定。
   * 已知小問題：iPhone「加入 DVR」連線失敗的訊息會被鍵盤擋住，使用者看不到。
-  * 下一步：把模擬 DVR 放到外網、真 DVR 操作影片、技術支援網址 → 送審；若要用公開連結讓別人測試，須先通過 Beta 版審查。
+  * 下一步：在家裡的 Mac 啟動模擬 DVR 並用行動網路確認連得到、真 DVR 操作影片、技術支援網址 → 送審；若要用公開連結讓別人測試，須先通過 Beta 版審查。
 * **iPhone 版 App Store 上架準備（2026-12-21，未發佈、版本號未變）**：付費加入 Apple Developer Program 前能先做的項目，隱私權政策在 `docs/privacy/`；送審備註與評估只留在本機 `docs/app-store/local/`（不進 Git）。
   * ✅ 已完成：`mac/DVRViewerPhone/PrivacyInfo.xcprivacy`（UserDefaults `CA92.1`、不收集、不追蹤，已確認打包進 App）；`RecordingTranscriber.swift` 改為只在 macOS 編譯，iPhone 版不再連結 Speech 與 FoundationModels，Mac 版仍有；`Phone-Info.plist` 加 `ITSAppUsesNonExemptEncryption = NO`（加密運算都由系統提供）。DVRKit 60 項測試通過，iPhone（未簽章）與 Mac 編譯成功；⏳ iPhone 實機、Mac 逐字稿未實際操作。
   * 隱私權政策（中、英，只適用 iPhone 版）由 GitHub Pages 發佈（來源 main 的 `docs/`，`docs/_config.yml` 排除其他文件）：<https://doghsiao412.github.io/mac-dvr-viewer/privacy/>，聯絡方式為 GitHub Issues；iPhone 設定頁「關於」有連結。**App 的資料處理方式若有改變，要同步更新政策；新增 docs 文件時記得加進 `_config.yml` 的 exclude。**

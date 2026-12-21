@@ -8,19 +8,31 @@
 
 只實作 DVR Viewer 用到的指令，不含任何真實設備的程式或影像。
 
-## 在 Mac 上執行
+## 在 Mac 上執行（審查時採用）
+
+需要 Xcode 或 Command Line Tools。第一次執行會自動產生影像，並在 `local/credentials.json` 產生帳號與隨機密碼（不進 Git、不會印在畫面上；每台 Mac 各自不同）。
+
+只在本機測試：
 
 ```bash
-swiftc -O -swift-version 5 tools/demo-dvr/make-scenes.swift -o /tmp/make-scenes && /tmp/make-scenes tools/demo-dvr/local/scenes
+tools/demo-dvr/serve-mac.sh --local
 ```
+
+對區網與外網提供服務（Port 8090，可用 `DEMO_DVR_PORT` 改）：
 
 ```bash
-python3 tools/demo-dvr/demo_dvr.py --port 8080
+tools/demo-dvr/serve-mac.sh
 ```
 
-第一次啟動會在 `local/credentials.json` 產生帳號與隨機密碼（不進 Git、不會印在畫面上）。預設只有本機連得到；要讓其他裝置連入時加 `--host 0.0.0.0`。
+從外面連入的設定：
 
-App 加入 DVR 時：位址填這台電腦，網頁 Port 填 8080，影像服務 Port 保持 6036。
+1. 執行上面的指令，畫面會顯示這台 Mac 的區網 IP。macOS 詢問是否允許連入時選「允許」。
+2. 在路由器的 DHCP 設定把這個 IP 固定給這台 Mac，再把外部 TCP 8090 轉發到它的 8090。不要設 DMZ，也不用轉發其他 Port；8090 已被其他設備使用時換一個。
+3. 確認路由器的 WAN IP 與外面查到的公開 IP 相同。不同代表電信業者用共用 IP（CGNAT），轉發不會通，要向業者申請獨立 IP 或改用雲端主機。
+4. iPhone 關掉 Wi-Fi 用行動網路，在 App 加入 DVR：位址填公開 IP 或 DDNS 名稱、網頁 Port 填 8090、影像服務 Port 保持 6036。這一步通了，審查人員才連得到。
+5. 公開 IP 可能會變，審查期間建議用 DDNS 名稱。
+
+按 Control-C 停止。審查期間 Mac 要開機、登入並保持這個終端機視窗開著；重新開機後要再執行一次。結束後記得刪掉路由器的轉發。
 
 ## 放到 Linux 主機
 
