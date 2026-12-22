@@ -658,4 +658,6 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | `dvrcli multiplayback 4` 從 12/21 00:00:00 開始 | 模擬 DVR | ✅ 四路時間差 0 秒 |
 | iPhone Duo 外螢幕：按「前一天」切到 12/21、倒退 10 秒回到 12/20、播過午夜自動換到 12/21 | 模擬器＋模擬 DVR | ✅ |
 | `swift test`；Mac 與 iPhone Debug 編譯 | Mock／建置 | ✅ 81 項；✅ |
+| iPhone／iPad 版 2.1（72）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`，沒有錯誤或警告。⏳ Apple 處理結果、TestFlight 安裝未測 |
+| Mac 2.1.1（72）打包：Developer ID、App 與 DMG 公證、DMG 內版本號、appcast 簽章 | 建置 | ✅。⏳ 從 2.1 以 Sparkle 更新未測 |
 | 實體 DVR、實機、Mac 版畫面操作 | — | ⏳ 未測 |

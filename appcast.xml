@@ -4,12 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 2.1</title>
-      <pubDate>Tue, 22 Dec 2026 03:42:37 GMT</pubDate>
-      <sparkle:version>69</sparkle:version>
-      <sparkle:shortVersionString>2.1</sparkle:shortVersionString>
+      <title>DVR Viewer 2.1.1</title>
+      <pubDate>Tue, 22 Dec 2026 06:53:53 GMT</pubDate>
+      <sparkle:version>72</sparkle:version>
+      <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v2.1
+      <description sparkle:format="markdown"><![CDATA[v2.1.1
+
+- 修正回放切換日期時，會跳到前一天 23:59 多的問題：現在從當天 00:00 開始播。
+
+v2.1
 
 - **自訂畫面加入 iCloud 同步**：開啟 iCloud 同步後，Mac 上的自訂畫面（名稱、攝影機、排列順序）會和其他 Mac、iPhone、iPad 共用；原本就有的自訂畫面更新後會自動同步，不必重做。每台裝置都要更新到 2.1（iPhone／iPad 版測試中）。
 - 在任一台裝置新增、修改或刪除自訂畫面，其他裝置會跟著變；兩台同時改同一個時，以最後修改的為準。
@@ -311,11 +315,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1/DVR-Viewer-2.1.dmg" sparkle:edSignature="KnfPxVLViwtaywYcfxcOsicQaQ+PUmZXo5+pMc2hPox7Js00SX90kKgmY/GytuQl8SsWa/j6PfST1dD7azA1DQ==" length="4289762" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.1/DVR-Viewer-2.1.1.dmg" sparkle:edSignature="ae7FPxHuq3AuILfzwP9w92MlKnzUcnJWBWgyNkvPuYVbb3SK8eOZaSpKVDmjQ6p8poHbvDZOoAjprfuKE3w9CQ==" length="4309057" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Hj98+DZ6bJst/4eB0qiC3OncICq769ZRZHnWlK+8o6aN5mXNbj2Z/nRFDDrSerJgbuwIg8lgmIm7ry/YlZbvDg==
-length: 22671
+edSignature: 11N3OY3usgQB9fe25C/IGGfnwC2WofQ7nx37VzXWG7800N02Zw820oPetybJ5YIgEy4zaAnUs1e1cj8ZrWRKAg==
+length: 22797
 -->

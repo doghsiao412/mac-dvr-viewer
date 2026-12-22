@@ -12,10 +12,20 @@
 本專案**同時在多台 Mac 上開發與發佈**，其他 Mac 可能已經推了新 commit 或發了新版。每次開始工作、以及發佈前，都要先核對 GitHub 狀態：
 
 1. `git fetch origin --tags && git status -sb`：本機落後就先 `git pull --ff-only`；本機有未推送或未提交的修改、或與 origin 分岔時，先問使用者，不要自行覆蓋或強制推送。
-2. `gh release list --repo doghsiao412/mac-dvr-viewer --limit 3`：確認目前最新的版本號；新版本號與內部版本號（`CURRENT_PROJECT_VERSION`／appcast 的 `sparkle:version`）都必須大於線上的。
+2. `gh release list --repo doghsiao412/mac-dvr-viewer --limit 3`：確認目前最新的版本號；新版本號與內部版本號（`BUILD_NUMBER`／appcast 的 `sparkle:version`）都必須大於線上的。
 3. 發佈用 `tools/release.sh`，它會再自動核對一次（在 main、沒有落後 origin/main、tag 與 Release 尚未存在、內部版本號大於線上 appcast），不符就中斷。
 4. 發佈後立刻 commit＋push，再 `gh release create`，縮短兩台同時發佈的空窗。
 5. 改完程式也盡快 commit＋push，避免兩台改同一處造成衝突。
+
+### 版本號（2026-12-22 起）
+
+兩個 App 的版本號只寫在 `mac/Config/Version.xcconfig`，不要在 Xcode 或 pbxproj 裡改。
+
+* **對外版本號**：前兩碼（2.1）是功能版本，Mac 與 iPhone／iPad 必須相同；第三碼（2.1.1）是各自的小修正，不必相同。只有一邊有的新功能也算小修正。
+* **小修正一律加第三碼**，不再用 `REPLACE=1` 換掉同一個版本。iPhone 版上架前維持原版本號、只加內部版本號；上架後才加第三碼。
+* **出新功能版本**：先把兩個版本一起改掉並提交；iPhone 先送審並選「手動發佈」，通過後兩邊同一天推出。
+* **內部版本號**：兩邊共用一組，每次發佈 Mac 或上傳 TestFlight 由腳本自動加一，跳號沒關係。
+* 上傳 TestFlight 用 `tools/testflight.sh`（會先提交並推送號碼再封存）。
 
 每台要能發佈的 Mac 需要：鑰匙圈裡的 Sparkle 私鑰（帳號 `local.dvrviewer.app`）、Developer ID Application 憑證與私鑰（團隊 P97GT4S4XG；Release 用，換 Mac 要匯出 `.p12`，只有 `.cer` 不夠）、公證登入資訊（`xcrun notarytool store-credentials DVRViewer`，App 專用密碼由使用者自己在終端機輸入）、Apple Development 憑證（SHA-1 `9089551691FACD9CF14904C69F96F1D47723251C`，Debug 用）、本機的 `tools/private-patterns.txt`（不進 Git）。Sparkle 工具可用 Xcode 抓下的 `SourcePackages/artifacts/sparkle/Sparkle/bin`。
 
@@ -52,7 +62,8 @@ cd mac/Packages/DVRKit && swift build && swift test
 mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <user> survey   # 在 repo 根目錄執行，輸出到 captures/
 mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <user> export <頻道> "yyyy-MM-dd HH:mm:ss" <秒數>   # 下載 MP4 並驗證
 mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <user> chcheck <yyyy-MM-dd>   # 逐頻道驗證回放頻道
-SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本> <內部版本號>   # 發佈：編譯→公證→DMG→Sparkle 簽章→appcast 項目
+SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本>   # 發佈 Mac 版：編譯→公證→DMG→Sparkle 簽章→appcast 項目（內部版本號自動加一）
+tools/testflight.sh   # 上傳 iPhone／iPad 版到 TestFlight（內部版本號自動加一）
 SKIP_NOTARIZE=1 tools/package-mac.sh <輸出.dmg>   # 只測試打包與簽章（不公證、不發佈）；拿掉 SKIP_NOTARIZE 則含公證
 python3 -I tools/tests/test_pcap_analyze.py
 python3 -I tools/pcap_analyze.py captures/<f>.pcap --dvr <IP> --user <帳號>

@@ -125,7 +125,7 @@ mac/Packages/DVRKit/.build/debug/dvrcli <host> <port> <帳號> audiotest live 1
 
 沒有專案簽章憑證時，編譯請加上 `CODE_SIGN_IDENTITY=-`（改用臨時簽章）；編譯 Release 時還要加 `ENABLE_HARDENED_RUNTIME=NO`，否則 App 會因為無法載入 Sparkle 而一開啟就結束。
 
-發佈新版本：`SPARKLE_BIN=<Sparkle>/bin tools/release.sh <版本> <內部版本號>`（編譯 → 公證 → DMG → Sparkle 簽章 → appcast；需要 Developer ID 憑證與公證登入資訊，見 `tools/package-mac.sh` 開頭）。本專案在多台 Mac 開發，release.sh 會先核對 GitHub（在 main、沒有落後、版本未發佈過、內部版本號大於線上 appcast），不符合就中斷。
+發佈新版本：`SPARKLE_BIN=<Sparkle>/bin tools/release.sh <版本>`（內部版本號自動加一；版本號規則見 `CLAUDE.md`）（編譯 → 公證 → DMG → Sparkle 簽章 → appcast；需要 Developer ID 憑證與公證登入資訊，見 `tools/package-mac.sh` 開頭）。本專案在多台 Mac 開發，release.sh 會先核對 GitHub（在 main、沒有落後、版本未發佈過、內部版本號大於線上 appcast），不符合就中斷。
 
 | 文件 | 內容 |
 |---|---|

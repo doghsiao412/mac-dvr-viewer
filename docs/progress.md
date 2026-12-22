@@ -9,7 +9,8 @@
 
 ## 下一版待辦
 
-* **回放切換日期不再跳到前一天 23:59:5x（2026-12-22，程式已改、尚未上傳或發佈；Duo 模擬器＋模擬 DVR 確認，⏳ 實體 DVR 與實機未測）**：使用者回報。Mac、iPhone、iPad 共用同一個播放器，一起修正。
+* **版本號集中管理（2026-12-22）**：使用者決定——前兩碼 Mac 與 iPhone 相同，第三碼各自加；內部版本號共用。寫在 `mac/Config/Version.xcconfig`，新增 `tools/testflight.sh`，規則見 `CLAUDE.md`。`release.sh` 已用來發佈 2.1.1；`testflight.sh` 只檢查過語法與共用函式，⏳ 尚未實際執行過（build 72 是手動上傳）。
+* **回放切換日期不再跳到前一天 23:59:5x（2026-12-22，Mac 2.1.1 build 72 已發佈；iPhone／iPad TestFlight 2.1 build 72 已上傳，未上架；Duo 模擬器＋模擬 DVR 確認，⏳ 實體 DVR、實機與 Mac 畫面操作未測）**：使用者回報。Mac、iPhone、iPad 共用同一個播放器，一起修正。
   * 原因：DVR 從指定時間之前的關鍵幀送起，從 00:00 開始播時第一格是前一天的 23:59:5x，跨日自動換日（`followDay`）就把日期換回前一天。
   * 修正（`PlaybackStreamPlayer`）：早於起點當天 00:00（DVR 時區）的影格只解碼、不顯示也不回報時間。其他時間的跳轉不變，仍從前一個關鍵幀開始顯示；倒退 10 秒跨到前一天、播過午夜自動換日照舊。
   * 驗證指令：`dvrcli <host> <port> <user> playertest first <頻道> "yyyy-MM-dd 00:00:00"`，印出第一個顯示的影格。
