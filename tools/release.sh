@@ -1,7 +1,9 @@
 #!/bin/zsh
 # 發佈新版本：版本號 → Release 編譯與公證、DMG（tools/package-mac.sh）→ Sparkle 簽章 → 產生並簽章 appcast.xml
 #
-# 用法：SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本，例如 0.3> <內部版本號（必須遞增），例如 3>
+# 用法：SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本，例如 2.1.1> [內部版本號，不填就自動加一]
+#
+# 版本號寫在 mac/Config/Version.xcconfig（只改 Mac 的；前兩碼必須與 iPhone 版相同）。小修正就加第三碼。
 #
 # 同一個版本只加內部版本號時，前面加 REPLACE=1：取代 GitHub 上現有的那個版本（換掉檔案與說明、標籤移到新的 commit）。
 #
@@ -20,36 +22,34 @@
 
 set -euo pipefail
 ver="${1:-}"; build="${2:-}"
-[[ -z "$ver" || -z "$build" ]] && { sed -n '2,14p' "$0"; exit 1; }
+[[ -z "$ver" ]] && { sed -n '2,16p' "$0"; exit 1; }
 : "${SPARKLE_BIN:?請設定 SPARKLE_BIN（Sparkle 發行包的 bin 資料夾）}"
 cd "$(dirname "$0")/.."
 
-repo="doghsiao412/mac-dvr-viewer"
+source tools/version-lib.sh
 account="local.dvrviewer.app"
 minos="26.0"
 
 head -1 RELEASE_NOTES.md | grep -qx "v$ver" || { echo "RELEASE_NOTES.md 第一行必須是 v$ver"; exit 1; }
 
 # 核對 GitHub 狀態：本專案在多台 Mac 上開發與發佈，別台可能已推了新 commit 或發了新版
+version_check "$ver" "$(version_get PHONE_VERSION)" "iPhone 版"
 echo "■ 核對 GitHub 狀態"
-git fetch -q origin --tags
-[[ "$(git rev-parse --abbrev-ref HEAD)" == "main" ]] || { echo "✖ 請在 main 分支發佈"; exit 1; }
-behind=$(git rev-list --count HEAD..origin/main)
-(( behind == 0 )) || { echo "✖ 本機 main 落後 origin/main $behind 個 commit（其他 Mac 有新修改）：請先 git pull --ff-only"; exit 1; }
+git_check
 ahead=$(git rev-list --count origin/main..HEAD)
 (( ahead == 0 )) || echo "⚠️ 本機有 $ahead 個 commit 尚未推送，發佈後會一起推上去"
+live="$(live_build)"
+build="${build:-$(next_build "$live")}"
 if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null || gh release view "v$ver" --repo "$repo" >/dev/null 2>&1; then
   [[ "${REPLACE:-0}" == 1 ]] || { echo "✖ v$ver 已經存在（可能其他 Mac 已發佈）：請換版本號，或加 REPLACE=1 取代它"; exit 1; }
   echo "   v$ver 已存在，將以內部版本號 $build 取代"
 fi
-live=$(curl -fsSL "https://github.com/$repo/releases/latest/download/appcast.xml" 2>/dev/null \
-  | sed -n 's:.*<sparkle\:version>\([0-9][0-9]*\)</sparkle\:version>.*:\1:p' | head -1)
 if [[ -z "$live" ]]; then
   echo "⚠️ 讀不到線上 appcast，無法核對內部版本號"
 elif (( build <= live )); then
   echo "✖ 內部版本號 $build 必須大於線上最新的 $live"; exit 1
 fi
-echo "   ✓ 與 GitHub 一致（線上最新內部版本號 ${live:-未知}）"
+echo "   ✓ 與 GitHub 一致（線上最新內部版本號 ${live:-未知}），將發佈 $ver（$build）"
 
 # 個資檢查：repo 是公開的，發現 IP、帳號、設備名稱、本機路徑或 Email 就中斷
 #   tools/private-patterns.txt（只在本機、不進 Git）列出自己的 IP／帳號／設備名稱
@@ -70,8 +70,8 @@ echo "   ✓ 未發現個人資訊"
 
 tools/package-mac.sh --check   # 改版本號之前先確認憑證與公證登入可用
 
-proj=mac/DVRViewer.xcodeproj/project.pbxproj
-sed -i '' -E "s/MARKETING_VERSION = [0-9.]+;/MARKETING_VERSION = $ver;/g; s/CURRENT_PROJECT_VERSION = [0-9]+;/CURRENT_PROJECT_VERSION = $build;/g" "$proj"
+version_set MAC_VERSION "$ver"
+version_set BUILD_NUMBER "$build"
 
 dmg="dist/DVR-Viewer-$ver.dmg"
 tools/package-mac.sh "$dmg" "$ver"
@@ -109,7 +109,7 @@ awk -v v="v$ver" 'NR==1 && $0==v {on=1; next} /^v[0-9]/ {on=0} on' RELEASE_NOTES
 
 echo
 echo "完成：$dmg"
-echo "下一步：commit 並推送（含 appcast.xml、RELEASE_NOTES.md），再執行："
+echo "下一步：commit 並推送（含 appcast.xml、RELEASE_NOTES.md、$version_file），再執行："
 if [[ "${REPLACE:-0}" == 1 ]]; then
   echo "  gh release upload v$ver $dmg appcast.xml --repo $repo --clobber"
   echo "  git tag -f v$ver && git push -f origin refs/tags/v$ver"
