@@ -48,12 +48,8 @@ struct LiveView: View {
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
     private var landscape: Bool { vSize == .compact || fullScreen }
     private var fullScreen: Bool { nav?.fullScreen ?? false }
-    /// 全畫面且寬高都充裕（iPhone Duo 展開內螢幕）：控制列放在影像下方，不蓋住畫面。
-    /// 只看系統的寬高類別，不看量到的尺寸：尺寸在轉場途中會變，版面來回切換會讓影像圖層留在被移除的畫面上（黑畫面）
-    private var controlsBelow: Bool { fullScreen && hSize == .regular && vSize != .compact }
-
-    /// 手機橫向滿版：影像用滿高度，按鈕在兩側黑邊
-    private var cinema: Bool { landscape && !controlsBelow }
+    /// 全畫面且寬高都充裕（iPhone Duo 展開內螢幕、iPad）
+    private var roomyFullScreen: Bool { fullScreen && hSize == .regular && vSize != .compact }
     private var sideInset: CGFloat { splitLayout ? 16 : 0 }
 
     /// 影像（16:9）與控制列之外還剩約 160 pt 以上，才顯示頻道清單（分欄版面左側已有，不顯示）
@@ -69,7 +65,7 @@ struct LiveView: View {
 
     var body: some View {
         Group {
-            if cinema {
+            if landscape {
                 CinemaLayout(showButtons: showControls || voiceOver, showBar: false,
                              title: [dvrName, device.displayName(channelID)].compactMap(\.self).joined(separator: "・"), sideSpace: $sideSpace) {
                     withAnimation(.snappy) { showControls.toggle() }
@@ -78,6 +74,7 @@ struct LiveView: View {
                         CinemaButtonLabel(title: fullScreen ? "結束全畫面" : "返回",
                                           systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "chevron.left")
                     }
+                    .keyboardShortcut(.cancelAction)   // 接鍵盤時按 Esc
                 } leadingBottom: {
                     if advanced {
                         Menu {
@@ -111,30 +108,6 @@ struct LiveView: View {
                     guard !Task.isCancelled else { return }
                     withAnimation(.snappy) { showControls = false }
                 }
-            } else if landscape {
-                // 全畫面但影像下方有空間（iPhone Duo 展開）：控制列放影像下方
-                // （黑底要延伸到安全區域外並和內容同一層：右側欄的「結束全畫面」按鈕在安全區域外，才收得到觸控）
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    VStack(spacing: 0) {
-                        video().frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if showControls || voiceOver {
-                            controls
-                                .padding(.horizontal)
-                                .padding(.vertical, 10)
-                                .environment(\.colorScheme, .dark)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
-                    }
-                }
-                .contentShape(.rect)
-                .onTapGesture { withAnimation { showControls.toggle() } }
-                .toolbarVisibility(.hidden, for: .navigationBar)
-                .statusBarHidden()
-                .fullScreenExitButton(visible: showControls || voiceOver) {
-                    withAnimation(.snappy) { nav?.fullScreen = false }
-                }
-                .fullScreenSystemGestures()
             } else {
                 VStack(spacing: 0) {
                     video()
@@ -157,7 +130,7 @@ struct LiveView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-        .onChange(of: controlsBelow) { showControls = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
+        .onChange(of: roomyFullScreen) { showControls = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
         .navigationTitle(device.displayName(channelID))
         .navigationSubtitle(dvrName ?? "")
         .navigationBarTitleDisplayMode(.inline)

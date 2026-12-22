@@ -70,12 +70,10 @@ struct PlaybackView: View {
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
     private var landscape: Bool { vSize == .compact || fullScreen }
     private var fullScreen: Bool { nav?.fullScreen ?? false }
-    /// 全畫面且寬高都充裕（iPhone Duo 展開內螢幕）：控制列放在影像下方，不蓋住畫面。
-    /// 只看系統的寬高類別，不看量到的尺寸：尺寸在轉場途中會變，版面來回切換會讓影像圖層留在被移除的畫面上（黑畫面）
-    private var controlsBelow: Bool { fullScreen && hSize == .regular && vSize != .compact }
-
-    /// 手機橫向滿版：影像用滿高度，按鈕在兩側黑邊
-    private var cinema: Bool { landscape && !controlsBelow }
+    /// 全畫面且寬高都充裕（iPhone Duo 展開內螢幕、iPad）
+    private var roomyFullScreen: Bool { fullScreen && hSize == .regular && vSize != .compact }
+    /// 控制列上的時間：iPhone Duo 外螢幕較窄（兩側沒有黑邊），不顯示，寬度留給時間軸
+    private var showsBarTime: Bool { sideSpaceForButtons || roomyFullScreen }
     private var sideInset: CGFloat { hSize == .regular ? 16 : 0 }
     /// 自訂畫面混放多台 DVR 時，標出是哪一台
     private var dvrName: String? {
@@ -114,7 +112,7 @@ struct PlaybackView: View {
 
     var body: some View {
         Group {
-            if cinema {
+            if landscape {
                 CinemaLayout(showButtons: showControls || voiceOver, showBar: barVisible || voiceOver,
                              barExtra: marking ? 48 : 0,
                              title: cinemaTitle, sideSpace: $sideSpaceForButtons) {
@@ -125,6 +123,7 @@ struct PlaybackView: View {
                         CinemaButtonLabel(title: fullScreen ? "結束全畫面" : "返回",
                                           systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "chevron.left")
                     }
+                    .keyboardShortcut(.cancelAction)   // 接鍵盤時按 Esc
                     Button { beginVoice() } label: { CinemaButtonLabel(title: "用說的選時段", systemImage: "mic") }
                         .disabled(ranges.isEmpty || controller.currentTime == nil)
                 } leadingBottom: {
@@ -154,7 +153,7 @@ struct PlaybackView: View {
                                           markIn: markIn, markOut: markOut, zoom: $zoom, compact: true,
                                           onInteracting: { scrubbing = $0 }) { startOrSeek($0) }
                                 .padding(.horizontal, 6)
-                            timeText(.footnote).lineLimit(1).fixedSize()
+                            if showsBarTime { timeText(.footnote).lineLimit(1).fixedSize() }
                             markButton
                         }
                     }
@@ -172,34 +171,6 @@ struct PlaybackView: View {
                         if !sideSpaceForButtons { showControls = false }
                     }
                 }
-            } else if landscape {
-                // 全畫面但影像下方有空間（iPhone Duo 展開）：控制列放影像下方
-                // （黑底要延伸到安全區域外並和內容同一層：右側欄的「結束全畫面」按鈕在安全區域外，才收得到觸控）
-                ZStack {
-                    Color.black.ignoresSafeArea()
-                    VStack(spacing: 0) {
-                        video().frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if showControls || voiceOver {
-                            VStack(spacing: 6) {
-                                timeline
-                                if marking { markBar }
-                                transport(onGlass: true)
-                            }
-                            .padding(.horizontal)
-                            .padding(.vertical, 8)
-                            .environment(\.colorScheme, .dark)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
-                    }
-                }
-                .contentShape(.rect)
-                .onTapGesture { withAnimation { showControls.toggle() } }
-                .toolbarVisibility(.hidden, for: .navigationBar)
-                .statusBarHidden()
-                .fullScreenExitButton(visible: showControls || voiceOver) {
-                    withAnimation(.snappy) { nav?.fullScreen = false }
-                }
-                .fullScreenSystemGestures()
             } else if wide {
                 VStack(spacing: 8) {
                     video()
@@ -213,7 +184,7 @@ struct PlaybackView: View {
                         dayBar.frame(maxWidth: 300)
                         Spacer()
                         skipBack
-                        playButton()
+                        playButton
                         skipForward
                         Spacer()
                         HStack(spacing: 4) {
@@ -238,7 +209,7 @@ struct PlaybackView: View {
                         .layoutPriority(1)   // 下方清單不可擠壓影像
                     timeline.padding(.horizontal)
                     if marking { markBar.padding(.horizontal) }
-                    transport().padding(.horizontal)
+                    transport.padding(.horizontal)
                     HStack(spacing: 0) {
                         dayControls
                         Spacer()
@@ -257,7 +228,7 @@ struct PlaybackView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-        .onChange(of: controlsBelow) { showControls = true; barVisible = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
+        .onChange(of: roomyFullScreen) { showControls = true; barVisible = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
         .navigationTitle(device.displayName(channelID))
         .navigationSubtitle(dvrName ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -514,19 +485,17 @@ struct PlaybackView: View {
         }
     }
 
-    /// onGlass：放在玻璃控制列上時，播放鍵改用實心填色（不疊玻璃）
-    private func transport(onGlass: Bool = false) -> some View {
+    private var transport: some View {
         HStack {
             speedMenu
             Spacer()
             skipBack
             Spacer()
-            playButton(onGlass: onGlass)
+            playButton
             Spacer()
             skipForward
             Spacer()
             audioButton
-            if onGlass { Spacer(); markButton; Spacer(); voiceButton }   // 全畫面沒有導覽列
         }
         .disabled(ranges.isEmpty)
     }
@@ -561,15 +530,13 @@ struct PlaybackView: View {
             .keyboardShortcut(.rightArrow, modifiers: [])
     }
 
-    @ViewBuilder private func playButton(onGlass: Bool = false) -> some View {
-        let b = Button { togglePlay() } label: {
+    private var playButton: some View {
+        Button { togglePlay() } label: {
             Image(systemName: playing ? "pause.fill" : "play.fill")
                 .font(.title)
                 .frame(width: 56, height: 56)
         }
-        Group {
-            if onGlass { b.buttonStyle(.borderedProminent) } else { b.buttonStyle(.glass) }
-        }
+        .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .accessibilityLabel(playing ? "暫停" : "播放")
         .keyboardShortcut(.space, modifiers: [])

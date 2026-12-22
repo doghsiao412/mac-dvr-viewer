@@ -26,6 +26,13 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
     @ViewBuilder let bar: Bar
 
     @State private var titleVisible = true
+    @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
+    /// 寬高都充裕的螢幕（iPhone Duo 展開、iPad）：右側安全區域是狀態列與導覽按鈕的欄，全畫面時是空的，
+    /// 不必避開；左右用相同的欄寬，影像與控制列才會置中
+    private var large: Bool { hSize == .regular && vSize != .compact }
+    /// 欄寬 84：按鈕中心與下方控制列兩端的按鈕（內縮 20＋半徑 22）對齊
+    private static var largeColumn: CGFloat { 84 }
 
     static func sideGap(_ s: CGSize) -> CGFloat { max((s.width - s.height * 16 / 9) / 2, 0) }
     private static var minColumn: CGFloat { 60 }
@@ -50,9 +57,10 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
             let gap = Self.sideGap(geo.size)
             let roomy = gap >= Self.minColumn
             // 一般 iPhone：左右已有黑邊，只有底部要讓出 Home 橫條，操作時間軸才不會滑到它
-            let edge = roomy ? EdgeInsets(top: 0, leading: 0, bottom: 22, trailing: 0) : insets
-            let left = roomy ? gap : Self.column(edge.leading)
-            let right = roomy ? gap : Self.column(edge.trailing)
+            let edge = roomy ? EdgeInsets(top: 0, leading: 0, bottom: 22, trailing: 0)
+                : large ? EdgeInsets(top: insets.top, leading: 0, bottom: insets.bottom, trailing: 0) : insets
+            let left = roomy ? gap : large ? Self.largeColumn : Self.column(edge.leading)
+            let right = roomy ? gap : large ? Self.largeColumn : Self.column(edge.trailing)
             // 黑邊在上下（iPhone Duo）：影像靠上，控制列整排放在影像下方，不蓋住畫面與錄影上的時間
             // （底部只要避開 Home 橫條，不必留滿安全區域的高度）
             let floor = min(max(10, edge.bottom), 22)

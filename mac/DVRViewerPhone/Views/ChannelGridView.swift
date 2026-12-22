@@ -24,6 +24,8 @@ struct ChannelGridView: View {
     let source: GridSource
     @Environment(PhoneStore.self) private var store
     @State private var page = 0
+    /// 換頁時手指拖曳的距離，放開後動畫歸零
+    @GestureState(resetTransaction: Transaction(animation: .snappy)) private var drag: CGFloat = 0
     @State private var editing: CustomView?
     @State private var visible = false
     @State private var gridSize: CGSize = .zero
@@ -60,8 +62,6 @@ struct ChannelGridView: View {
     }
 
     private static let spacing: CGFloat = 4
-    /// 不顯示底部頁碼點（右上角已有「1／2」），空間全部給畫面
-    private static let dotsHeight: CGFloat = 0
     private static let capacities = [1, 4, 6, 9, 16]
 
     var body: some View {
@@ -80,16 +80,24 @@ struct ChannelGridView: View {
                     let mosaic = capacity == 0 && chs.count <= per ? Self.mosaic(for: area, count: chs.count) ?? Self.uneven(for: area, count: chs.count, than: g) : nil
                     let rows = mosaic ?? Array(repeating: g.cols, count: g.rows)
                     let pages = stride(from: 0, to: chs.count, by: per).map { Array(chs[$0..<min($0 + per, chs.count)]) }
-                    TabView(selection: $page) {
-                        ForEach(Array(pages.enumerated()), id: \.offset) { i, list in
-                            GridPage(cameras: list, showsDevice: mixed, rows: rows,
-                                     active: visible && page == i && scenePhase != .background)
-                                .padding(.horizontal, 4)
-                                .padding(.bottom, pages.count > 1 ? Self.dotsHeight : 0)
-                                .tag(i)
+                    // 自己排頁面，不用 TabView 或 ScrollView：兩者都會自行避開側邊欄與 iPhone Duo 右側的欄，
+                    // 全畫面時無法置中，寬度改變後也會停在兩頁之間。這裡的位置只由頁碼與寬度決定
+                    // （頁面疊在透明底上：頁寬取自容器，不可反過來撐大容器）
+                    Color.clear.overlay(alignment: .leading) {
+                        HStack(spacing: 0) {
+                            ForEach(Array(pages.enumerated()), id: \.offset) { i, list in
+                                GridPage(cameras: list, showsDevice: mixed, rows: rows,
+                                         active: visible && page == i && scenePhase != .background)
+                                    .padding(.horizontal, 4)
+                                    .frame(width: gridSize.width, height: gridSize.height)
+                                    .accessibilityHidden(page != i)
+                            }
                         }
+                        .offset(x: -CGFloat(page) * gridSize.width + drag)
                     }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .clipped()
+                    .contentShape(.rect)
+                    .highPriorityGesture(pageDrag(count: pages.count), including: pages.count > 1 ? .all : .subviews)
                     .onChange(of: pages.count) { _, n in page = min(page, max(n - 1, 0)) }
                     .toolbar {
                         if pages.count > 1 {
@@ -112,6 +120,8 @@ struct ChannelGridView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
+                // iPhone Duo 展開：全畫面時右側的狀態列欄是空的，畫面用滿整個寬度才會置中
+                .ignoresSafeArea(.container, edges: fullScreen && hSize == .regular ? .horizontal : [])
             }
         }
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
@@ -190,14 +200,29 @@ struct ChannelGridView: View {
         return best?.rows
     }
 
+    /// 左右滑換頁：拖超過三分之一頁，或快速一撥
+    private func pageDrag(count: Int) -> some Gesture {
+        DragGesture(minimumDistance: 15)
+            .updating($drag) { v, state, _ in
+                let atEdge = (page == 0 && v.translation.width > 0) || (page >= count - 1 && v.translation.width < 0)
+                state = v.translation.width / (atEdge ? 3 : 1)   // 第一頁與最後一頁：拉得動一點，但不換頁
+            }
+            .onEnded { v in
+                let w = gridSize.width
+                guard w > 0 else { return }
+                let step = abs(v.translation.width) > w / 3 || abs(v.predictedEndTranslation.width) > w / 2
+                    ? (v.translation.width < 0 ? 1 : -1) : 0
+                withAnimation(.snappy) { page = min(max(page + step, 0), count - 1) }
+            }
+    }
+
     /// 決定欄數與列數：
     /// - 自動：在格子寬度 ≥ minTile（預設 180 pt）的前提下，一頁放最多頻道（不超過 16、不超過頻道總數），同數量時選格子較大的
     /// - 指定格數：找出放得下該數量、格子最大的欄列組合
     static func layout(for size: CGSize, total: Int, capacity: Int, minTile: CGFloat = 180) -> (cols: Int, rows: Int) {
-        func tileWidth(_ c: Int, _ r: Int, paging: Bool) -> CGFloat {
-            let h = size.height - (paging ? dotsHeight : 0)
+        func tileWidth(_ c: Int, _ r: Int) -> CGFloat {
             let byW = (size.width - CGFloat(c - 1) * spacing) / CGFloat(c)
-            let byH = (h - CGFloat(r - 1) * spacing) / CGFloat(r) * 16 / 9
+            let byH = (size.height - CGFloat(r - 1) * spacing) / CGFloat(r) * 16 / 9
             return max(min(byW, byH), 0)
         }
         var best = (cols: 2, rows: 2, shown: 0, w: CGFloat(0))
@@ -207,11 +232,11 @@ struct ChannelGridView: View {
                 if capacity > 0 {
                     // 指定格數：欄列剛好容納（不多出一整排空格）
                     guard cap >= capacity, cap - capacity < min(c, r) else { continue }
-                    let w = tileWidth(c, r, paging: total > capacity)
+                    let w = tileWidth(c, r)
                     if w > best.w { best = (c, r, capacity, w) }
                 } else {
                     guard cap <= 16 else { continue }
-                    let w = tileWidth(c, r, paging: total > cap)
+                    let w = tileWidth(c, r)
                     let shown = min(cap, total)
                     guard w >= minTile || (c == 1 && r == 1) else { continue }
                     // 頻道數相同時，不要多出用不到的格子；其次選格子較大的
