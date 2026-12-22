@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 分割畫面的「結束全畫面」按鈕（單一攝影機的全畫面用 `CinemaLayout`）。
-/// iPhone Duo 展開、iPad：左上角，位置與外觀和 `CinemaLayout` 相同。
+/// iPhone Duo 展開：右上角；iPad：左上角。位置與外觀和 `CinemaLayout` 相同。
 /// iPhone Duo 外螢幕：狀態列與導覽按鈕在畫面右側那一欄（右側安全區域），按鈕放進去，不蓋住影像；沒有這一欄時放在右上角。
 struct FullScreenExitButton: ViewModifier {
     let visible: Bool
@@ -10,6 +10,7 @@ struct FullScreenExitButton: ViewModifier {
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
     private var large: Bool { hSize == .regular && vSize != .compact }
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     /// 右側欄寬度至少這麼多才放進去（一般 iPhone 橫放的右側安全區域只有瀏海那一點）
     private static let columnWidth: CGFloat = 60
@@ -17,7 +18,7 @@ struct FullScreenExitButton: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
-            .overlay(alignment: large ? .topLeading : .topTrailing) {
+            .overlay(alignment: large && !isPhone ? .topLeading : .topTrailing) {
                 if visible {
                     if large {
                         Button(action: action) {
@@ -26,13 +27,14 @@ struct FullScreenExitButton: ViewModifier {
                         .buttonStyle(.plain)
                         .keyboardShortcut(.cancelAction)
                         .environment(\.colorScheme, .dark)
-                        .padding(.leading, 20)
+                        .padding(isPhone ? .trailing : .leading, 20)
                         .padding(.top, max(14 - insets.top, 0))
+                        .offset(x: isPhone ? insets.trailing : 0)   // 右側安全區域是空的狀態列欄
                     } else if insets.trailing >= Self.columnWidth {
-                        // 右側欄：狀態列（時間、訊號）下方
+                        // 右側欄。直放：鏡頭在右上角，放在鏡頭與狀態列（時間、訊號）下方；橫放：鏡頭在右下角，靠上
                         button
                             .frame(width: insets.trailing)
-                            .padding(.top, 180 - insets.top)
+                            .padding(.top, vSize == .compact ? max(14 - insets.top, 0) : 180 - insets.top)
                             .offset(x: insets.trailing)
                     } else {
                         button.padding(8)

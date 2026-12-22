@@ -35,29 +35,31 @@ struct ClipPlayerView: View {
             .navigationSubtitle(item.start.formatted(.dateTime.month().day().weekday().hour().minute().inZone(item.timeZone)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉", systemImage: "xmark", role: .close) { dismiss() } }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("全畫面", systemImage: "arrow.up.left.and.arrow.down.right") { enterFullScreen() }
-                    Button("儲存到照片", systemImage: "photo.badge.arrow.down") { Task { message = await PhotoSaver.save(url) } }
-                }
-                ToolbarItem(placement: .bottomBar) {
-                    ShareLink(item: url) { Label("分享或存到檔案", systemImage: "square.and.arrow.up") }
-                }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    infoButton($showInfo) { Label("影片資訊", systemImage: showInfo ? "info.circle.fill" : "info.circle") }
-                }
-                ToolbarSpacer(.flexible, placement: .bottomBar)
-                ToolbarItem(placement: .bottomBar) {
-                    Button("刪除", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                        .confirmationDialog("刪除這段影片？", isPresented: $confirmDelete, titleVisibility: .visible) {
-                            Button("刪除", role: .destructive) {
-                                dismiss()
-                                library.delete([item.id])
+                if !cinema {   // 滿版影像時拿掉按鈕，原因見 `PlaybackView`
+                    ToolbarItem(placement: .cancellationAction) { Button("關閉", systemImage: "xmark", role: .close) { dismiss() } }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("全畫面", systemImage: "arrow.up.left.and.arrow.down.right") { enterFullScreen() }
+                        Button("儲存到照片", systemImage: "photo.badge.arrow.down") { Task { message = await PhotoSaver.save(url) } }
+                    }
+                    ToolbarItem(placement: .bottomBar) {
+                        ShareLink(item: url) { Label("分享或存到檔案", systemImage: "square.and.arrow.up") }
+                    }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        infoButton($showInfo) { Label("影片資訊", systemImage: showInfo ? "info.circle.fill" : "info.circle") }
+                    }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        Button("刪除", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                            .confirmationDialog("刪除這段影片？", isPresented: $confirmDelete, titleVisibility: .visible) {
+                                Button("刪除", role: .destructive) {
+                                    dismiss()
+                                    library.delete([item.id])
+                                }
+                            } message: {
+                                Text("會從這台裝置刪除，不影響 DVR 裡的錄影。")
                             }
-                        } message: {
-                            Text("會從這台裝置刪除，不影響 DVR 裡的錄影。")
-                        }
+                    }
                 }
             }
             .toolbarVisibility(cinema ? .hidden : .automatic, for: .bottomBar)

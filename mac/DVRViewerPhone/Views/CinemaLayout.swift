@@ -5,6 +5,7 @@ import SwiftUI
 /// 一般 iPhone 橫放時 16:9 的影像左右各剩約 80 pt。瀏海（動態島）在其中一側的正中間，
 /// 所以每側只用上、下兩個角落（各最多兩顆 44 pt 按鈕）。
 /// 兩側沒有足夠黑邊的螢幕（例如 iPhone Duo）：按鈕疊在影像邊緣並避開鏡頭，由外層幾秒後收起；上下有黑邊時控制列放在影像下方，一直顯示。
+/// iPhone Duo（外螢幕與展開）：按鈕全部排在右側一欄，與系統的按鈕欄一致。
 struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, TrailingTop: View, TrailingBottom: View, Bar: View>: View {
     /// 顯示兩側的按鈕
     let showButtons: Bool
@@ -48,6 +49,7 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
             content(insets).ignoresSafeArea()
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden()   // 見 `PlaybackView` 的 toolbar：不留按鈕給系統殘留在影像上
         .statusBarHidden()
         .fullScreenSystemGestures()
     }
@@ -59,8 +61,10 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
             // 一般 iPhone：左右已有黑邊，只有底部要讓出 Home 橫條，操作時間軸才不會滑到它
             let edge = roomy ? EdgeInsets(top: 0, leading: 0, bottom: 22, trailing: 0)
                 : large ? EdgeInsets(top: insets.top, leading: 0, bottom: insets.bottom, trailing: 0) : insets
+            // iPhone Duo：畫面比 16:9 高，黑邊在上下
+            let oneSide = !roomy && UIDevice.current.userInterfaceIdiom == .phone && geo.size.height > geo.size.width * 9 / 16 + 1
             let left = roomy ? gap : large ? Self.largeColumn : Self.column(edge.leading)
-            let right = roomy ? gap : large ? Self.largeColumn : Self.column(edge.trailing)
+            let right = roomy ? gap : large || (oneSide && !Self.hasCamera(edge.trailing)) ? Self.largeColumn : Self.column(edge.trailing)
             // 黑邊在上下（iPhone Duo）：影像靠上，控制列整排放在影像下方，不蓋住畫面與錄影上的時間
             // （底部只要避開 Home 橫條，不必留滿安全區域的高度）
             let floor = min(max(10, edge.bottom), 22)
@@ -108,9 +112,17 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
                 if showButtons {
                     GlassEffectContainer(spacing: 4) {
                         HStack(spacing: 0) {
-                            side(left, edge, leading: true) { leadingTop } bottom: { if !below { leadingBottom } }
+                            if !oneSide { side(left, edge, leading: true) { leadingTop } bottom: { if !below { leadingBottom } } }
                             Spacer(minLength: 0)
-                            side(right, edge, leading: false) { trailingTop } bottom: { if !below { trailingBottom } }
+                            side(right, edge, leading: false) {
+                                if oneSide { leadingTop }
+                                trailingTop
+                            } bottom: {
+                                if !below {
+                                    if oneSide { leadingBottom }
+                                    trailingBottom
+                                }
+                            }
                         }
                     }
                     .transition(.opacity)

@@ -136,21 +136,21 @@ struct LiveView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: audioOn, initial: true) { _, on in controller.setAudio(on) }
         .toolbar {
-            if vSize != .compact {   // 手機橫放本來就是全畫面
+            if !landscape {   // 滿版影像時拿掉按鈕，原因見 `PlaybackView`
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { enterFullScreen() } label: {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                 }
-            }
-            if device.ptzChannels.contains(channelID) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showPTZ.toggle() } label: { Label("雲台控制", systemImage: showPTZ ? "dpad.fill" : "dpad") }
+                if device.ptzChannels.contains(channelID) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showPTZ.toggle() } label: { Label("雲台控制", systemImage: showPTZ ? "dpad.fill" : "dpad") }
+                    }
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: PhoneRoute.playback(current)) {
-                    Label("錄影回放", systemImage: "clock.arrow.circlepath")
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: PhoneRoute.playback(current)) {
+                        Label("錄影回放", systemImage: "clock.arrow.circlepath")
+                    }
                 }
             }
         }

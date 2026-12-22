@@ -233,21 +233,23 @@ struct PlaybackView: View {
         .navigationSubtitle(dvrName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if vSize != .compact {   // 手機橫放本來就是全畫面
+            // 滿版影像時連按鈕本身都拿掉，不能只隱藏導覽列：iPhone Duo 展開再摺疊後，
+            // 轉向時系統的直排按鈕欄可能沒收起來，按鈕會一直留在影像上
+            if !landscape {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { enterFullScreen() } label: {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                 }
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if !inlineEvents {
-                    Button { sheet = .events } label: { Label("事件", systemImage: "list.bullet.rectangle") }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !inlineEvents {
+                        Button { sheet = .events } label: { Label("事件", systemImage: "list.bullet.rectangle") }
+                    }
+                    markButton
+                    voiceButton
+                    Button { sheet = .export } label: { Label("下載", systemImage: "square.and.arrow.down") }
+                        .disabled(ranges.isEmpty)
                 }
-                markButton
-                voiceButton
-                Button { sheet = .export } label: { Label("下載", systemImage: "square.and.arrow.down") }
-                    .disabled(ranges.isEmpty)
             }
         }
         .sheet(item: $sheet, onDismiss: {

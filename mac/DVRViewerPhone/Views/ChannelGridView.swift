@@ -33,9 +33,12 @@ struct ChannelGridView: View {
     @AppStorage private var capacity: Int
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
     @Environment(\.phoneNav) private var nav
     /// 全畫面：隱藏導覽列、狀態列（分欄時也收起左側清單），右上角留一個結束按鈕
     private var fullScreen: Bool { nav?.fullScreen ?? false }
+    /// 全畫面，或上面推入的影像是滿版（手機橫放）時拿掉工具列按鈕，原因見 `PlaybackView`
+    private var showsToolbar: Bool { !fullScreen && !(vSize == .compact && nav?.path.isEmpty == false) }
 
     init(source: GridSource) {
         self.source = source
@@ -100,7 +103,7 @@ struct ChannelGridView: View {
                     .highPriorityGesture(pageDrag(count: pages.count), including: pages.count > 1 ? .all : .subviews)
                     .onChange(of: pages.count) { _, n in page = min(page, max(n - 1, 0)) }
                     .toolbar {
-                        if pages.count > 1 {
+                        if pages.count > 1, showsToolbar {
                             // 換頁：可以左右滑，也可以按按鈕（旁白、切換控制使用者無法用滑的）
                             ToolbarItemGroup(placement: .topBarTrailing) {
                                 Button { withAnimation { page = max(page - 1, 0) } } label: {
@@ -134,14 +137,14 @@ struct ChannelGridView: View {
             withAnimation(.snappy) { nav?.fullScreen = false }
         }
         .toolbar {
-            if hasContent {
+            if hasContent, showsToolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { withAnimation(.snappy) { nav?.fullScreen = true } } label: {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            if showsToolbar { ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if case .custom(let v) = source {
                         Button { editing = v } label: { Label("編輯自訂畫面", systemImage: "pencil") }
@@ -160,7 +163,7 @@ struct ChannelGridView: View {
                         Label("分割", systemImage: "square.grid.2x2")
                     }
                 }
-            }
+            } }
         }
         .sheet(item: $editing) { CustomViewEditor(view: $0) }
         .onAppear { visible = true }
