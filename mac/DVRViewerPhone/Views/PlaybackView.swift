@@ -34,6 +34,8 @@ struct PlaybackView: View {
     @State private var restoredDay: Date?
     /// 已開始下載標示的段落：視窗關閉後清除標示
     @State private var clearMarksOnDismiss = false
+    /// 用說的選時段時先暫停並關掉聲音（免得錄影的聲音被收進去），視窗關閉後還原
+    @State private var voiceResume: (play: Bool, audio: Bool)?
     @State private var showControls = true
     /// 旁白開啟時控制列一律顯示（點一下畫面的手勢旁白使用者找不到）
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -99,7 +101,7 @@ struct PlaybackView: View {
     }
 
     enum SheetKind: String, Identifiable {
-        case events, export
+        case events, export, voice
         var id: String { rawValue }
     }
 
@@ -116,6 +118,8 @@ struct PlaybackView: View {
                         CinemaButtonLabel(title: fullScreen ? "結束全畫面" : "返回",
                                           systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "chevron.left")
                     }
+                    Button { beginVoice() } label: { CinemaButtonLabel(title: "用說的選時段", systemImage: "mic") }
+                        .disabled(ranges.isEmpty || controller.currentTime == nil)
                 } leadingBottom: {
                     speedMenu.foregroundStyle(.white).cinemaButton()
                 } trailingTop: {
@@ -262,12 +266,14 @@ struct PlaybackView: View {
                     Button { sheet = .events } label: { Label("事件", systemImage: "list.bullet.rectangle") }
                 }
                 markButton
+                voiceButton
                 Button { sheet = .export } label: { Label("下載", systemImage: "square.and.arrow.down") }
                     .disabled(ranges.isEmpty)
             }
         }
         .sheet(item: $sheet, onDismiss: {
             if clearMarksOnDismiss { clearMarksOnDismiss = false; withAnimation(.snappy) { clearMarks() } }
+            endVoice()
         }) { kind in
             switch kind {
             case .events:
@@ -281,6 +287,14 @@ struct PlaybackView: View {
                             marked: markedRange, mainStream: useMain) {
                     withAnimation(.snappy) { showStarted = true }
                     clearMarksOnDismiss = true
+                }
+            case .voice:
+                // 取整秒：不然「剛剛那三十秒」會標成 31 秒
+                VoiceRangeSheet(now: Date(timeIntervalSince1970: (controller.currentTime ?? day).timeIntervalSince1970.rounded(.down)), timeZone: tz, hasRecording: hasRecording) { m in
+                    showControls = true
+                    barVisible = true
+                    withAnimation(.snappy) { markIn = m.start; markOut = m.end }
+                    startOrSeek(m.start)   // 跳到起點，讓使用者確認是不是這一段
                 }
             }
         }
@@ -494,7 +508,7 @@ struct PlaybackView: View {
             skipForward
             Spacer()
             audioButton
-            if onGlass { Spacer(); markButton }   // 全畫面沒有導覽列
+            if onGlass { Spacer(); markButton; Spacer(); voiceButton }   // 全畫面沒有導覽列
         }
         .disabled(ranges.isEmpty)
     }
@@ -612,6 +626,36 @@ struct PlaybackView: View {
                 .contentShape(.rect)
         }
         .disabled(ranges.isEmpty || controller.currentTime == nil)
+    }
+
+    private var voiceButton: some View {
+        Button { beginVoice() } label: {
+            Label("用說的選時段", systemImage: "mic")
+                .labelStyle(.iconOnly)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .disabled(ranges.isEmpty || controller.currentTime == nil)
+    }
+
+    private func beginVoice() {
+        voiceResume = (playing, controller.audioOn)
+        if playing { controller.togglePause() }
+        controller.setAudio(false)
+        sheet = .voice
+    }
+
+    private func endVoice() {
+        guard let r = voiceResume else { return }
+        voiceResume = nil
+        if r.audio { controller.setAudio(true) }
+        if r.play { controller.togglePause() }   // 視窗開著時只有 beginVoice 會暫停
+    }
+
+    /// 這段時間有沒有錄影。今天的清單是打開時查的，之後才錄到的不算沒有
+    private func hasRecording(_ m: SpokenRange.Match) -> Bool {
+        let end = m.end ?? m.start.addingTimeInterval(1)
+        return ranges.contains { $0.start < end && m.start < $0.end } || (isToday && ranges.last.map { end > $0.end } ?? false)
     }
 
     private var markBar: some View {

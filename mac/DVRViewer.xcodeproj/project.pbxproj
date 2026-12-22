@@ -315,7 +315,9 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "DVR Viewer";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "DVR Viewer 需要連線到區域網路內的 DVR／NVR 以觀看即時影像與錄影。";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用說的指定要下載的錄影時段。聲音只在這台裝置上辨識，不會上傳或保存。";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "把下載的錄影儲存到「照片」。";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "把你說的時段轉成文字，用來標示要下載的錄影。全部在這台裝置上處理。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -351,7 +353,9 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "DVR Viewer";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "DVR Viewer 需要連線到區域網路內的 DVR／NVR 以觀看即時影像與錄影。";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用說的指定要下載的錄影時段。聲音只在這台裝置上辨識，不會上傳或保存。";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "把下載的錄影儲存到「照片」。";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "把你說的時段轉成文字，用來標示要下載的錄影。全部在這台裝置上處理。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
