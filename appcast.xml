@@ -4,12 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 2.0.1</title>
-      <pubDate>Mon, 21 Dec 2026 13:41:40 GMT</pubDate>
-      <sparkle:version>63</sparkle:version>
-      <sparkle:shortVersionString>2.0.1</sparkle:shortVersionString>
+      <title>DVR Viewer 2.1</title>
+      <pubDate>Tue, 22 Dec 2026 03:22:15 GMT</pubDate>
+      <sparkle:version>68</sparkle:version>
+      <sparkle:shortVersionString>2.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v2.0.1
+      <description sparkle:format="markdown"><![CDATA[v2.1
+
+- **自訂畫面加入 iCloud 同步**：開啟 iCloud 同步後，Mac 上的自訂畫面（名稱、攝影機、排列順序）會和其他 Mac、iPhone、iPad 共用；原本就有的自訂畫面更新後會自動同步，不必重做。每台裝置都要更新到 2.1（iPhone／iPad 版測試中）。
+- 在任一台裝置新增、修改或刪除自訂畫面，其他裝置會跟著變；兩台同時改同一個時，以最後修改的為準。
+- 修正下載錄影途中與 DVR 斷線時，不完整的影片仍顯示下載完成：現在會顯示失敗，不留下只有前半段的檔案。
+
+v2.0.1
 
 - 修正錄影回放的「標記」選單在視窗較窄時變成空白的問題：換成可正常顯示的圖示。
 - 側邊欄的反白會跟著目前選取的攝影機：點畫面格子、換頁、切換 DVR 或切換即時影像／錄影回放時一起更新，不再停在之前點的那支。
@@ -303,11 +309,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.0.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.0.1/DVR-Viewer-2.0.1.dmg" sparkle:edSignature="eZkfm6v5tj3zqQZSwogqN5kVme4q31mkGM8bnSMa+Aq9pURxDrr7FgmtyO7T1UQKlVqhtqvZvEuK4Fpj3P3jBQ==" length="4221778" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1/DVR-Viewer-2.1.dmg" sparkle:edSignature="Aw/hvkETkFU2AdDsDPc+g4t/Bs5HavSPKhiOPI305O+E4Jyo4kTZEmoC6N5fM0qpAQT1+VoMqYeZrchqfGB5Cw==" length="4336871" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: FBUl7hdwEq+0H/4skCTDhkMKhJdAQ35egkXnJq3Ci73DcbTw80jJlUtRzGU9UE4UhSOy26KpcqhwRD5J0B/0AA==
-length: 21750
+edSignature: bnJcDlB/QHEydw+vGXdv0RYtwNMos1xr5AgrXDxz2oW20gPqdiVxebC0tXyZuv7bC0b6gGP+t0aYH2avzzbkAA==
+length: 22346
 -->

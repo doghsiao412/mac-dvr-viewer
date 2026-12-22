@@ -9,11 +9,11 @@
 
 ## 下一版待辦
 
-* **iPhone／iPad 自訂畫面，並以 iCloud 與 Mac 共用（2026-12-22，TestFlight 2.1 build 67 已上傳，未上架，Mac 未發佈；模擬器與模擬 DVR 確認，⏳ 真實 iCloud、實機、實體 DVR 與 Mac 操作未測）**：使用者要求。
+* **iPhone／iPad 自訂畫面，並以 iCloud 與 Mac 共用（2026-12-22，TestFlight 2.1 build 67 已上傳，未上架；Mac 2.1 build 68 已發佈；模擬器與模擬 DVR 確認，⏳ 真實 iCloud、實機與實體 DVR 未測）**：使用者要求。
   * 可把不同 DVR 的攝影機放在同一個畫面，最多 16 支、同一支只能放一次。`CustomViewEditor`：取名、勾選（編號是第幾格）、拖曳排序。清單上有獨立區段，可編輯、刪除、排序；設定的「初始畫面」也能選。
   * 分割數各畫面分開記住，只存在這台裝置。放大後左右滑或點下方小畫面，在這個畫面的攝影機之間切換，可跨 DVR；回放換台時沿用同一播放時間。不含多支同步回放。
   * 資料型別 `CustomView` 移到 `mac/Shared`，Mac 與 iOS 共用。同步：每個畫面一筆（`view.<UUID>`），逐個以最後修改的為準，順序另存；沒有攝影機的畫面不上傳。DVR 去重複時留下別名，讓畫面改指向保留的那台。畫面比 DVR 先同步到時，先略過那幾格並保留資料。
-  * Mac 的同步資料夾仍可用。**Mac 要發佈新版後，使用者的 Mac 才會共用自訂畫面**；發佈時改 README 的「自訂畫面不走 iCloud」。
+  * Mac 的同步資料夾仍可用。**2.1（build 68）發佈 Mac 版**，原有的自訂畫面更新後自動同步，README 已改。以本機真實存檔的副本模擬「2.0.1 → 2.1」：畫面不變、攝影機與順序正確送到 iPhone。
   * 上架前：隱私權政策（中、英）的同步內容要加上「自訂畫面」。現在不改，原因同下方麥克風說明。
 * **監視器清單收起／展開（2026-12-22，TestFlight 2.1 build 67 已上傳，未上架；模擬器確認）**：使用者要求。iPad 與 iPhone Duo 展開時的左側清單，點 DVR 名稱收起頻道，保留「所有畫面」；「⋯」選單有全部收起／展開。只存在這台裝置（`phone.collapsedDevices`）。編輯自訂畫面時也能收起。Mac 原本就有。
 * **加入 DVR 的登入欄（2026-12-22，TestFlight 2.1 build 67 已上傳，未上架；模擬器確認）**：鍵盤「下一個」依序到底、可顯示密碼、位址與帳號直接用英文鍵盤、測試結果顯示在欄位下方；影像服務 Port 移到「進階」。
@@ -67,7 +67,7 @@
   * 合併規則 `DVRKit/SyncMerge`：逐台以最後修改的為準，刪除也會同步；兩台裝置各自加入同一台 DVR（位址、Port、帳號相同）時保留較早的。換 iCloud 帳號、或在另一台按「刪除 iCloud 上的資料」時自動停止同步，本機 DVR 保留。
   * Mac 簽章：iCloud 權限需要描述檔，由 `tools/package-mac.sh` 打包時才加上（`Config/Mac.entitlements`），專案設定不變；除錯版與自行編譯的版本開關會停用。Developer ID 描述檔不限裝置，由 Xcode 自動取得，所以打包的 Mac 要在 Xcode 登入團隊帳號。上傳時螢幕要解鎖，鎖定時 Xcode 讀不到帳號憑證（`Failed to Use Accounts`，-25308）。
   * Mac 與 iPhone 的 Bundle ID 不同，共用 iPhone 的鍵值儲存識別碼與鑰匙圈群組 `P97GT4S4XG.io.github.doghsiao412.dvrviewer`。
-  * 測試版：Mac 公證 DMG 只在本機 `dist/DVR-Viewer-2.0-test.dmg`，iPhone 2.0（60）已上傳 TestFlight。✅ 使用者以兩個測試版實測，Mac 與 iPhone 經 iCloud 同步正常。下次上傳 iPhone／iPad 版或發佈 Mac 版的內部版本號都要大於 67（2.1 build 67 已上傳 TestFlight）。
+  * 測試版：Mac 公證 DMG 只在本機 `dist/DVR-Viewer-2.0-test.dmg`，iPhone 2.0（60）已上傳 TestFlight。✅ 使用者以兩個測試版實測，Mac 與 iPhone 經 iCloud 同步正常。下次上傳 iPhone／iPad 版或發佈 Mac 版的內部版本號都要大於 68（Mac 2.1 build 68 已發佈）。
 * **iPhone 介面：影像放到最大（2026-12-21，TestFlight 1.8 build 57 已上傳）**：
   * 橫向滿版（`CinemaLayout`）：影像用滿整個高度，按鈕移到左右黑邊（避開動態島），時間軸縮成影像底部一條，播放中 4 秒自動收起；取代原本蓋住半個畫面的玻璃面板。沒有黑邊的螢幕（iPhone Duo 外螢幕）按鈕避開鏡頭並自動收起。
   * 直放按「全畫面」會轉成橫向（`PhoneOrientation`），結束時轉回直向；Duo 展開內螢幕維持原本做法。

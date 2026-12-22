@@ -628,5 +628,8 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | iPhone Duo 模擬器：初始畫面為自訂畫面、含一支尚未同步到的 DVR、放大後展開與摺疊停在同一支、清單收起 | 模擬器＋一台模擬 DVR | ✅ |
 | 登入欄：下一個、顯示密碼、錯誤訊息、完整加入 | 模擬器＋模擬 DVR | ✅ |
 | Mac Debug、iOS Release 編譯 | 建置 | ✅ |
-| 真實 iCloud、Mac 介面操作、實機、實體 DVR、編輯模式排序、不同時區 DVR 間的回放切換 | — | ⏳ 未測 |
+| 真實 iCloud、實機、實體 DVR、編輯模式排序、不同時區 DVR 間的回放切換 | — | ⏳ 未測 |
 | iPhone／iPad 版 2.1（67）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`（前兩次因 Mac 螢幕鎖定失敗，解鎖後成功）。⏳ Apple 處理結果、TestFlight 安裝與實機功能未測 |
+| Mac 2.0.1 → 2.1 升級同步：以本機真實存檔的副本（1 個自訂畫面、8 支攝影機）和假的 iCloud 執行 | Mock（真實存檔） | ✅ 畫面與 DVR 不變，另一台裝置收到相同的攝影機與順序 |
+| Mac 版在隔離的家目錄開啟 2.0.1 格式的自訂畫面（兩個，含空格） | 本機執行，無 DVR | ✅ 名稱、分割數、位置不變 |
+| Mac 2.1（68）打包：Developer ID、App 與 DMG 公證、iCloud 權限、從 DMG 開啟 | 建置 | ✅。⏳ 從 2.0.1 以 Sparkle 更新、真實 iCloud 未測 |
