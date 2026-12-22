@@ -1,19 +1,23 @@
 import SwiftUI
 
-/// 「下載項目」的播放器。直放：影像在上、控制與影片資訊在下；橫放或「全畫面」：與回放相同的滿版影像。
+/// 「下載項目」的播放器，操作方式仿照「照片」：影片為主，分享、資訊、刪除在底部，影片資訊按 ⓘ 才出現。
+/// 橫放或「全畫面」：與回放相同的滿版影像。
 struct ClipPlayerView: View {
     let item: DownloadItem
 
     @Environment(DownloadLibrary.self) private var library
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var vSize
+    @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var clip: ClipPlayer?
     @State private var fullScreen = false
     @State private var showControls = true
     @State private var barVisible = true
     @State private var sideSpaceForButtons = true
-    @State private var wide = false
+    @State private var showInfo = false
+    /// 全畫面的 ⓘ 用自己的開關：工具列隱藏後按鈕仍在，共用開關會兩邊同時要彈出而都不出現
+    @State private var showCinemaInfo = false
     @State private var awake = UUID()
     @State private var confirmDelete = false
     @State private var message: String?
@@ -28,31 +32,35 @@ struct ClipPlayerView: View {
                 if let clip { content(clip) } else { Color.black.ignoresSafeArea() }
             }
             .navigationTitle(item.cameraName)
+            .navigationSubtitle(item.start.formatted(.dateTime.month().day().weekday().hour().minute().inZone(item.timeZone)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("關閉", systemImage: "xmark", role: .close) { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("全畫面", systemImage: "arrow.up.left.and.arrow.down.right") { enterFullScreen() }
-                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("全畫面", systemImage: "arrow.up.left.and.arrow.down.right") { enterFullScreen() }
+                    Button("儲存到照片", systemImage: "photo.badge.arrow.down") { Task { message = await PhotoSaver.save(url) } }
+                }
+                ToolbarItem(placement: .bottomBar) {
                     ShareLink(item: url) { Label("分享或存到檔案", systemImage: "square.and.arrow.up") }
-                    Menu {
-                        Button { Task { message = await PhotoSaver.save(url) } } label: { Label("儲存到照片", systemImage: "photo.on.rectangle") }
-                        Divider()
-                        Button(role: .destructive) { confirmDelete = true } label: { Label("刪除", systemImage: "trash") }
-                    } label: {
-                        Label("更多", systemImage: "ellipsis")
-                    }
-                    .confirmationDialog("刪除這段影片？", isPresented: $confirmDelete, titleVisibility: .visible) {
-                        Button("刪除", role: .destructive) {
-                            dismiss()
-                            library.delete([item.id])
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    infoButton($showInfo) { Label("影片資訊", systemImage: showInfo ? "info.circle.fill" : "info.circle") }
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button("刪除", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        .confirmationDialog("刪除這段影片？", isPresented: $confirmDelete, titleVisibility: .visible) {
+                            Button("刪除", role: .destructive) {
+                                dismiss()
+                                library.delete([item.id])
+                            }
+                        } message: {
+                            Text("會從這台裝置刪除，不影響 DVR 裡的錄影。")
                         }
-                    } message: {
-                        Text("會從這台裝置刪除，不影響 DVR 裡的錄影。")
-                    }
                 }
             }
+            .toolbarVisibility(cinema ? .hidden : .automatic, for: .bottomBar)
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
         .onAppear {
@@ -66,6 +74,7 @@ struct ClipPlayerView: View {
             PhoneOrientation.unlock()
             ScreenAwake.set(awake, false)
         }
+        .onChange(of: cinema) { showInfo = false; showCinemaInfo = false }   // 轉向或進出全畫面：收起資訊
         .onChange(of: clip?.playing) { _, on in ScreenAwake.set(awake, on == true) }
     }
 
@@ -85,6 +94,7 @@ struct ClipPlayerView: View {
                 speedMenu(clip).foregroundStyle(.white).cinemaButton()
             } trailingTop: {
                 ShareLink(item: url) { CinemaButtonLabel(title: "分享或存到檔案", systemImage: "square.and.arrow.up") }
+                infoButton($showCinemaInfo) { CinemaButtonLabel(title: "影片資訊", systemImage: "info") }
             } trailingBottom: {
                 Button { clip.setMuted(!clip.muted) } label: {
                     CinemaButtonLabel(title: muteTitle(clip), systemImage: muteIcon(clip))
@@ -106,8 +116,8 @@ struct ClipPlayerView: View {
             }
             .buttonStyle(.plain)
             // 播放中 4 秒沒有操作：收起蓋在影像上的時間軸（與回放相同）
-            .task(id: AutoHide(visible: barVisible, playing: clip.playing, scrubbing: clip.scrubbing, speed: clip.speed, seek: clip.seekCount)) {
-                guard barVisible, clip.playing, !clip.scrubbing, !voiceOver else { return }
+            .task(id: AutoHide(visible: barVisible, playing: clip.playing, scrubbing: clip.scrubbing || showCinemaInfo, speed: clip.speed, seek: clip.seekCount)) {
+                guard barVisible, clip.playing, !clip.scrubbing, !showCinemaInfo, !voiceOver else { return }
                 try? await Task.sleep(for: .seconds(4))
                 guard !Task.isCancelled else { return }
                 withAnimation(.snappy) {
@@ -116,30 +126,32 @@ struct ClipPlayerView: View {
                 }
             }
         } else {
-            // 寬畫面（iPad 橫向、iPhone Duo 內螢幕）：資訊放右側，否則會被影像擠到看不見。
-            // 用 AnyLayout 切換，影像 View 不會重建（重建會讓影像圖層變黑）
-            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-            layout {
-                VStack(spacing: 0) {
-                    video(clip)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .background(.black, ignoresSafeAreaEdges: [])   // 不要把導覽列後面也塗黑
-                        .layoutPriority(1)
-                    controls(clip)
-                        .padding(.horizontal)
-                        .padding(.top, 12)
-                        .frame(maxWidth: 700)
-                }
-                .frame(maxWidth: .infinity)
-                .layoutPriority(1)
-                details
-                    // 只設左邊：右邊由系統避開 iPhone Duo 的右側按鈕欄（自訂會讓卡片伸到按鈕底下）
-                    .contentMargins(.leading, wide ? 16 : nil, for: .scrollContent)
-                    .frame(width: wide ? 320 : nil)
+            VStack(spacing: 0) {
+                video(clip)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .background(.black, ignoresSafeAreaEdges: [])   // 不要把導覽列後面也塗黑
+                    // 資訊從下方滑出時，影像往上移，不被蓋住（與「照片」相同）
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: showInfo && hSize == .compact ? .top : .center)
+                    .animation(.snappy, value: showInfo)
+                controls(clip)
+                    .padding(.horizontal)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: 700)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .onGeometryChange(for: Bool.self) { $0.size.width > 800 && $0.size.width > $0.size.height * 1.2 } action: { wide = $0 }
         }
+    }
+
+    /// 按了才顯示影片資訊。直放：從下方滑出半高；手機橫放與大螢幕：從按鈕彈出，不蓋掉整個影像
+    private func infoButton<L: View>(_ shown: Binding<Bool>, @ViewBuilder label: () -> L) -> some View {
+        Button { shown.wrappedValue.toggle() } label: { label() }
+            .popover(isPresented: shown) {
+                details
+                    .frame(idealWidth: 340, idealHeight: (item.hasAudio ? 340 : 395) + (item.hasGaps ? 90 : 0))
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.visible)
+                    .presentationBackgroundInteraction(.enabled)   // 看資訊時仍可播放、暫停
+                    .presentationCompactAdaptation(horizontal: .sheet, vertical: .popover)
+            }
     }
 
     private func video(_ clip: ClipPlayer, badgeInset: CGFloat = 0) -> some View {
