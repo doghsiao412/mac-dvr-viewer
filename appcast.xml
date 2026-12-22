@@ -5,14 +5,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>DVR Viewer 更新</title>
     <item>
       <title>DVR Viewer 2.1</title>
-      <pubDate>Tue, 22 Dec 2026 03:22:15 GMT</pubDate>
-      <sparkle:version>68</sparkle:version>
+      <pubDate>Tue, 22 Dec 2026 03:42:37 GMT</pubDate>
+      <sparkle:version>69</sparkle:version>
       <sparkle:shortVersionString>2.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description sparkle:format="markdown"><![CDATA[v2.1
 
 - **自訂畫面加入 iCloud 同步**：開啟 iCloud 同步後，Mac 上的自訂畫面（名稱、攝影機、排列順序）會和其他 Mac、iPhone、iPad 共用；原本就有的自訂畫面更新後會自動同步，不必重做。每台裝置都要更新到 2.1（iPhone／iPad 版測試中）。
 - 在任一台裝置新增、修改或刪除自訂畫面，其他裝置會跟著變；兩台同時改同一個時，以最後修改的為準。
+- iCloud 同步新增「立即同步」按鈕：馬上送出這台的變更，並檢查其他裝置的變更。
+- **移除「用資料夾在多台 Mac 之間同步」**（iCloud 雲碟、Google 雲端硬碟、Dropbox）：請改用 iCloud 同步，密碼也會一起同步。這台 Mac 的 DVR 與自訂畫面都會保留。
 - 修正下載錄影途中與 DVR 斷線時，不完整的影片仍顯示下載完成：現在會顯示失敗，不留下只有前半段的檔案。
 
 v2.0.1
@@ -310,10 +312,10 @@ v0.1
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
       <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1/DVR-Viewer-2.1.dmg" sparkle:edSignature="Aw/hvkETkFU2AdDsDPc+g4t/Bs5HavSPKhiOPI305O+E4Jyo4kTZEmoC6N5fM0qpAQT1+VoMqYeZrchqfGB5Cw==" length="4336871" type="application/octet-stream"></enclosure>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1/DVR-Viewer-2.1.dmg" sparkle:edSignature="KnfPxVLViwtaywYcfxcOsicQaQ+PUmZXo5+pMc2hPox7Js00SX90kKgmY/GytuQl8SsWa/j6PfST1dD7azA1DQ==" length="4289762" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: bnJcDlB/QHEydw+vGXdv0RYtwNMos1xr5AgrXDxz2oW20gPqdiVxebC0tXyZuv7bC0b6gGP+t0aYH2avzzbkAA==
-length: 22346
+edSignature: Hj98+DZ6bJst/4eB0qiC3OncICq769ZRZHnWlK+8o6aN5mXNbj2Z/nRFDDrSerJgbuwIg8lgmIm7ry/YlZbvDg==
+length: 22671
 -->

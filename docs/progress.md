@@ -9,7 +9,7 @@
 
 ## 下一版待辦
 
-* **移除 Mac 的資料夾同步、iCloud 加「立即同步」（2026-12-22，2.1 build 69，尚未發佈）**：使用者要求；版本維持 2.1，只加內部版本號（`REPLACE=1 tools/release.sh 2.1 <內部版本號>`）。
+* **移除 Mac 的資料夾同步、iCloud 加「立即同步」（2026-12-22，2.1 build 69，Mac 已發佈，取代 build 68；iPhone／iPad 未上傳）**：使用者要求；版本維持 2.1，只加內部版本號（`REPLACE=1 tools/release.sh 2.1 <內部版本號>`）。
   * 刪除 `SyncManager`。用過資料夾同步、又沒開 iCloud 的人，更新後提醒一次（`AppStore.retireFolderSync`）；雲端硬碟裡的檔案不動。
   * 「立即同步」（Mac、iPhone、iPad 共用）：合併一次，並改寫 iCloud 上的時間戳記 `ping`，其他裝置會收到通知但不回寫。實際傳送由系統安排，App 不能強制，也不知道對方何時收到；按下後停用 5 秒。
   * **Mac 版自動測試要用獨立的 Bundle ID**（`xcodebuild … -derivedDataPath build/DerivedDataTest PRODUCT_BUNDLE_IDENTIFIER=local.dvrviewer.uitest`）：`CFFIXED_USER_HOME` 只隔離檔案，不隔離 `UserDefaults`，用原本的識別碼測試會改到這台 Mac 的真實設定（曾蓋掉自訂畫面，已從快照還原）。
@@ -71,7 +71,7 @@
   * 合併規則 `DVRKit/SyncMerge`：逐台以最後修改的為準，刪除也會同步；兩台裝置各自加入同一台 DVR（位址、Port、帳號相同）時保留較早的。換 iCloud 帳號、或在另一台按「刪除 iCloud 上的資料」時自動停止同步，本機 DVR 保留。
   * Mac 簽章：iCloud 權限需要描述檔，由 `tools/package-mac.sh` 打包時才加上（`Config/Mac.entitlements`），專案設定不變；除錯版與自行編譯的版本開關會停用。Developer ID 描述檔不限裝置，由 Xcode 自動取得，所以打包的 Mac 要在 Xcode 登入團隊帳號。上傳時螢幕要解鎖，鎖定時 Xcode 讀不到帳號憑證（`Failed to Use Accounts`，-25308）。
   * Mac 與 iPhone 的 Bundle ID 不同，共用 iPhone 的鍵值儲存識別碼與鑰匙圈群組 `P97GT4S4XG.io.github.doghsiao412.dvrviewer`。
-  * 測試版：Mac 公證 DMG 只在本機 `dist/DVR-Viewer-2.0-test.dmg`，iPhone 2.0（60）已上傳 TestFlight。✅ 使用者以兩個測試版實測，Mac 與 iPhone 經 iCloud 同步正常。下次上傳 iPhone／iPad 版或發佈 Mac 版的內部版本號都要大於 68（Mac 2.1 build 68 已發佈）。
+  * 測試版：Mac 公證 DMG 只在本機 `dist/DVR-Viewer-2.0-test.dmg`，iPhone 2.0（60）已上傳 TestFlight。✅ 使用者以兩個測試版實測，Mac 與 iPhone 經 iCloud 同步正常。下次上傳 iPhone／iPad 版或發佈 Mac 版的內部版本號都要大於 69（Mac 2.1 build 69 已發佈）。
 * **iPhone 介面：影像放到最大（2026-12-21，TestFlight 1.8 build 57 已上傳）**：
   * 橫向滿版（`CinemaLayout`）：影像用滿整個高度，按鈕移到左右黑邊（避開動態島），時間軸縮成影像底部一條，播放中 4 秒自動收起；取代原本蓋住半個畫面的玻璃面板。沒有黑邊的螢幕（iPhone Duo 外螢幕）按鈕避開鏡頭並自動收起。
   * 直放按「全畫面」會轉成橫向（`PhoneOrientation`），結束時轉回直向；Duo 展開內螢幕維持原本做法。

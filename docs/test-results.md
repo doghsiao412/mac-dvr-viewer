@@ -637,3 +637,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 立即同步按鈕與結果訊息（iPhone 18 Pro 模擬器，未登入 Apple 帳號） | 模擬器 | ✅ 畫面。⏳ 真實 iCloud、Mac 設定頁的按鈕（除錯版沒有 iCloud 權限）未測 |
 | 移除資料夾同步：用過的人提醒一次、已開 iCloud 的不提醒、DVR 保留 | Mac 測試版（獨立 Bundle ID） | ✅ 視窗有出現；截圖截不到內容，⏳ 文字排版未目視 |
 | build 69：`swift test` 81 項、Mac Debug、iPhone Release 編譯 | 建置 | ✅ |
+| Mac 2.1（69）打包：Developer ID、App 與 DMG 公證、iCloud 權限；同一份程式以獨立 Bundle ID 的 Release 版啟動 | 建置 | ✅。⏳ 以 Sparkle 從舊版更新未測 |
