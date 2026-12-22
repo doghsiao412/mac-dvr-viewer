@@ -641,3 +641,4 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | iPhone Duo 外螢幕全畫面回放：控制列不顯示時間、時間軸變寬 | Duo 模擬器＋模擬 DVR | ✅。⏳ 實機未測 |
 | iPhone Duo 展開全畫面：即時、回放（含標示、旋轉、摺疊後退出）、分割畫面 6 與 4 分割、滑動換頁、退出後停在同一頁 | Duo 模擬器＋模擬 DVR | 修正前 ❌ 偏左、按鈕樣式不同。修正後 ✅ 置中，標示與播放時間保留。⏳ 實機、iPad、一般 iPhone 的換頁手感未測 |
 | 「下載項目」播放器：ⓘ 顯示資訊（直放、全畫面、Duo 外螢幕與展開）、影像上移、進出全畫面、刪除確認框 | iPhone 18 Pro 與 Duo 模擬器，自製測試影片 | ✅。⏳ 實機、iPad、儲存到照片與分享（按鈕換位置後）未重測 |
+| iPhone／iPad 版 2.1（70，Duo 全畫面置中、「照片」風格播放器、立即同步）：`swift test` 81 項、上傳 App Store Connect | 建置與上傳 | ✅ `Upload succeeded`，沒有錯誤或警告。⏳ Apple 處理結果、TestFlight 安裝與實機功能未測 |

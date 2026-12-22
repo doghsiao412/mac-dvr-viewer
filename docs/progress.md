@@ -9,16 +9,16 @@
 
 ## 下一版待辦
 
-* **「下載項目」播放器改成「照片」風格（2026-12-22，未上傳 TestFlight；一般 iPhone 與 Duo 模擬器確認，⏳ 實機與 iPad 未測）**：使用者要求——詳細資訊一直顯示很擋畫面。
+* **「下載項目」播放器改成「照片」風格（2026-12-22，TestFlight 2.1 build 70 已上傳，未上架；一般 iPhone 與 Duo 模擬器確認，⏳ 實機與 iPad 未測）**：使用者要求——詳細資訊一直顯示很擋畫面。
   * 影片資訊按 ⓘ 才出現：iPhone 直放從下方滑出半高，影像同時往上移；Duo 展開、iPad 與手機全畫面從按鈕彈出。看資訊時不會自動收起全畫面的控制列。
   * 分享、ⓘ、刪除在底部（Duo 由系統排進右側欄）；「儲存到照片」從「更多」選單移到右上角。標題下方加上日期與時間。
   * 全畫面的 ⓘ 用自己的開關（`showCinemaInfo`）：與工具列共用時，兩邊同時要彈出而都不出現。
-* **iPhone Duo 全畫面置中、版面與其他機型一致（2026-12-22，未上傳 TestFlight；Duo 模擬器＋模擬 DVR 確認，⏳ 實機、iPad 與實體 DVR 未測）**：使用者回報。
+* **iPhone Duo 全畫面置中、版面與其他機型一致（2026-12-22，TestFlight 2.1 build 70 已上傳，未上架；Duo 模擬器＋模擬 DVR 確認，⏳ 實機、iPad 與實體 DVR 未測）**：使用者回報。
   * 外螢幕回放：控制列不再顯示時間，寬度留給時間軸（錄影畫面上已有 DVR 的時間）。其他機型與展開後照舊顯示。
   * 展開後全畫面：影像原本只排在安全區域內，被右側的狀態列欄推偏，按鈕樣式也不同。即時與回放改用和其他機型相同的 `CinemaLayout`（刪除 `controlsBelow` 版面），滿寬置中，四角按鈕與下方控制列對齊。iPad 全畫面也套用同一版面。
   * 分割畫面全畫面同樣置中，「結束全畫面」移到左上角。換頁改為自己排頁面（`pageDrag`）：分頁樣式的 `TabView` 與 `ScrollView` 都會自行避開兩側的欄，無法置中，改變寬度後還會停在兩頁之間。
   * 下載影片播放器的外螢幕控制列仍顯示時間（沒有要求改）。
-* **移除 Mac 的資料夾同步、iCloud 加「立即同步」（2026-12-22，2.1 build 69，Mac 已發佈，取代 build 68；iPhone／iPad 未上傳）**：使用者要求；版本維持 2.1，只加內部版本號（`REPLACE=1 tools/release.sh 2.1 <內部版本號>`）。
+* **移除 Mac 的資料夾同步、iCloud 加「立即同步」（2026-12-22，2.1 build 69，Mac 已發佈，取代 build 68；iPhone／iPad 隨 build 70 上傳 TestFlight）**：使用者要求；版本維持 2.1，只加內部版本號（`REPLACE=1 tools/release.sh 2.1 <內部版本號>`）。
   * 刪除 `SyncManager`。用過資料夾同步、又沒開 iCloud 的人，更新後提醒一次（`AppStore.retireFolderSync`）；雲端硬碟裡的檔案不動。
   * 「立即同步」（Mac、iPhone、iPad 共用）：合併一次，並改寫 iCloud 上的時間戳記 `ping`，其他裝置會收到通知但不回寫。實際傳送由系統安排，App 不能強制，也不知道對方何時收到；按下後停用 5 秒。
   * **Mac 版自動測試要用獨立的 Bundle ID**（`xcodebuild … -derivedDataPath build/DerivedDataTest PRODUCT_BUNDLE_IDENTIFIER=local.dvrviewer.uitest`）：`CFFIXED_USER_HOME` 只隔離檔案，不隔離 `UserDefaults`，用原本的識別碼測試會改到這台 Mac 的真實設定（曾蓋掉自訂畫面，已從快照還原）。
