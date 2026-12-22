@@ -14,6 +14,9 @@ struct PhoneTimeline: View {
     let ranges: [DVRConnection.RecordRange]
     let current: Date?
     var markers: [Date] = []
+    /// 標示的下載段落；只有起點時，終點先跟著紅線
+    var markIn: Date?
+    var markOut: Date?
     @Binding var zoom: Double
     /// 滿版影像用的矮版
     var compact = false
@@ -36,7 +39,8 @@ struct PhoneTimeline: View {
             let secPerPt = span / Double(w)
             ZStack(alignment: .top) {
                 Canvas { ctx, size in
-                    TimelineStyle.draw(ctx, size: size, start: start, span: span, day: day, ranges: ranges, markers: markers)
+                    TimelineStyle.draw(ctx, size: size, start: start, span: span, day: day, ranges: ranges, markers: markers,
+                                       markIn: markIn, markOut: markOut ?? (markIn == nil ? nil : c))
                 }
                 VStack(spacing: 0) {
                     Image(systemName: "arrowtriangle.down.fill").font(.system(size: 10))

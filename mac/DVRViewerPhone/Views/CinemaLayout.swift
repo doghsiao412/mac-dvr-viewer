@@ -4,12 +4,14 @@ import SwiftUI
 ///
 /// 一般 iPhone 橫放時 16:9 的影像左右各剩約 80 pt。瀏海（動態島）在其中一側的正中間，
 /// 所以每側只用上、下兩個角落（各最多兩顆 44 pt 按鈕）。
-/// 沒有足夠黑邊的螢幕（例如 iPhone Duo 外螢幕、比例 16:9 的機型）：按鈕疊在影像邊緣並避開鏡頭（安全區域），由外層幾秒後收起。
+/// 兩側沒有足夠黑邊的螢幕（例如 iPhone Duo）：按鈕疊在影像邊緣並避開鏡頭，由外層幾秒後收起；上下有黑邊時控制列放在影像下方，一直顯示。
 struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, TrailingTop: View, TrailingBottom: View, Bar: View>: View {
     /// 顯示兩側的按鈕
     let showButtons: Bool
     /// 顯示影像底部的控制列（時間軸）
     let showBar: Bool
+    /// 控制列比平常多出的高度（標示段落那一列）
+    var barExtra: CGFloat = 0
     /// 影像上方的小標題（攝影機名稱、日期）：出現幾秒後淡出，不一直蓋在影像上；點一下畫面或換攝影機時再出現
     var title: String?
     /// 兩側有沒有足夠的黑邊放按鈕（由版面量出後回報）
@@ -27,6 +29,11 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
 
     static func sideGap(_ s: CGSize) -> CGFloat { max((s.width - s.height * 16 / 9) / 2, 0) }
     private static var minColumn: CGFloat { 60 }
+    /// iPhone Duo 外螢幕橫放時，鏡頭所在那一側的安全區域是一整欄，但只有一個角落真的被鏡頭佔用
+    private static func hasCamera(_ inset: CGFloat) -> Bool { inset >= minColumn }
+    private static var cameraHeight: CGFloat { 78 }
+    /// 按鈕欄寬：鏡頭欄本身就放得下按鈕，不再往影像裡推
+    private static func column(_ inset: CGFloat) -> CGFloat { hasCamera(inset) ? inset : minColumn + inset }
 
     var body: some View {
         GeometryReader { safe in
@@ -43,12 +50,18 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
             let gap = Self.sideGap(geo.size)
             let roomy = gap >= Self.minColumn
             let edge = roomy ? EdgeInsets() : insets
-            let left = roomy ? gap : Self.minColumn + edge.leading
-            let right = roomy ? gap : Self.minColumn + edge.trailing
-            ZStack {
+            let left = roomy ? gap : Self.column(edge.leading)
+            let right = roomy ? gap : Self.column(edge.trailing)
+            // 黑邊在上下（iPhone Duo）：影像靠上，控制列整排放在影像下方，不蓋住畫面與錄影上的時間
+            // （底部只要避開 Home 橫條，不必留滿安全區域的高度）
+            let floor = min(max(10, edge.bottom), 22)
+            let base = 52 + floor
+            let below = !roomy && Bar.self != EmptyView.self && geo.size.height - geo.size.width * 9 / 16 >= base
+            let videoHeight = below ? max(geo.size.height - base - barExtra, 0) : geo.size.height
+            ZStack(alignment: .top) {
                 Color.black
                 video(left)
-                    .frame(width: geo.size.width, height: geo.size.height)
+                    .frame(width: geo.size.width, height: videoHeight)
                     .contentShape(.rect)
                     .onTapGesture(perform: onTap)
 
@@ -56,30 +69,39 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
                     Text(title)
                         .font(.caption.weight(.semibold))
                         .videoLabelStyle()
-                        .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 10)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
-                if showBar {
+                if below {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        leadingBottom
+                        bar
+                        trailingBottom
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.leading, 20)
+                    .padding(.trailing, Self.hasCamera(edge.trailing) ? edge.trailing : 20)   // 鏡頭在右下角時避開
+                    .padding(.bottom, floor)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                } else if showBar {
                     bar
                         .foregroundStyle(.white)
                         .padding(.top, 26)
                         .padding(.bottom, max(10, edge.bottom))
-                        .padding(.horizontal, 8)
-                        .frame(width: max(geo.size.width - left - right, 0))
+                        .padding(.leading, left + 8)
+                        .padding(.trailing, right + 8)
                         // 內容層的漸層底：不用整片玻璃，影像仍看得到
                         .background(LinearGradient(colors: [.clear, .black.opacity(0.6), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))
-                        .offset(x: (left - right) / 2)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 if showButtons {
                     GlassEffectContainer(spacing: 4) {
                         HStack(spacing: 0) {
-                            side(left, edge, leading: true) { leadingTop } bottom: { leadingBottom }
+                            side(left, edge, leading: true) { leadingTop } bottom: { if !below { leadingBottom } }
                             Spacer(minLength: 0)
-                            side(right, edge, leading: false) { trailingTop } bottom: { trailingBottom }
+                            side(right, edge, leading: false) { trailingTop } bottom: { if !below { trailingBottom } }
                         }
                     }
                     .transition(.opacity)
@@ -110,9 +132,9 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
             Spacer(minLength: 0)
             bottom()
         }
-        .padding(.top, max(14, edge.top))
-        .padding(.bottom, max(14, edge.bottom))
-        .padding(leading ? .leading : .trailing, leading ? edge.leading : edge.trailing)
+        // 鏡頭欄：鏡頭在左邊時位於上方、在右邊時位於下方，按鈕排在同一欄並避開它
+        .padding(.top, leading && Self.hasCamera(edge.leading) ? Self.cameraHeight : max(14, edge.top))
+        .padding(.bottom, !leading && Self.hasCamera(edge.trailing) ? Self.cameraHeight : max(14, edge.bottom))
         .frame(width: width)
     }
 }

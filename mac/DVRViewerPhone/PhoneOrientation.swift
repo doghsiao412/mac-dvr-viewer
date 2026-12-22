@@ -5,28 +5,50 @@ import UIKit
 @MainActor
 enum PhoneOrientation {
     private static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-    fileprivate static var mask: UIInterfaceOrientationMask = isPhone ? .allButUpsideDown : .all
     private static var locked = false
+
+    /// 鎖定橫向只用在手機螢幕；iPhone Duo 展開後內螢幕照常隨裝置旋轉
+    fileprivate static var mask: UIInterfaceOrientationMask {
+        guard isPhone else { return .all }
+        return locked && !unfolded ? .landscape : .allButUpsideDown
+    }
 
     static func lockLandscape() {
         guard isPhone, !locked else { return }
         locked = true
-        apply(mask: .landscape, request: .landscapeRight)
+        refresh(request: .landscapeRight)
     }
 
     static func unlock() {
         guard locked else { return }
         locked = false
-        apply(mask: .allButUpsideDown, request: .portrait)
+        refresh(request: .portrait)
     }
 
-    private static func apply(mask m: UIInterfaceOrientationMask, request: UIInterfaceOrientationMask) {
-        mask = m
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        // iPhone Duo 在全畫面時展開：內螢幕不要求轉向，交給系統決定
-        if let t = scene.keyWindow?.traitCollection, t.horizontalSizeClass == .regular, t.verticalSizeClass == .regular { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: request))
+    /// 全畫面時摺疊／展開：展開就放開旋轉，摺回去再鎖橫向
+    static func foldChanged() {
+        guard locked else { return }
+        refresh(request: .landscape)
+    }
+
+    private static var window: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
+    }
+
+    /// 寬高都充裕（iPhone Duo 展開的內螢幕）
+    private static var unfolded: Bool {
+        guard let t = window?.traitCollection else { return false }
+        return t.horizontalSizeClass == .regular && t.verticalSizeClass == .regular
+    }
+
+    private static func refresh(request: UIInterfaceOrientationMask) {
+        var vc = window?.rootViewController
+        while let c = vc {   // 播放器是蓋在上面的畫面，也要更新
+            c.setNeedsUpdateOfSupportedInterfaceOrientations()
+            vc = c.presentedViewController
+        }
+        guard !unfolded else { return }   // 內螢幕不要求轉向，交給系統決定
+        window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: request))
     }
 }
 

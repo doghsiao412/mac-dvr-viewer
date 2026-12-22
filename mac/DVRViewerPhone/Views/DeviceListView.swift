@@ -19,6 +19,8 @@ struct DeviceListView: View {
     @State private var showSettings = false
     /// 使用者自己收起／打開左側清單
     @State private var columns: NavigationSplitViewVisibility = .all
+    /// 全畫面時展開（iPhone Duo）：系統會自己打開左側清單，重新套用一次「只顯示右側」
+    @State private var unfolding = false
     /// 切換選取後要套用的路徑（選取改變時會清空路徑）
     @State private var pendingPath: [PhoneRoute]?
     /// 「初始畫面」只在開啟 App 時套用一次
@@ -29,7 +31,7 @@ struct DeviceListView: View {
     /// 全畫面，或一般 iPhone 橫放看單一畫面時，只顯示右側
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding {
-            onlyVideo ? .detailOnly : columns
+            onlyVideo && !unfolding ? .detailOnly : columns
         } set: { v in
             // 全畫面、橫放強制只顯示右側時，系統寫回的 .detailOnly 不要記下來（否則結束全畫面後左側不會回來）
             if !onlyVideo { columns = v }
@@ -66,10 +68,15 @@ struct DeviceListView: View {
                 var t = Transaction()
                 t.disablesAnimations = true
                 withTransaction(t) { nav.path = path }
+                nav.keepFullScreen = false
             }
         }
         .onChange(of: split, initial: true) { _, s in
             openStartDevice()
+            if s, onlyVideo {
+                unfolding = true
+                Task { try? await Task.sleep(for: .milliseconds(100)); unfolding = false }
+            }
             // 展開成分欄時右側不要空白：沒選東西就選第一台
             if s, nav.selection == nil, let d = store.devices.first { nav.selection = .grid(d.id) }
             // 摺疊成單欄時，左側選的是單一攝影機：改成「該 DVR 的分割畫面 → 這支攝影機」，
@@ -77,6 +84,7 @@ struct DeviceListView: View {
             if !s, case .camera(let ref) = nav.selection {
                 let current = nav.liveChannel.flatMap { $0.deviceID == ref.deviceID ? $0 : nil } ?? ref
                 pendingPath = [.live(current)] + nav.path
+                nav.keepFullScreen = true   // 換完路徑才恢復
                 nav.selection = .grid(ref.deviceID)
             }
         }

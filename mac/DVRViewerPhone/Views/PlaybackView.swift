@@ -27,6 +27,13 @@ struct PlaybackView: View {
     @State private var loadingEvents = false
     @State private var sheet: SheetKind?
     @State private var showStarted = false
+    /// 標示的下載段落（起點、終點）；有起點就是標示中
+    @State private var markIn: Date?
+    @State private var markOut: Date?
+    /// 摺疊／展開後還原的日期：不是使用者換日期，不清除標示
+    @State private var restoredDay: Date?
+    /// 已開始下載標示的段落：視窗關閉後清除標示
+    @State private var clearMarksOnDismiss = false
     @State private var showControls = true
     /// 旁白開啟時控制列一律顯示（點一下畫面的手勢旁白使用者找不到）
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -100,6 +107,7 @@ struct PlaybackView: View {
         Group {
             if cinema {
                 CinemaLayout(showButtons: showControls || voiceOver, showBar: barVisible || voiceOver,
+                             barExtra: marking ? 48 : 0,
                              title: cinemaTitle, sideSpace: $sideSpaceForButtons) {
                     let show = !barVisible
                     withAnimation(.snappy) { showControls = show; barVisible = show }
@@ -120,27 +128,32 @@ struct PlaybackView: View {
                                           systemImage: controller.audioOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
                     }
                 } bar: {
-                    HStack(spacing: 2) {
-                        skipBack
-                        Button { togglePlay() } label: {
-                            Image(systemName: playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 48, height: 44).contentShape(.rect)
+                    VStack(spacing: 4) {
+                        if marking { markBar }
+                        HStack(spacing: 2) {
+                            skipBack
+                            Button { togglePlay() } label: {
+                                Image(systemName: playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 48, height: 44).contentShape(.rect)
+                            }
+                            .accessibilityLabel(playing ? "暫停" : "播放")
+                            .keyboardShortcut(.space, modifiers: [])
+                            skipForward
+                            PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
+                                          markers: events.filter { $0.source == .log }.map(\.start),
+                                          markIn: markIn, markOut: markOut, zoom: $zoom, compact: true,
+                                          onInteracting: { scrubbing = $0 }) { startOrSeek($0) }
+                                .padding(.horizontal, 6)
+                            timeText(.footnote).lineLimit(1).fixedSize()
+                            markButton
                         }
-                        .accessibilityLabel(playing ? "暫停" : "播放")
-                        .keyboardShortcut(.space, modifiers: [])
-                        skipForward
-                        PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
-                                      markers: events.filter { $0.source == .log }.map(\.start), zoom: $zoom,
-                                      compact: true, onInteracting: { scrubbing = $0 }) { startOrSeek($0) }
-                            .padding(.horizontal, 6)
-                        timeText(.footnote).lineLimit(1).fixedSize()
                     }
                     .disabled(ranges.isEmpty)
                 }
                 .buttonStyle(.plain)
                 // 播放中 4 秒沒有操作：收起蓋在影像上的時間軸（兩側按鈕不擋畫面，留著）
                 .task(id: AutoHide(visible: barVisible, playing: controller.phase == .playing, scrubbing: scrubbing,
-                                   sheet: sheet != nil, action: controller.speed, seek: seekCount)) {
-                    guard barVisible, controller.phase == .playing, !scrubbing, sheet == nil, !voiceOver else { return }
+                                   sheet: sheet != nil, marking: marking, action: controller.speed, seek: seekCount)) {
+                    guard barVisible, controller.phase == .playing, !scrubbing, !marking, sheet == nil, !voiceOver else { return }
                     try? await Task.sleep(for: .seconds(4))
                     guard !Task.isCancelled else { return }
                     withAnimation(.snappy) {
@@ -158,6 +171,7 @@ struct PlaybackView: View {
                         if showControls || voiceOver {
                             VStack(spacing: 6) {
                                 timeline
+                                if marking { markBar }
                                 transport(onGlass: true)
                             }
                             .padding(.horizontal)
@@ -183,6 +197,7 @@ struct PlaybackView: View {
                         .clipShape(.rect(cornerRadius: 12))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     timeline
+                    if marking { markBar.frame(maxWidth: 600) }
                     HStack(spacing: 8) {
                         dayBar.frame(maxWidth: 300)
                         Spacer()
@@ -211,6 +226,7 @@ struct PlaybackView: View {
                         .padding(.horizontal, sideInset)   // 手機直放：影像貼齊左右邊緣
                         .layoutPriority(1)   // 下方清單不可擠壓影像
                     timeline.padding(.horizontal)
+                    if marking { markBar.padding(.horizontal) }
                     transport().padding(.horizontal)
                     HStack(spacing: 0) {
                         dayControls
@@ -230,6 +246,7 @@ struct PlaybackView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onChange(of: controlsBelow) { showControls = true; barVisible = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
         .navigationTitle(device.displayName(channelID))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -244,11 +261,14 @@ struct PlaybackView: View {
                 if !inlineEvents {
                     Button { sheet = .events } label: { Label("事件", systemImage: "list.bullet.rectangle") }
                 }
+                markButton
                 Button { sheet = .export } label: { Label("下載", systemImage: "square.and.arrow.down") }
                     .disabled(ranges.isEmpty)
             }
         }
-        .sheet(item: $sheet) { kind in
+        .sheet(item: $sheet, onDismiss: {
+            if clearMarksOnDismiss { clearMarksOnDismiss = false; withAnimation(.snappy) { clearMarks() } }
+        }) { kind in
             switch kind {
             case .events:
                 EventsSheet(events: events, loading: loadingEvents, current: controller.currentTime, timeZone: tz) { e in
@@ -258,10 +278,13 @@ struct PlaybackView: View {
             case .export:
                 ExportSheet(device: device, channelID: channelID,
                             initialStart: controller.currentTime ?? ranges.first?.start ?? day,
-                            mainStream: useMain) { withAnimation(.snappy) { showStarted = true } }
+                            marked: markedRange, mainStream: useMain) {
+                    withAnimation(.snappy) { showStarted = true }
+                    clearMarksOnDismiss = true
+                }
             }
         }
-        .overlay(alignment: cinema ? .top : .bottom) {
+        .overlay(alignment: landscape ? .top : .bottom) {   // 全畫面時控制列在下方，提示放上面
             if showStarted { startedNotice }
         }
         .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online)) {
@@ -284,8 +307,11 @@ struct PlaybackView: View {
                 channelID = c.channelID
                 if let t = nav.playbackTime {
                     initialResume = t
-                    day = zone.startOfDay(for: t)
+                    let d = zone.startOfDay(for: t)
+                    if d != day { restoredDay = d }
+                    day = d
                     dayZone = zone
+                    (markIn, markOut) = nav.playbackMarks
                 }
             }
         }
@@ -298,6 +324,12 @@ struct PlaybackView: View {
         }
         // Text(_:format:) 的時區取自環境（會蓋過格式本身的設定）：整個回放畫面以 DVR 時區顯示
         .environment(\.timeZone, tz)
+        // 使用者換日期時清除標示；播放跨過午夜不清，段落可以跨日
+        .onChange(of: day) { _, d in
+            if followedDay != d, restoredDay != d { clearMarks() }
+            restoredDay = nil
+        }
+        .onChange(of: [markIn, markOut]) { _, m in nav?.playbackMarks = (m[0], m[1]) }
         .onChange(of: controller.currentTime) { _, t in
             guard let t else { return }
             nav?.playbackTime = t
@@ -342,7 +374,7 @@ struct PlaybackView: View {
         showControls = true
         barVisible = true
         withAnimation(.snappy) { nav?.fullScreen = true }
-        if hSize != .regular { PhoneOrientation.lockLandscape() }
+        PhoneOrientation.lockLandscape()   // iPad 與展開的 Duo 不會真的鎖
     }
 
     private func leaveCinema() {
@@ -444,7 +476,8 @@ struct PlaybackView: View {
 
     private var timeline: some View {
         PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
-                      markers: events.filter { $0.source == .log }.map(\.start), zoom: $zoom) { t in
+                      markers: events.filter { $0.source == .log }.map(\.start),
+                      markIn: markIn, markOut: markOut, zoom: $zoom) { t in
             startOrSeek(t)
         }
     }
@@ -461,6 +494,7 @@ struct PlaybackView: View {
             skipForward
             Spacer()
             audioButton
+            if onGlass { Spacer(); markButton }   // 全畫面沒有導覽列
         }
         .disabled(ranges.isEmpty)
     }
@@ -558,6 +592,47 @@ struct PlaybackView: View {
     private static func speedText(_ s: Double) -> String { s == 0.5 ? "0.5×" : "\(Int(s))×" }
 
     // MARK: - 動作
+
+    private var marking: Bool { markIn != nil }
+
+    private var markedRange: ClosedRange<Date>? {
+        guard let markIn, let markOut else { return nil }
+        return markIn...markOut
+    }
+
+    /// 開始標示：起點先設在目前位置；標示中再按一次取消
+    private var markButton: some View {
+        Button {
+            withAnimation(.snappy) { if marking { clearMarks() } else { setMark(start: true) } }
+        } label: {
+            Label(marking ? "清除標示" : "標示段落", systemImage: "timeline.selection")
+                .labelStyle(.iconOnly)
+                .foregroundStyle(marking ? AnyShapeStyle(TimelineStyle.markColor) : AnyShapeStyle(.primary))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .disabled(ranges.isEmpty || controller.currentTime == nil)
+    }
+
+    private var markBar: some View {
+        MarkBar(markIn: markIn, markOut: markOut, timeZone: tz,
+                onIn: { setMark(start: true) }, onOut: { setMark(start: false) },
+                onJump: { startOrSeek($0, snap: false) },
+                onDownload: { sheet = .export },
+                onClose: { withAnimation(.snappy) { clearMarks() } })
+            .transition(.opacity)
+    }
+
+    /// 把起點或終點設在目前播放的位置。DVR 以秒為單位：起點往前、終點往後對齊整秒，顯示的長度與下載的一致
+    private func setMark(start: Bool) {
+        guard let t = controller.currentTime?.timeIntervalSince1970 else { return }
+        if start { markIn = Date(timeIntervalSince1970: t.rounded(.down)) } else { markOut = Date(timeIntervalSince1970: t.rounded(.up)) }
+        guard let a = markIn, let b = markOut else { return }
+        if b < a { markIn = b; markOut = a }   // 終點在起點之前：對調
+        if a == b { markOut = a.addingTimeInterval(1) }
+    }
+
+    private func clearMarks() { markIn = nil; markOut = nil }
 
     private func shiftDay(_ d: Int) {
         day = zone.day(day, adding: d)
@@ -658,7 +733,7 @@ struct PlaybackView: View {
     }
 
     private struct AutoHide: Hashable {
-        let visible, playing, scrubbing, sheet: Bool
+        let visible, playing, scrubbing, sheet, marking: Bool
         let action: Double
         let seek: Int
     }

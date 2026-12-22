@@ -148,6 +148,7 @@ struct LiveView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onChange(of: controlsBelow) { showControls = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
         .navigationTitle(device.displayName(channelID))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: audioOn, initial: true) { _, on in controller.setAudio(on) }
@@ -212,7 +213,7 @@ struct LiveView: View {
     private func enterFullScreen() {
         showControls = true
         withAnimation(.snappy) { nav?.fullScreen = true }
-        if !splitLayout { PhoneOrientation.lockLandscape() }
+        PhoneOrientation.lockLandscape()   // iPad 與展開的 Duo 不會真的鎖
     }
 
     private func leaveCinema() {

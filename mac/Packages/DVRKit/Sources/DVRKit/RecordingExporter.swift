@@ -80,6 +80,7 @@ public enum RecordingExporter {
         var pending: [SHFLFrame] = []     // 寫檔開始前暫存（自第一個關鍵幀起）
         var firstKeyFT: UInt64?
         var sawAudio = false
+        let began = Date()
         var reachedEnd = false
         var lastSeen = start              // 最後收到的錄影時間
         let span = max(end.timeIntervalSince(start), 1)
@@ -145,7 +146,7 @@ public enum RecordingExporter {
             throw stalled ? ExportError.stalled : ExportError.noData
         }
         // 還沒收完就停住或斷線：不可把前半段當成完成（後面本來就沒有錄影則不算）
-        if !reachedEnd, stalled || dropped, await hasMore(connection, channelId: channelId, after: lastSeen, until: end) {
+        if !reachedEnd, stalled || dropped, await hasMore(connection, channelId: channelId, after: lastSeen, until: checkLimit(end: end, began: began)) {
             w.cancel()
             throw Task.isCancelled ? CancellationError() : stalled ? ExportError.stalled : ExportError.disconnected
         }
@@ -167,6 +168,10 @@ public enum RecordingExporter {
         }
         return isMissing(ranges, after: after, until: until)
     }
+
+    /// 完整性檢查到哪個時間為止。下載到「現在」時 DVR 還在繼續錄，最後送出的一定比查到的少：
+    /// 只要求開始下載前 1 分鐘以前的錄影（1 分鐘也容許 DVR 時鐘與錄影索引的落差）
+    static func checkLimit(end: Date, began: Date) -> Date { min(end, began.addingTimeInterval(-60)) }
 
     /// `after` 到 `until` 之間還有超過 3 秒的錄影
     static func isMissing(_ ranges: [DVRConnection.RecordRange], after: Date, until: Date) -> Bool {

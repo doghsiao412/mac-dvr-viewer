@@ -5,6 +5,8 @@ struct ExportSheet: View {
     let device: DeviceModel
     let channelID: String
     let initialStart: Date
+    /// 時間軸上標示的段落：直接用這個範圍，不再選長度
+    var marked: ClosedRange<Date>?
     let mainStream: Bool
     /// 已加入下載
     let onStart: () -> Void
@@ -26,13 +28,24 @@ struct ExportSheet: View {
             Form {
                 Section {
                     LabeledContent("攝影機", value: device.displayName(channelID))
-                    DatePicker("開始時間", selection: $start, displayedComponents: [.date, .hourAndMinute])
-                        .environment(\.timeZone, tz)   // 以 DVR 時區輸入
-                    Picker("長度", selection: $seconds) {
-                        ForEach(lengths, id: \.self) { Text(Self.lengthText($0)).tag($0) }
+                    if let marked {
+                        LabeledContent("段落", value: "\(Self.time(marked.lowerBound, tz)) – \(Self.time(marked.upperBound, tz))")
+                        LabeledContent("長度", value: DownloadItem.durationText(marked.upperBound.timeIntervalSince(marked.lowerBound)))
+                    } else {
+                        DatePicker("開始時間", selection: $start, displayedComponents: [.date, .hourAndMinute])
+                            .environment(\.timeZone, tz)   // 以 DVR 時區輸入
+                        Picker("長度", selection: $seconds) {
+                            ForEach(lengths, id: \.self) { Text(Self.lengthText($0)).tag($0) }
+                        }
                     }
                 } footer: {
-                    Text("\(start, format: .dateTime.hour().minute().second().inZone(tz)) – \(start.addingTimeInterval(TimeInterval(seconds)), format: .dateTime.hour().minute().second().inZone(tz))")
+                    if let marked {
+                        if marked.upperBound.timeIntervalSince(marked.lowerBound) > 3600 {
+                            Text("段落較長，下載期間請讓 App 留在畫面上。")
+                        }
+                    } else {
+                        Text("\(start, format: .dateTime.hour().minute().second().inZone(tz)) – \(start.addingTimeInterval(TimeInterval(seconds)), format: .dateTime.hour().minute().second().inZone(tz))")
+                    }
                 }
                 Section {
                     Picker("畫質", selection: $highQuality) {
@@ -58,7 +71,7 @@ struct ExportSheet: View {
         .onAppear {
             guard !loaded else { return }   // 畫面重新出現時保留已改的設定
             loaded = true
-            start = initialStart
+            start = marked?.lowerBound ?? initialStart
             highQuality = mainStream
         }
     }
@@ -72,10 +85,14 @@ struct ExportSheet: View {
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         library.add(DownloadItem(
             camera: CameraRef(deviceID: device.id, channelID: channelID), cameraName: name, deviceName: device.config.name,
-            start: start, end: start.addingTimeInterval(TimeInterval(seconds)), utcOffset: tz.secondsFromGMT(for: start),
+            start: start, end: marked?.upperBound ?? start.addingTimeInterval(TimeInterval(seconds)), utcOffset: tz.secondsFromGMT(for: start),
             mainStream: highQuality, includeAudio: includeAudio, fileName: "\(safe)_\(f.string(from: start)).mp4"))
         onStart()
         dismiss()
+    }
+
+    private static func time(_ d: Date, _ tz: TimeZone) -> String {
+        d.formatted(.dateTime.hour().minute().second().inZone(tz))
     }
 
     private static func lengthText(_ s: Int) -> String { s < 60 ? "\(s) 秒" : s == 3600 ? "1 小時" : "\(s / 60) 分鐘" }

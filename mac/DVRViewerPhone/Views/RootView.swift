@@ -5,6 +5,8 @@ struct RootView: View {
     enum Page: Hashable { case cameras, downloads }
 
     @Environment(DownloadLibrary.self) private var library
+    @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
     @State private var page = Page.cameras
     /// 攝影機分頁只顯示影像（全畫面、手機橫放）
     @State private var videoOnly = false
@@ -32,6 +34,7 @@ struct RootView: View {
                 topInset = 0
             }
         }
+        .onChange(of: [hSize, vSize]) { _, _ in PhoneOrientation.foldChanged() }
         .statusBarHidden(videoOnly && page == .cameras)   // 分欄裡的設定傳不到分頁外層
         .environment(\.showDownloads) { page = .downloads }
     }

@@ -18,10 +18,13 @@ final class PhoneNav {
     /// 左側選取
     var selection: WideItem?
     /// 右側從選取項目再推入的畫面（分割畫面 → 單頻道 → 回放）
-    var path: [PhoneRoute] = [] { didSet { if path != oldValue { fullScreen = false } } }
+    var path: [PhoneRoute] = [] { didSet { if path != oldValue, !keepFullScreen { fullScreen = false } } }
     /// 全畫面：隱藏導覽列、狀態列與左側清單，只留影像（換到別的畫面時自動結束；
     /// 分欄時左右滑換攝影機不算換畫面，維持全畫面）
     var fullScreen = false
+
+    /// 摺疊時重排路徑（同一個畫面），不算換畫面
+    @ObservationIgnored var keepFullScreen = false
 
     /// 推入下一個畫面並維持全畫面（例如橫向滿版看即時影像時進入回放）
     func pushKeepingFullScreen(_ route: PhoneRoute) {
@@ -41,6 +44,7 @@ final class PhoneNav {
     var playbackChannel: CameraRef?
     // 回放播到的時間：只在版面改變後重建畫面時讀取，不觸發畫面更新
     @ObservationIgnored var playbackTime: Date?
+    @ObservationIgnored var playbackMarks: (start: Date?, end: Date?) = (nil, nil)
     @ObservationIgnored private var layoutChangedAt: Date?
     @ObservationIgnored private var lastSizeClass: UserInterfaceSizeClass?
 
