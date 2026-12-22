@@ -631,5 +631,9 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | 真實 iCloud、實機、實體 DVR、編輯模式排序、不同時區 DVR 間的回放切換 | — | ⏳ 未測 |
 | iPhone／iPad 版 2.1（67）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`（前兩次因 Mac 螢幕鎖定失敗，解鎖後成功）。⏳ Apple 處理結果、TestFlight 安裝與實機功能未測 |
 | Mac 2.0.1 → 2.1 升級同步：以本機真實存檔的副本（1 個自訂畫面、8 支攝影機）和假的 iCloud 執行 | Mock（真實存檔） | ✅ 畫面與 DVR 不變，另一台裝置收到相同的攝影機與順序 |
-| Mac 版在隔離的家目錄開啟 2.0.1 格式的自訂畫面（兩個，含空格） | 本機執行，無 DVR | ✅ 名稱、分割數、位置不變 |
+| Mac 版開啟 2.0.1 格式的自訂畫面（兩個，含空格） | 本機執行，無 DVR | ✅ 名稱、分割數、位置不變 |
 | Mac 2.1（68）打包：Developer ID、App 與 DMG 公證、iCloud 權限、從 DMG 開啟 | 建置 | ✅。⏳ 從 2.0.1 以 Sparkle 更新、真實 iCloud 未測 |
+| 立即同步：補上 iCloud 缺少的資料、對方收到通知但不回寫、內容不變、關閉同步時無作用；原有同步測試一起重跑 | Mock（假的 iCloud） | ✅ 23 項 |
+| 立即同步按鈕與結果訊息（iPhone 18 Pro 模擬器，未登入 Apple 帳號） | 模擬器 | ✅ 畫面。⏳ 真實 iCloud、Mac 設定頁的按鈕（除錯版沒有 iCloud 權限）未測 |
+| 移除資料夾同步：用過的人提醒一次、已開 iCloud 的不提醒、DVR 保留 | Mac 測試版（獨立 Bundle ID） | ✅ 視窗有出現；截圖截不到內容，⏳ 文字排版未目視 |
+| build 69：`swift test` 81 項、Mac Debug、iPhone Release 編譯 | 建置 | ✅ |

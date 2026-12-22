@@ -3,6 +3,8 @@
 #
 # 用法：SPARKLE_BIN=<Sparkle 發行包>/bin tools/release.sh <版本，例如 0.3> <內部版本號（必須遞增），例如 3>
 #
+# 同一個版本只加內部版本號時，前面加 REPLACE=1：取代 GitHub 上現有的那個版本（換掉檔案與說明、標籤移到新的 commit）。
+#
 # 會先做個資檢查（tools/private-patterns.txt＋通用規則），發現就中斷。
 #
 # 事前準備：
@@ -37,7 +39,8 @@ behind=$(git rev-list --count HEAD..origin/main)
 ahead=$(git rev-list --count origin/main..HEAD)
 (( ahead == 0 )) || echo "⚠️ 本機有 $ahead 個 commit 尚未推送，發佈後會一起推上去"
 if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null || gh release view "v$ver" --repo "$repo" >/dev/null 2>&1; then
-  echo "✖ v$ver 已經存在（可能其他 Mac 已發佈）：請換版本號"; exit 1
+  [[ "${REPLACE:-0}" == 1 ]] || { echo "✖ v$ver 已經存在（可能其他 Mac 已發佈）：請換版本號，或加 REPLACE=1 取代它"; exit 1; }
+  echo "   v$ver 已存在，將以內部版本號 $build 取代"
 fi
 live=$(curl -fsSL "https://github.com/$repo/releases/latest/download/appcast.xml" 2>/dev/null \
   | sed -n 's:.*<sparkle\:version>\([0-9][0-9]*\)</sparkle\:version>.*:\1:p' | head -1)
@@ -107,4 +110,10 @@ awk -v v="v$ver" 'NR==1 && $0==v {on=1; next} /^v[0-9]/ {on=0} on' RELEASE_NOTES
 echo
 echo "完成：$dmg"
 echo "下一步：commit 並推送（含 appcast.xml、RELEASE_NOTES.md），再執行："
+if [[ "${REPLACE:-0}" == 1 ]]; then
+  echo "  gh release upload v$ver $dmg appcast.xml --repo $repo --clobber"
+  echo "  git tag -f v$ver && git push -f origin refs/tags/v$ver"
+  echo "  gh release edit v$ver --repo $repo --notes-file dist/notes-$ver.md"
+  exit 0
+fi
 echo "  gh release create v$ver $dmg appcast.xml --repo $repo --title \"DVR Viewer $ver\" --notes-file dist/notes-$ver.md"

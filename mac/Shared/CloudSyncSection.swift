@@ -4,6 +4,8 @@ import SwiftUI
 struct CloudSyncSection: View {
     let cloud: CloudSync
     @State private var confirmDelete = false
+    /// 剛按過「立即同步」：停用幾秒，連續寫入會被 iCloud 限制
+    @State private var cooling = false
 
     #if os(macOS)
     private static let passwordPath = "「系統設定 → 你的名字 → iCloud → 密碼」"
@@ -19,6 +21,17 @@ struct CloudSyncSection: View {
                 Text("這個版本沒有 iCloud 權限（自行編譯或除錯版）。").font(.footnote).foregroundStyle(.secondary)
             }
             if cloud.enabled {
+                Button("立即同步") {
+                    cloud.syncNow()
+                    cooling = true
+                    Task { try? await Task.sleep(for: .seconds(5)); cooling = false }
+                }
+                .disabled(cooling)
+                if let r = cloud.requested {
+                    Label(r.ok ? "已交給 iCloud 同步（\(r.at.formatted(date: .omitted, time: .standard))），其他裝置通常幾分鐘內收到。" : "目前無法同步，請確認已登入 iCloud。",
+                          systemImage: r.ok ? "checkmark.circle" : "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(r.ok ? Color.secondary : .orange)
+                }
                 if let t = cloud.lastReceived {
                     LabeledContent("上次收到更新") { Text(t, format: .dateTime.month().day().hour().minute()) }
                 }

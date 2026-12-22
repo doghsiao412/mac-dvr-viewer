@@ -1,7 +1,7 @@
 import Foundation
 
 /// 使用者自選攝影機的分割畫面，可以混放不同 DVR。Mac、iPhone、iPad 共用同一種格式，
-/// 經 iCloud（`CloudSync`）或 Mac 的同步資料夾共用。
+/// 經 iCloud（`CloudSync`）共用。
 ///
 /// Mac 是固定位置的格子（可以留空格）；iPhone 依順序排，不留空格。
 struct CustomView: Codable, Identifiable, Equatable {

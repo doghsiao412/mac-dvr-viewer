@@ -9,11 +9,15 @@
 
 ## 下一版待辦
 
+* **移除 Mac 的資料夾同步、iCloud 加「立即同步」（2026-12-22，2.1 build 69，尚未發佈）**：使用者要求；版本維持 2.1，只加內部版本號（`REPLACE=1 tools/release.sh 2.1 <內部版本號>`）。
+  * 刪除 `SyncManager`。用過資料夾同步、又沒開 iCloud 的人，更新後提醒一次（`AppStore.retireFolderSync`）；雲端硬碟裡的檔案不動。
+  * 「立即同步」（Mac、iPhone、iPad 共用）：合併一次，並改寫 iCloud 上的時間戳記 `ping`，其他裝置會收到通知但不回寫。實際傳送由系統安排，App 不能強制，也不知道對方何時收到；按下後停用 5 秒。
+  * **Mac 版自動測試要用獨立的 Bundle ID**（`xcodebuild … -derivedDataPath build/DerivedDataTest PRODUCT_BUNDLE_IDENTIFIER=local.dvrviewer.uitest`）：`CFFIXED_USER_HOME` 只隔離檔案，不隔離 `UserDefaults`，用原本的識別碼測試會改到這台 Mac 的真實設定（曾蓋掉自訂畫面，已從快照還原）。
 * **iPhone／iPad 自訂畫面，並以 iCloud 與 Mac 共用（2026-12-22，TestFlight 2.1 build 67 已上傳，未上架；Mac 2.1 build 68 已發佈；模擬器與模擬 DVR 確認，⏳ 真實 iCloud、實機與實體 DVR 未測）**：使用者要求。
   * 可把不同 DVR 的攝影機放在同一個畫面，最多 16 支、同一支只能放一次。`CustomViewEditor`：取名、勾選（編號是第幾格）、拖曳排序。清單上有獨立區段，可編輯、刪除、排序；設定的「初始畫面」也能選。
   * 分割數各畫面分開記住，只存在這台裝置。放大後左右滑或點下方小畫面，在這個畫面的攝影機之間切換，可跨 DVR；回放換台時沿用同一播放時間。不含多支同步回放。
   * 資料型別 `CustomView` 移到 `mac/Shared`，Mac 與 iOS 共用。同步：每個畫面一筆（`view.<UUID>`），逐個以最後修改的為準，順序另存；沒有攝影機的畫面不上傳。DVR 去重複時留下別名，讓畫面改指向保留的那台。畫面比 DVR 先同步到時，先略過那幾格並保留資料。
-  * Mac 的同步資料夾仍可用。**2.1（build 68）發佈 Mac 版**，原有的自訂畫面更新後自動同步，README 已改。以本機真實存檔的副本模擬「2.0.1 → 2.1」：畫面不變、攝影機與順序正確送到 iPhone。
+  * **2.1（build 68）發佈 Mac 版**，原有的自訂畫面更新後自動同步，README 已改。以本機真實存檔的副本模擬「2.0.1 → 2.1」：畫面不變、攝影機與順序正確送到 iPhone。
   * 上架前：隱私權政策（中、英）的同步內容要加上「自訂畫面」。現在不改，原因同下方麥克風說明。
 * **監視器清單收起／展開（2026-12-22，TestFlight 2.1 build 67 已上傳，未上架；模擬器確認）**：使用者要求。iPad 與 iPhone Duo 展開時的左側清單，點 DVR 名稱收起頻道，保留「所有畫面」；「⋯」選單有全部收起／展開。只存在這台裝置（`phone.collapsedDevices`）。編輯自訂畫面時也能收起。Mac 原本就有。
 * **加入 DVR 的登入欄（2026-12-22，TestFlight 2.1 build 67 已上傳，未上架；模擬器確認）**：鍵盤「下一個」依序到底、可顯示密碼、位址與帳號直接用英文鍵盤、測試結果顯示在欄位下方；影像服務 Port 移到「進階」。

@@ -39,7 +39,7 @@ final class AppStore: CloudSyncStore {
     }
 
     /// 使用者建立的自訂畫面（可新增、移除、命名）
-    var customViews: [CustomView] = [] { didSet { saveUI(); if !loadingUI { sync.localChanged(); cloud.localChanged() } } }
+    var customViews: [CustomView] = [] { didSet { saveUI(); if !loadingUI { cloud.localChanged() } } }
     private(set) var customID: UUID?
     var currentCustom: CustomView? { customViews.first { $0.id == customID } }
 
@@ -239,7 +239,7 @@ final class AppStore: CloudSyncStore {
 
     init() {
         Notifier.shared.activate()
-        defer { sync.attach(self); cloud.attach(self) }
+        defer { cloud.attach(self) }
         devices = DevicePersistence.load().map { makeModel($0) }
         loadUI()
         devices.forEach { $0.start() }
@@ -278,8 +278,7 @@ final class AppStore: CloudSyncStore {
         persistDevices()
     }
 
-    /// keepPassword：其他 Mac 同步過來的移除不刪這台的鑰匙圈密碼。
-    /// 同步檔若被誤覆蓋成空清單，DVR 清單可以從同步檔救回來，密碼刪了就救不回來。
+    /// keepPassword：其他裝置同步過來的移除不刪這台的鑰匙圈密碼（DVR 清單救得回來，密碼刪了就救不回來）
     func remove(_ id: UUID, keepPassword: Bool = false) {
         guard let m = device(id) else { return }
         m.stop()
@@ -298,37 +297,36 @@ final class AppStore: CloudSyncStore {
 
     func persistDevices() {
         DevicePersistence.save(devices.map(\.config))
-        sync.localChanged()
         cloud.localChanged()
     }
 
-    // MARK: - 同步資料夾
+    // MARK: - 同步
 
-    /// 多台 Mac 之間同步 DVR 清單與自訂畫面（不含密碼）
-    let sync = SyncManager()
-
-    /// 用 iCloud 與自己的 iPhone、其他 Mac 同步 DVR 清單、自訂畫面與密碼。可以和同步資料夾同時使用
+    /// 用 iCloud 與自己的 iPhone、iPad、其他 Mac 同步 DVR 清單、自訂畫面與密碼
     let cloud = CloudSync()
 
-    /// 套用 iCloud 同步的結果，並更新同步資料夾
-    func applySynced(_ configs: [UUID: DeviceConfig], order: [UUID]) {
-        let list = Self.ordered(configs, order: order, current: devices.map(\.id))
-        guard list != devices.map(\.config) else { return }
-        applySynced(devices: list, customViews: [])
-        sync.localChanged()
+    /// 2.1（68）以前可以用雲端硬碟資料夾同步，已移除。原本有設定、又沒開 iCloud 同步的人提醒一次
+    var folderSyncRemoved = false
+
+    /// 主視窗出現後才呼叫：畫面第一次顯示時就要求提醒，macOS 會略過
+    func retireFolderSync() {
+        let d = UserDefaults.standard
+        if d.string(forKey: "syncFolderPath") != nil, !cloud.enabled { folderSyncRemoved = true }
+        for k in ["syncFolderPath", "syncMachineID", "syncLastApplied"] { d.removeObject(forKey: k) }
     }
 
-    /// 套用同步資料夾中其他 Mac 的設定（以最後寫入的為準）
-    func applySynced(devices cfgs: [DeviceConfig], customViews cv: [CustomView]) {
-        let ids = Set(cfgs.map(\.id))
-        for m in devices where !ids.contains(m.id) { remove(m.id, keepPassword: true) }   // 其他 Mac 移除的 DVR（保留這台的密碼）
+    /// 套用 iCloud 同步的 DVR 清單
+    func applySynced(_ configs: [UUID: DeviceConfig], order: [UUID]) {
+        let cfgs = Self.ordered(configs, order: order, current: devices.map(\.id))
+        guard cfgs != devices.map(\.config) else { return }
+        for m in devices where configs[m.id] == nil { remove(m.id, keepPassword: true) }   // 其他裝置移除的 DVR（保留這台的密碼）
         var list: [DeviceModel] = []
         for c in cfgs {
             if let m = device(c.id) {
                 if m.config != c { m.apply(c) }
                 list.append(m)
             } else {
-                // 其他 Mac 新增的 DVR：這台沒有密碼，需在「編輯…」輸入一次
+                // 其他裝置新增的 DVR：沒有開 iCloud 鑰匙圈時沒有密碼，需在「編輯…」輸入一次
                 let m = makeModel(c)
                 list.append(m)
                 m.start()
@@ -336,17 +334,6 @@ final class AppStore: CloudSyncStore {
         }
         devices = list
         DevicePersistence.save(devices.map(\.config))
-        cloud.localChanged()   // 來自同步資料夾的變更也送上 iCloud（正在套用 iCloud 時不會重複）
-        if !cv.isEmpty {
-            let valid = Set(devices.map(\.id))
-            customViews = cv.map { v in
-                var v = v
-                if v.slots.count < Self.maxSlots { v.slots += Array(repeating: nil, count: Self.maxSlots - v.slots.count) }
-                v.slots = v.slots.map { r in r.flatMap { valid.contains($0.deviceID) ? $0 : nil } }
-                return v
-            }
-            reloadCustom()
-        }
     }
 
     /// 套用 iCloud 同步的自訂畫面。攝影機的 DVR 可能還沒同步到：照樣保留（畫面上顯示成空格），之後才接得上

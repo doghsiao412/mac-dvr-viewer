@@ -29,7 +29,7 @@ struct ContentView: View {
                         VStack(spacing: 12) {
                             Button("加入 DVR…") { editor = .new }
                                 .buttonStyle(.glassProminent)
-                            // 已在其他 Mac 設定過：直接到設定頁選同步資料夾
+                            // 已在其他裝置設定過：到設定頁開啟 iCloud 同步
                             Button("已在其他裝置設定過？點我設定同步") { openSettings() }
                                 .buttonStyle(.link)
                         }
@@ -40,6 +40,12 @@ struct ContentView: View {
                     case .playback: PlaybackView()
                     }
                 }
+            }
+            .alert("資料夾同步已移除", isPresented: $store.folderSyncRemoved) {
+                Button("打開設定") { openSettings() }
+                Button("以後再說", role: .cancel) {}
+            } message: {
+                Text("請改用 iCloud 同步，密碼與自訂畫面也會一起同步。這台 Mac 的 DVR 與自訂畫面都還在；雲端硬碟裡的「DVR Viewer 設定.json」不再使用，可以自行刪除。")
             }
             .overlay(alignment: .bottom) {
                 if let t = store.toast {
@@ -56,6 +62,7 @@ struct ContentView: View {
         }
         // 關閉視窗後 App 仍在背景執行：重新打開主視窗時從靜音開始，並依設定決定是否回到上次的畫面
         .onAppear { store.mainWindowOpened() }
+        .task { store.retireFolderSync() }
         .background(WindowReader { w in
             guard window !== w else { return }
             window = w

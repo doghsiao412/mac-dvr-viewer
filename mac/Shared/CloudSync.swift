@@ -43,6 +43,8 @@ final class CloudSync {
 
     private(set) var enabled = UserDefaults.standard.bool(forKey: enabledKey)
     private(set) var lastReceived = UserDefaults.standard.object(forKey: receivedKey) as? Date
+    /// 按下「立即同步」的結果（顯示在設定頁，只保留到關閉 App）
+    private(set) var requested: (at: Date, ok: Bool)?
     /// 同步自動停止的原因（顯示在設定頁）
     private(set) var notice: String?
 
@@ -69,7 +71,7 @@ final class CloudSync {
     }
 
     private static let enabledKey = "cloudSync.enabled", enabledAtKey = "cloudSync.enabledAt", receivedKey = "cloudSync.lastReceived"
-    private static let devicePrefix = "device.", orderKey = "order", clearedKey = "clearedAt"
+    private static let devicePrefix = "device.", orderKey = "order", clearedKey = "clearedAt", pingKey = "ping"
     private static let viewPrefix = "view.", viewOrderKey = "viewOrder", aliasPrefix = "alias."
     private static var fileURL: URL { DevicePersistence.url.deletingLastPathComponent().appending(path: "cloud-sync.json") }
 
@@ -150,6 +152,7 @@ final class CloudSync {
         records = [:]
         viewRecords = [:]
         aliases = [:]
+        requested = nil
         try? FileManager.default.removeItem(at: Self.fileURL)
     }
 
@@ -171,6 +174,18 @@ final class CloudSync {
 
     /// 只停止這台裝置的同步；裝置上的 DVR 與 iCloud 裡的資料都保留
     func disable() { end() }
+
+    /// 立即同步：合併一次，並改寫一個時間戳記，讓 iCloud 馬上有東西要送、其他裝置也會收到通知。
+    /// 實際傳送由系統安排，App 無法得知其他裝置何時收到
+    func syncNow() {
+        guard enabled else { return }
+        cloud.set(Date().timeIntervalSince1970, forKey: Self.pingKey)
+        reconcile()
+        guard enabled else { return }   // 其他裝置刪除了 iCloud 資料：合併時已停止
+        let ok = cloud.synchronize()
+        adoptPasswords()
+        requested = (Date(), ok)
+    }
 
     /// 刪除 iCloud 上的設定與密碼，並停止所有裝置的同步（各裝置自己的 DVR 保留）
     func deleteCloudData() {
