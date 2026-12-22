@@ -29,12 +29,15 @@ struct DVRViewerPhoneApp: App {
 @MainActor
 final class PhoneStore: CloudSyncStore {
     private(set) var devices: [DeviceModel] = []
+    /// 自訂畫面。攝影機的 DVR 可能還沒同步到這台裝置：資料保留，顯示時才略過
+    private(set) var customViews: [CustomView] = []
     let sync = CloudSync()
     /// 下載項目（下載中與已下載的錄影）
     let library = DownloadLibrary()
 
     init() {
         devices = DevicePersistence.load().map { makeModel($0) }
+        customViews = CustomViewPersistence.load()
         library.configFor = { [weak self] id in self?.devices.first { $0.id == id }?.config }
         sync.attach(self)
     }
@@ -90,8 +93,57 @@ final class PhoneStore: CloudSyncStore {
         let id = m.id
         sync.deviceDeleted(id)
         Task.detached { KeychainStore.deletePassword(for: id) }
+        customViews = customViews.map { v in var v = v; v.remove(device: id); return v }
+        CustomViewPersistence.save(customViews)
         persist()
     }
+
+    func device(_ id: UUID) -> DeviceModel? { devices.first { $0.id == id } }
+
+    // MARK: - 自訂畫面
+
+    func customView(_ id: UUID?) -> CustomView? { customViews.first { $0.id == id } }
+
+    /// 自訂畫面裡看得到的攝影機（略過這台裝置沒有的 DVR）
+    func cameras(in view: CustomView) -> [CameraRef] {
+        let ids = Set(devices.map(\.id))
+        return view.cameras.filter { ids.contains($0.deviceID) }
+    }
+
+    /// 放大、回放時可以左右切換的攝影機：在自訂畫面裡是那個畫面的攝影機，否則是同一台 DVR 的頻道
+    func siblings(of ref: CameraRef, nav: PhoneNav?) -> [CameraRef] {
+        if let v = customView(nav?.customID) { return cameras(in: v) }
+        return device(ref.deviceID)?.orderedChannels.map { CameraRef(deviceID: ref.deviceID, channelID: $0.id) } ?? []
+    }
+
+    /// 新增，或以相同 ID 更新
+    func save(_ view: CustomView) {
+        if let i = customViews.firstIndex(where: { $0.id == view.id }) { customViews[i] = view } else { customViews.append(view) }
+        persistViews()
+    }
+
+    func deleteCustomView(_ id: UUID) {
+        customViews.removeAll { $0.id == id }
+        persistViews()
+    }
+
+    func moveCustomViews(from: IndexSet, to: Int) {
+        customViews.move(fromOffsets: from, toOffset: to)
+        persistViews()
+    }
+
+    private func persistViews() {
+        CustomViewPersistence.save(customViews)
+        sync.localChanged()
+    }
+
+    func applySynced(customViews list: [CustomView]) {
+        guard list != customViews else { return }
+        customViews = list
+        CustomViewPersistence.save(list)
+    }
+
+    // MARK: - 同步
 
     /// 套用 iCloud 同步的結果
     func applySynced(_ configs: [UUID: DeviceConfig], order: [UUID]) {

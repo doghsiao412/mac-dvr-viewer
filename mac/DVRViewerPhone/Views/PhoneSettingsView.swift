@@ -6,11 +6,11 @@ enum PhoneSettings {
     static let advancedFeatures = "phone.advancedFeatures"
     /// 進階功能：分割畫面改用流暢的子串流
     static let gridSubStream = "phone.gridSubStream"
-    /// 進階功能：開啟 App 時直接進入的 DVR（設備 ID）；空字串＝DVR 選擇器。只存在這台裝置，不同步
+    /// 進階功能：開啟 App 時直接進入的 DVR 或自訂畫面（ID）；空字串＝DVR 選擇器。只存在這台裝置，不同步
     static let startDevice = "phone.startDevice"
 
-    /// 開啟 App 時要直接進入的 DVR；沒有設定、或進階功能沒開時為 nil
-    static var startDeviceID: UUID? {
+    /// 開啟 App 時要直接進入的 DVR 或自訂畫面；沒有設定、或進階功能沒開時為 nil
+    static var startID: UUID? {
         let d = UserDefaults.standard
         guard d.bool(forKey: advancedFeatures) else { return nil }
         return d.string(forKey: startDevice).flatMap(UUID.init(uuidString:))
@@ -43,13 +43,18 @@ struct PhoneSettingsView: View {
                     }
                     Section {
                         Picker("初始畫面", selection: Binding(
-                            get: { store.devices.contains { $0.id.uuidString == startDevice } ? startDevice : "" },   // 已刪除的 DVR 視為選擇器
+                            get: { (store.devices.map(\.id) + store.customViews.map(\.id)).contains { $0.uuidString == startDevice } ? startDevice : "" },   // 已刪除的視為選擇器
                             set: { startDevice = $0 })) {
                             Text("DVR 選擇器").tag("")
                             ForEach(store.devices) { Text($0.config.name).tag($0.id.uuidString) }
+                            if !store.customViews.isEmpty {
+                                Section("自訂畫面") {
+                                    ForEach(store.customViews) { Text($0.name).tag($0.id.uuidString) }
+                                }
+                            }
                         }
                     } footer: {
-                        Text("開啟 App 時先顯示 DVR 選擇器，或直接進入選定的 DVR。只套用在這台裝置；那台 DVR 被刪除時會回到選擇器。")
+                        Text("開啟 App 時先顯示 DVR 選擇器，或直接進入選定的 DVR、自訂畫面。只套用在這台裝置；選定的項目被刪除時會回到選擇器。")
                     }
                 }
                 CloudSyncSection(cloud: store.sync)

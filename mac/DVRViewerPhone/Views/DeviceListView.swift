@@ -16,7 +16,11 @@ struct DeviceListView: View {
     @State private var editor: EditorTarget?
     @State private var editMode: EditMode = .inactive
     @State private var removing: DeviceModel?
+    @State private var viewEditor: CustomView?
+    @State private var removingView: CustomView?
     @State private var showSettings = false
+    /// 分欄時收起頻道的 DVR（ID 以逗號分隔；只存在這台裝置）
+    @AppStorage("phone.collapsedDevices") private var collapsedIDs = ""
     /// 使用者自己收起／打開左側清單
     @State private var columns: NavigationSplitViewVisibility = .all
     /// 全畫面時展開（iPhone Duo）：系統會自己打開左側清單，重新套用一次「只顯示右側」
@@ -93,10 +97,24 @@ struct DeviceListView: View {
             let current: UUID? = switch nav.selection {
             case .grid(let id): id
             case .camera(let ref): ref.deviceID
-            case nil: nil
+            case .custom, nil: nil
             }
             if let current, !ids.contains(current) { nav.selection = split ? ids.first.map { .grid($0) } : nil }
             if ids.isEmpty { editMode = .inactive }
+        }
+        .onChange(of: store.customViews.map(\.id)) { _, ids in
+            // 正在看的自訂畫面被刪除（可能是其他裝置刪的）
+            if let id = nav.customID, !ids.contains(id) { nav.selection = split ? store.devices.first.map { .grid($0.id) } : nil }
+        }
+        .sheet(item: $viewEditor) { v in
+            CustomViewEditor(view: v) { if store.customView(v.id) == nil { nav.selection = .custom($0.id) } }
+        }
+        .alert("刪除「\(removingView?.name ?? "")」？", isPresented: Binding(get: { removingView != nil }, set: { if !$0 { removingView = nil } }),
+               presenting: removingView) { v in
+            Button("刪除", role: .destructive) { store.deleteCustomView(v.id) }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text(store.sync.enabled ? "會從所有開啟 iCloud 同步的裝置刪除這個畫面，不會影響 DVR 或錄影。" : "只會刪除這個畫面，不會影響 DVR 或錄影。")
         }
         .sheet(item: $editor) { target in
             DeviceEditorView(target: target)
@@ -110,11 +128,12 @@ struct DeviceListView: View {
         }
     }
 
-    /// 設定了「初始畫面」：開啟 App 時直接進入那台 DVR 的分割畫面（單欄時按返回可回到 DVR 清單）
+    /// 設定了「初始畫面」：開啟 App 時直接進入那台 DVR 或自訂畫面（單欄時按返回可回到 DVR 清單）
     private func openStartDevice() {
         guard !appliedStart else { return }
         appliedStart = true
-        if let id = PhoneSettings.startDeviceID, device(id) != nil { nav.selection = .grid(id) }
+        guard let id = PhoneSettings.startID else { return }
+        if device(id) != nil { nav.selection = .grid(id) } else if store.customView(id) != nil { nav.selection = .custom(id) }
     }
 
     private func open(_ item: WideItem, path p: [PhoneRoute]) {
@@ -127,6 +146,8 @@ struct DeviceListView: View {
 
     private var sidebar: some View {
         List(selection: $nav.selection) {
+            // 有自訂畫面時放最上面（分欄時 DVR 的頻道很多，放下面會找不到）；還沒有時，新增的按鈕放在最後
+            if !store.customViews.isEmpty { customSection }
             if split {
                 ForEach(store.devices) { dev in
                     Section {
@@ -148,39 +169,47 @@ struct DeviceListView: View {
                             }
                             .selectionDisabled()
                         }
-                        ForEach(dev.orderedChannels, id: \.id) { ch in
-                            channelRow(dev, ch)
+                        // 收起時仍留「所有畫面」與連線狀態，不用展開就能看這台
+                        if !collapsed.contains(dev.id) {
+                            ForEach(dev.orderedChannels, id: \.id) { ch in
+                                channelRow(dev, ch)
+                            }
                         }
                     } header: {
                         deviceHeader(dev)
                     }
                 }
             } else {
-                ForEach(store.devices) { device in
-                    if editMode.isEditing {
-                        // 編輯模式：點一下打開設定
-                        Button { editor = .edit(device.config) } label: {
-                            HStack {
-                                DeviceRow(device: device)
-                                Spacer()
-                                Image(systemName: "pencil").foregroundStyle(.secondary)
+                Section {
+                    ForEach(store.devices) { device in
+                        if editMode.isEditing {
+                            // 編輯模式：點一下打開設定
+                            Button { editor = .edit(device.config) } label: {
+                                HStack {
+                                    DeviceRow(device: device)
+                                    Spacer()
+                                    Image(systemName: "pencil").foregroundStyle(.secondary)
+                                }
+                                .contentShape(.rect)
                             }
-                            .contentShape(.rect)
+                            .buttonStyle(.plain)
+                            .selectionDisabled()
+                        } else {
+                            DeviceRow(device: device)
+                                .tag(WideItem.grid(device.id))
+                                .swipeActions {
+                                    Button("刪除", role: .destructive) { store.delete(device) }
+                                    Button("編輯") { editor = .edit(device.config) }.tint(.blue)
+                                }
                         }
-                        .buttonStyle(.plain)
-                        .selectionDisabled()
-                    } else {
-                        DeviceRow(device: device)
-                            .tag(WideItem.grid(device.id))
-                            .swipeActions {
-                                Button("刪除", role: .destructive) { store.delete(device) }
-                                Button("編輯") { editor = .edit(device.config) }.tint(.blue)
-                            }
                     }
+                    .onMove { store.move(from: $0, to: $1) }
+                    .onDelete { idx in idx.map { store.devices[$0] }.forEach(store.delete) }
+                } header: {
+                    if !store.customViews.isEmpty { Text("DVR") }
                 }
-                .onMove { store.move(from: $0, to: $1) }
-                .onDelete { idx in idx.map { store.devices[$0] }.forEach(store.delete) }
             }
+            if store.customViews.isEmpty, !store.devices.isEmpty { Section { addViewButton } }
         }
         .modifier(PhoneListStyle(split: split))
         .environment(\.editMode, $editMode)
@@ -211,6 +240,48 @@ struct DeviceListView: View {
                 }
             }
         }
+    }
+
+    // MARK: 自訂畫面
+
+    private var customSection: some View {
+        Section("自訂畫面") {
+            ForEach(store.customViews) { v in
+                if editMode.isEditing {
+                    Button { viewEditor = v } label: {
+                        HStack {
+                            CustomViewRow(view: v, compact: split)
+                            Spacer()
+                            Image(systemName: "pencil").foregroundStyle(.secondary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .selectionDisabled()
+                } else {
+                    CustomViewRow(view: v, compact: split)
+                        .tag(WideItem.custom(v.id))
+                        .swipeActions {
+                            Button("刪除", role: .destructive) { store.deleteCustomView(v.id) }
+                            Button("編輯") { viewEditor = v }.tint(.blue)
+                        }
+                        .contextMenu {
+                            Button { viewEditor = v } label: { Label("編輯", systemImage: "pencil") }
+                            Button(role: .destructive) { removingView = v } label: { Label("刪除", systemImage: "trash") }
+                        }
+                }
+            }
+            .onMove { store.moveCustomViews(from: $0, to: $1) }
+            .onDelete { idx in idx.map { store.customViews[$0].id }.forEach(store.deleteCustomView) }
+            if !editMode.isEditing { addViewButton }
+        }
+    }
+
+    private var addViewButton: some View {
+        Button { viewEditor = CustomView(name: "") } label: {
+            Label("新增自訂畫面", systemImage: "plus.square.on.square")
+        }
+        .selectionDisabled()
     }
 
     private func channelRow(_ dev: DeviceModel, _ ch: DVRChannel) -> some View {
@@ -249,12 +320,18 @@ struct DeviceListView: View {
         }
     }
 
+    private var collapsed: Set<UUID> {
+        get { Set(collapsedIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) }) }
+        nonmutating set { collapsedIDs = newValue.map(\.uuidString).sorted().joined(separator: ",") }
+    }
+
     private func deviceHeader(_ dev: DeviceModel) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(statusColor(dev.status)).frame(width: 8, height: 8)
-                .accessibilityHidden(true)
-            Text(dev.config.name)
-            Spacer()
+            CollapseButton(title: dev.config.name, expanded: !collapsed.contains(dev.id)) {
+                withAnimation(.snappy) { collapsed.formSymmetricDifference([dev.id]) }
+            } icon: {
+                Circle().fill(statusColor(dev.status)).frame(width: 8, height: 8)
+            }
             if dev.status == .online {
                 Text("\(dev.online.count)/\(dev.channels.count)")
                     .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
@@ -263,6 +340,14 @@ struct DeviceListView: View {
             Menu {
                 Button { editor = .edit(dev.config) } label: { Label("編輯", systemImage: "pencil") }
                 Button { dev.reconnect(retryLogin: true) } label: { Label("重新連線", systemImage: "arrow.clockwise") }
+                if store.devices.count > 1 {
+                    Divider()
+                    let ids = Set(store.devices.map(\.id))
+                    Button { withAnimation(.snappy) { collapsed = ids } } label: { Label("全部收起", systemImage: "chevron.up.2") }
+                        .disabled(ids.isSubset(of: collapsed))
+                    Button { withAnimation(.snappy) { collapsed = [] } } label: { Label("全部展開", systemImage: "chevron.down.2") }
+                        .disabled(ids.isDisjoint(with: collapsed))
+                }
                 Divider()
                 Button(role: .destructive) { removing = dev } label: { Label("刪除", systemImage: "trash") }
             } label: {
@@ -288,14 +373,18 @@ struct DeviceListView: View {
         switch nav.selection {
         case .grid(let id):
             if let dev = device(id) {
-                ChannelGridView(device: dev).id(id)
+                ChannelGridView(source: .device(dev)).id(id)
             }
         case .camera(let ref):
             if let dev = device(ref.deviceID) {
                 // 左右滑切換攝影機時，左側選取跟著移動
                 LiveView(device: dev, channelID: ref.channelID,
-                         onChannelChange: { nav.selection = .camera(CameraRef(deviceID: ref.deviceID, channelID: $0)) })
+                         onChange: { nav.selection = .camera($0) })
                     .id(ref)
+            }
+        case .custom(let id):
+            if let v = store.customView(id) {
+                ChannelGridView(source: .custom(v)).id(id)
             }
         case nil:
             ContentUnavailableView("選擇左側的 DVR 或攝影機", systemImage: "sidebar.left")
@@ -319,7 +408,7 @@ struct PhoneDestination: View {
     var body: some View {
         switch route {
         case .device(let id):
-            if let device = device(id) { ChannelGridView(device: device) }
+            if let device = device(id) { ChannelGridView(source: .device(device)) }
         case .live(let ref):
             if let device = device(ref.deviceID) { LiveView(device: device, channelID: ref.channelID) }
         case .playback(let ref):
@@ -328,6 +417,61 @@ struct PhoneDestination: View {
     }
 
     private func device(_ id: UUID) -> DeviceModel? { store.devices.first { $0.id == id } }
+}
+
+/// 清單區段的標題：點一下收起／展開
+struct CollapseButton<Icon: View>: View {
+    let title: String
+    let expanded: Bool
+    let action: () -> Void
+    @ViewBuilder var icon: Icon
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                icon.accessibilityHidden(true)
+                Text(title)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 32)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(expanded ? "已展開" : "已收起")
+    }
+}
+
+/// 清單上的自訂畫面。分欄的側邊欄只顯示名稱，和攝影機的列高一致
+private struct CustomViewRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title2) private var iconWidth: CGFloat = 32
+    let view: CustomView
+    let compact: Bool
+
+    var body: some View {
+        if compact {
+            Label(view.name, systemImage: "rectangle.3.group")
+        } else {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                Image(systemName: "rectangle.3.group")
+                    .font(.title2).foregroundStyle(.secondary)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(view.name).font(.headline)
+                    Text("\(view.cameras.count) 支攝影機").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
+        }
+    }
 }
 
 private struct DeviceRow: View {

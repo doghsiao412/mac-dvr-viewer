@@ -9,21 +9,55 @@ enum PhoneRoute: Hashable {
     case playback(CameraRef)
 }
 
-/// 一台 DVR 的分割即時影像：左右滑動換頁，點一下放大，長按可進入錄影回放。
+/// 分割畫面的內容
+enum GridSource {
+    /// 一台 DVR 的所有頻道（略過空頻道）
+    case device(DeviceModel)
+    /// 使用者自選的攝影機
+    case custom(CustomView)
+}
+
+/// 一台 DVR 或自訂畫面的分割即時影像：左右滑動換頁，點一下放大，長按可進入錄影回放。
 /// 分割數預設依螢幕大小自動決定（格子寬度至少約 180 pt 時盡量多放），也可手動選擇。
 /// 只有目前這一頁、且畫面在最上層時才連線，避免浪費頻寬與 DVR 連線數。
 struct ChannelGridView: View {
-    let device: DeviceModel
+    let source: GridSource
+    @Environment(PhoneStore.self) private var store
     @State private var page = 0
+    @State private var editing: CustomView?
     @State private var visible = false
     @State private var gridSize: CGSize = .zero
     /// 0 = 自動；其他為每頁格數
-    @AppStorage("phone.grid.capacity") private var capacity = 0
+    @AppStorage private var capacity: Int
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.phoneNav) private var nav
     /// 全畫面：隱藏導覽列、狀態列（分欄時也收起左側清單），右上角留一個結束按鈕
     private var fullScreen: Bool { nav?.fullScreen ?? false }
+
+    init(source: GridSource) {
+        self.source = source
+        // 自訂畫面各自記住分割數（只存在這台裝置：螢幕大小不同，不同步）
+        let key = if case .custom(let v) = source { "phone.grid.capacity.\(v.id.uuidString)" } else { "phone.grid.capacity" }
+        _capacity = AppStorage(wrappedValue: 0, key)
+    }
+
+    private var cameras: [CameraRef] {
+        switch source {
+        case .device(let d): d.videoChannels.map { CameraRef(deviceID: d.id, channelID: $0.id) }
+        case .custom(let v): store.cameras(in: v)
+        }
+    }
+    /// 有內容可以顯示（DVR 還沒連上、自訂畫面沒有攝影機時為 false）
+    private var hasContent: Bool {
+        if case .device(let d) = source { !d.channels.isEmpty } else { !cameras.isEmpty }
+    }
+    private var title: String {
+        switch source {
+        case .device(let d): d.config.name
+        case .custom(let v): v.name
+        }
+    }
 
     private static let spacing: CGFloat = 4
     /// 不顯示底部頁碼點（右上角已有「1／2」），空間全部給畫面
@@ -32,22 +66,23 @@ struct ChannelGridView: View {
 
     var body: some View {
         Group {
-            if device.channels.isEmpty {
+            if !hasContent {
                 emptyState
             } else {
                 Group {
-                    let chs = device.videoChannels   // 略過空頻道（沒接攝影機）
+                    let chs = cameras
+                    let mixed = Set(chs.map(\.deviceID)).count > 1   // 混放多台 DVR：名稱前加上 DVR
                     let area = CGSize(width: gridSize.width - 8, height: gridSize.height)
                     // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
                     let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
                     let per = g.cols * g.rows
                     // 自動分割、直放、一頁放得下：高度有剩時把前幾支攝影機放大成整列
-                    let mosaic = capacity == 0 && chs.count <= per ? Self.mosaic(for: area, count: chs.count) : nil
+                    let mosaic = capacity == 0 && chs.count <= per ? Self.mosaic(for: area, count: chs.count) ?? Self.uneven(for: area, count: chs.count, than: g) : nil
                     let rows = mosaic ?? Array(repeating: g.cols, count: g.rows)
                     let pages = stride(from: 0, to: chs.count, by: per).map { Array(chs[$0..<min($0 + per, chs.count)]) }
                     TabView(selection: $page) {
                         ForEach(Array(pages.enumerated()), id: \.offset) { i, list in
-                            GridPage(device: device, channels: list, rows: rows,
+                            GridPage(cameras: list, showsDevice: mixed, rows: rows,
                                      active: visible && page == i && scenePhase != .background)
                                 .padding(.horizontal, 4)
                                 .padding(.bottom, pages.count > 1 ? Self.dotsHeight : 0)
@@ -80,7 +115,7 @@ struct ChannelGridView: View {
             }
         }
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
-        .navigationTitle(device.config.name)
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .statusBarHidden(fullScreen)
@@ -89,7 +124,7 @@ struct ChannelGridView: View {
             withAnimation(.snappy) { nav?.fullScreen = false }
         }
         .toolbar {
-            if !device.channels.isEmpty {
+            if hasContent {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { withAnimation(.snappy) { nav?.fullScreen = true } } label: {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
@@ -98,6 +133,10 @@ struct ChannelGridView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if case .custom(let v) = source {
+                        Button { editing = v } label: { Label("編輯自訂畫面", systemImage: "pencil") }
+                        Divider()
+                    }
                     Picker("分割", selection: $capacity) {
                         Text("自動（依螢幕大小）").tag(0)
                         ForEach(Self.capacities, id: \.self) { n in
@@ -105,10 +144,15 @@ struct ChannelGridView: View {
                         }
                     }
                 } label: {
-                    Label("分割", systemImage: "square.grid.2x2")
+                    if case .custom = source {
+                        Label("選項", systemImage: "ellipsis")
+                    } else {
+                        Label("分割", systemImage: "square.grid.2x2")
+                    }
                 }
             }
         }
+        .sheet(item: $editing) { CustomViewEditor(view: $0) }
         .onAppear { visible = true }
         .onDisappear { visible = false }
     }
@@ -125,6 +169,25 @@ struct ChannelGridView: View {
             if height <= size.height { return Array(repeating: 1, count: single) + Array(repeating: 2, count: double) }
         }
         return nil
+    }
+
+    /// 橫向、數量除不盡時（3、5、7 支…）：第一列放少一點、放大，例如 3 支「上一下二」，不要排成一長條。
+    /// 最小的那格不比平均分割小才採用，否則回傳 nil
+    static func uneven(for size: CGSize, count n: Int, than g: (cols: Int, rows: Int)) -> [Int]? {
+        guard n > 2, size.width > 0, size.height > 0 else { return nil }
+        // 最多格的那一列決定最小格的寬度（與 GridPage 的縮放相同）
+        func smallest(_ rows: [Int]) -> CGFloat {
+            let widths = rows.map { (size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }
+            let scale = min(1, (size.height - spacing * CGFloat(rows.count - 1)) / (widths.reduce(0, +) * 9 / 16))
+            return (widths.min() ?? 0) * scale
+        }
+        var best: (rows: [Int], w: CGFloat)?
+        for c in 2..<min(n, 6) where n % c != 0 {
+            let rows = [n % c] + Array(repeating: c, count: n / c)
+            let w = smallest(rows)
+            if w >= max(smallest(Array(repeating: g.cols, count: g.rows)), best?.w ?? 0) { best = (rows, w) }
+        }
+        return best?.rows
     }
 
     /// 決定欄數與列數：
@@ -162,6 +225,21 @@ struct ChannelGridView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
+        switch source {
+        case .device(let d):
+            deviceState(d)
+        case .custom(let v):
+            ContentUnavailableView {
+                Label("沒有攝影機", systemImage: "square.grid.2x2")
+            } description: {
+                Text("選擇要放在「\(v.name)」的攝影機。")
+            } actions: {
+                Button("選擇攝影機") { editing = v }.buttonStyle(.glassProminent)
+            }
+        }
+    }
+
+    @ViewBuilder private func deviceState(_ device: DeviceModel) -> some View {
         switch device.status {
         case .online:
             ContentUnavailableView("沒有頻道", systemImage: "video.slash")
@@ -181,8 +259,9 @@ struct ChannelGridView: View {
 
 /// 一頁的格子：rows 為每列的格數，各列都用滿寬度（16:9），超出高度時整體等比縮小
 private struct GridPage: View {
-    let device: DeviceModel
-    let channels: [DVRChannel]
+    @Environment(PhoneStore.self) private var store
+    let cameras: [CameraRef]
+    let showsDevice: Bool
     let rows: [Int]
     let active: Bool
 
@@ -198,11 +277,11 @@ private struct GridPage: View {
                     HStack(spacing: spacing) {
                         ForEach(0..<rows[row], id: \.self) { col in
                             let i = first + col
-                            if i < channels.count {
-                                // 以頻道 ID 識別格子：版面改變（例如摺疊／展開）後，同一位置換成別的頻道時重建播放器，
+                            if i < cameras.count, let device = store.device(cameras[i].deviceID) {
+                                // 以攝影機識別格子：版面改變（例如摺疊／展開）後，同一位置換成別的頻道時重建播放器，
                                 // 否則會留著前一個頻道的影像、只換名稱
-                                GridTile(device: device, channel: channels[i], active: active)
-                                    .id(channels[i].id)
+                                GridTile(device: device, channelID: cameras[i].channelID, active: active, showsDevice: showsDevice)
+                                    .id(cameras[i])
                                     .frame(width: w, height: h)
                             } else {
                                 RoundedRectangle(cornerRadius: 8).fill(.quaternary).frame(width: w, height: h)
@@ -218,8 +297,10 @@ private struct GridPage: View {
 
 struct GridTile: View {
     let device: DeviceModel
-    let channel: DVRChannel
+    let channelID: String
     let active: Bool
+    /// 名稱前加上 DVR（自訂畫面混放多台 DVR 時）
+    var showsDevice = false
     /// 固定用子串流（iPad 主畫面下方的小畫面）
     var preferSubStream = false
     /// 點一下的動作；沒有設定時進入單一攝影機畫面
@@ -228,8 +309,13 @@ struct GridTile: View {
     @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
     @AppStorage(PhoneSettings.gridSubStream) private var gridSubStream = false
 
-    private var ref: CameraRef { CameraRef(deviceID: device.id, channelID: channel.id) }
-    private var online: Bool { device.isOnline(channel.id) }
+    private var ref: CameraRef { CameraRef(deviceID: device.id, channelID: channelID) }
+    private var online: Bool { device.isOnline(channelID) }
+    private var label: String {
+        // 還沒連上過、也沒取別名：不知道頻道名稱，只標是哪台 DVR
+        if device.channels.isEmpty, device.config.channelAliases[channelID] == nil { return device.config.name }
+        return (showsDevice ? "\(device.config.name)・" : "") + device.displayName(channelID)
+    }
     private var useMain: Bool { !preferSubStream && !(advanced && gridSubStream) }
 
     var body: some View {
@@ -246,20 +332,20 @@ struct GridTile: View {
             NavigationLink(value: PhoneRoute.live(ref)) { Label("放大觀看", systemImage: "arrow.up.left.and.arrow.down.right") }
             NavigationLink(value: PhoneRoute.playback(ref)) { Label("錄影回放", systemImage: "clock.arrow.circlepath") }
         }
-        .task(id: Key(channelID: channel.id, active: active && online, ready: device.webStreaming != nil,
+        .task(id: Key(channelID: channelID, active: active && online, ready: device.webStreaming != nil,
                       conn: ObjectIdentifier(device.connection), main: useMain)) {
             guard active, online, device.webStreaming != nil else { return }
-            await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channel.id,
+            await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channelID,
                                                mainStream: useMain) { controller = $0 }
         }
-        .reportsEmptyChannel(controller, device: device, channelID: channel.id)
+        .reportsEmptyChannel(controller, device: device, channelID: channelID)
     }
 
     private var picture: some View {
         ZStack(alignment: .bottomLeading) {
             VideoSurface(renderer: controller.renderer, aspect: .fill)
             overlay.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text(device.displayName(channel.id))
+            Text(label)
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
                 .videoLabelStyle()
@@ -270,7 +356,14 @@ struct GridTile: View {
     }
 
     @ViewBuilder private var overlay: some View {
-        if !online {
+        if device.channels.isEmpty, device.status != .online {
+            // 自訂畫面：DVR 還沒連上
+            if case .error = device.status {
+                Label("無法連線", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.white.opacity(0.7))
+            } else {
+                ProgressView().tint(.white.opacity(0.7))
+            }
+        } else if !online {
             Label("離線", systemImage: "video.slash").font(.caption).foregroundStyle(.white.opacity(0.7))
         } else {
             switch controller.phase {

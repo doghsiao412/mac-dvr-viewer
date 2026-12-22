@@ -17,7 +17,7 @@ final class SyncManager {
         var modifiedAt: Date
         var writer: String
         var devices: [DeviceConfig]
-        var customViews: [AppStore.CustomView]
+        var customViews: [CustomView]
     }
 
     private(set) var folder: URL? = UserDefaults.standard.string(forKey: "syncFolderPath").map { URL(fileURLWithPath: $0) }
@@ -153,7 +153,7 @@ final class SyncManager {
 
     private struct Content: Encodable {
         let devices: [DeviceConfig]
-        let customViews: [AppStore.CustomView]
+        let customViews: [CustomView]
     }
 
     // MARK: - 讀取與套用

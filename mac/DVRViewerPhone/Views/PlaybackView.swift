@@ -3,15 +3,18 @@ import SwiftUI
 
 /// 單一頻道錄影回放。直放：影像在上、時間軸與控制在下；橫放：影像全螢幕，點一下顯示／隱藏控制。
 struct PlaybackView: View {
-    let device: DeviceModel
-    /// 目前回放的頻道（左右滑影像可切換，從同一個時間接著播）
-    @State private var channelID: String
-    /// 已載入錄影範圍的頻道（換頻道時，接續的時間若沒有錄影就跳到下一段）
-    @State private var loadedChannel: String?
+    /// 目前回放的攝影機（左右滑影像可切換，從同一個時間接著播）。自訂畫面會換到別台 DVR，頻道 ID 可能相同，比對整個 `CameraRef`
+    @State private var camera: CameraRef
+    private let initialDevice: DeviceModel
+    @Environment(PhoneStore.self) private var store
+    private var device: DeviceModel { store.device(camera.deviceID) ?? initialDevice }
+    private var channelID: String { camera.channelID }
+    /// 已載入錄影範圍的攝影機（換攝影機時，接續的時間若沒有錄影就跳到下一段）
+    @State private var loadedChannel: CameraRef?
 
     init(device: DeviceModel, channelID: String) {
-        self.device = device
-        _channelID = State(initialValue: channelID)
+        initialDevice = device
+        _camera = State(initialValue: CameraRef(deviceID: device.id, channelID: channelID))
     }
 
     @State private var controller = PlaybackController()
@@ -74,8 +77,12 @@ struct PlaybackView: View {
     /// 手機橫向滿版：影像用滿高度，按鈕在兩側黑邊
     private var cinema: Bool { landscape && !controlsBelow }
     private var sideInset: CGFloat { hSize == .regular ? 16 : 0 }
+    /// 自訂畫面混放多台 DVR 時，標出是哪一台
+    private var dvrName: String? {
+        Set(store.siblings(of: camera, nav: nav).map(\.deviceID)).count > 1 ? device.config.name : nil
+    }
     private var cinemaTitle: String {
-        "\(device.displayName(channelID))・\(day.formatted(.dateTime.month().day().weekday().inZone(tz)))"
+        (dvrName.map { "\($0)・" } ?? "") + "\(device.displayName(channelID))・\(day.formatted(.dateTime.month().day().weekday().inZone(tz)))"
     }
 
     /// 畫面大小（判斷寬螢幕，例如 iPhone Duo 展開）
@@ -252,6 +259,7 @@ struct PlaybackView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onChange(of: controlsBelow) { showControls = true; barVisible = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
         .navigationTitle(device.displayName(channelID))
+        .navigationSubtitle(dvrName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if vSize != .compact {   // 手機橫放本來就是全畫面
@@ -317,8 +325,8 @@ struct PlaybackView: View {
         .onAppear {
             ScreenAwake.set(awake, true)
             // 摺疊／展開後畫面被重建：同一支攝影機、同一天，從原本的時間接著播
-            if let nav, nav.justChangedLayout, let c = nav.playbackChannel, c.deviceID == device.id {
-                channelID = c.channelID
+            if let nav, nav.justChangedLayout, let c = nav.playbackChannel, nav.follows(c, from: camera) {
+                camera = c
                 if let t = nav.playbackTime {
                     initialResume = t
                     let d = zone.startOfDay(for: t)
@@ -329,10 +337,20 @@ struct PlaybackView: View {
                 }
             }
         }
-        .onChange(of: channelID, initial: true) { _, id in nav?.playbackChannel = CameraRef(deviceID: device.id, channelID: id) }
+        .onChange(of: camera, initial: true) { _, c in nav?.playbackChannel = c }
         // 第一次顯示、或連線後才讀到 DVR 時區：保留日曆上的日期
         .onChange(of: zone, initial: true) { _, new in
             guard new != dayZone else { return }
+            // 自訂畫面換到時區不同的 DVR：以播放中的時間為準，接著播同一個時間點
+            if loadedDay != nil, let t = controller.currentTime {
+                let d = new.startOfDay(for: t)
+                if d != day { restoredDay = d }
+                day = d
+                dayZone = new
+                initialResume = t
+                loadedDay = nil
+                return
+            }
             day = new.sameCalendarDay(as: day, from: dayZone)
             dayZone = new
         }
@@ -398,7 +416,7 @@ struct PlaybackView: View {
     private func video(badgeInset: CGFloat = 0) -> some View {
         ZStack {
             ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) }, badgeInset: badgeInset)
-                .id(channelID)   // 切換頻道時還原縮放
+                .id(camera)   // 切換頻道時還原縮放
             overlay
         }
     }
@@ -691,7 +709,7 @@ struct PlaybackView: View {
                   !Task.isCancelled else { return }
             ranges = r
             loadedDay = day
-            loadedChannel = channelID
+            loadedChannel = camera
             return
         }
         let resumeAt = loadedDay == day ? controller.currentTime : (loadedDay == nil ? initialResume : nil)
@@ -706,9 +724,9 @@ struct PlaybackView: View {
             let r = try await device.connection.recordRanges(channelId: channelID, day: day)
             guard !Task.isCancelled else { return }
             ranges = r
-            let channelChanged = loadedChannel != nil && loadedChannel != channelID
+            let channelChanged = loadedChannel != nil && loadedChannel != camera
             loadedDay = day
-            loadedChannel = channelID
+            loadedChannel = camera
             if let resumeAt, !r.isEmpty {
                 // 換頻道：新頻道在這個時間可能沒有錄影，沒有就跳到下一段
                 startOrSeek(resumeAt, snap: channelChanged)
@@ -768,12 +786,12 @@ struct PlaybackView: View {
         }
     }
 
-    /// 左右滑切換：所有頻道之間循環（離線的攝影機也可能有錄影）
+    /// 左右滑切換：這台 DVR 的所有頻道，或自訂畫面的攝影機之間循環（離線的攝影機也可能有錄影）
     private func switchChannel(by step: Int) {
-        let list = device.orderedChannels.map(\.id)
+        let list = store.siblings(of: camera, nav: nav)
         guard list.count > 1 else { return }
-        let i = list.firstIndex(of: channelID) ?? 0
-        channelID = list[(i + step + list.count) % list.count]
+        let i = list.firstIndex(of: camera) ?? 0
+        camera = list[(i + step + list.count) % list.count]
     }
 
     private struct AutoHide: Hashable {

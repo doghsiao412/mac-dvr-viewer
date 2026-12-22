@@ -75,6 +75,36 @@ public enum SyncMerge {
         return (out, replaced)
     }
 
+    /// 改寫項目內容（例如指向的 DVR 併成另一台）；有改變的才更新時間
+    public static func rewriting<V>(_ records: [UUID: SyncRecord<V>], now: Date, _ change: (V) -> V) -> [UUID: SyncRecord<V>] {
+        records.mapValues { r in
+            guard let v = r.value else { return r }
+            let n = change(v)
+            return n == v ? r : SyncRecord(modified: next(after: r, now), created: r.created, value: n)
+        }
+    }
+
+    /// 把「被取代的 ID → 保留的 ID」連續的取代（A→B、B→C）攤平成直接指向最後那個
+    public static func resolved(_ replaced: [UUID: UUID]) -> [UUID: UUID] {
+        var out: [UUID: UUID] = [:]
+        for (old, first) in replaced {
+            var id = first, seen: Set<UUID> = [old]
+            while let n = replaced[id], seen.insert(id).inserted { id = n }
+            if id != old { out[old] = id }
+        }
+        return out
+    }
+
+    /// 項目的排列：先照同步的順序，再照這台目前的順序，都沒有的依建立時間排在後面
+    public static func arranged<V>(_ records: [UUID: SyncRecord<V>], order: [UUID], current: [UUID]) -> [V] {
+        var seen = Set<UUID>()
+        let live = records.filter { $0.value.value != nil }
+        let known = (order + current).filter { live[$0] != nil && seen.insert($0).inserted }
+        let rest = live.filter { !seen.contains($0.key) }
+            .sorted { ($0.value.created, $0.key.uuidString) < ($1.value.created, $1.key.uuidString) }.map(\.key)
+        return (known + rest).compactMap { live[$0]?.value }
+    }
+
     /// 清掉很久以前的刪除紀錄（同步空間有限）
     public static func pruning<V>(_ records: [UUID: SyncRecord<V>], deletedBefore date: Date) -> [UUID: SyncRecord<V>] {
         records.filter { $0.value.value != nil || $0.value.modified >= date }

@@ -71,4 +71,28 @@ struct SyncMergeTests {
                       c: SyncRecord(modified: t(0), created: t(0), value: "C")]
         #expect(Set(SyncMerge.pruning(r, deletedBefore: t(10)).keys) == [b, c])
     }
+
+    @Test func rewritingStampsOnlyWhatChanged() {
+        let r: Map = [a: SyncRecord(modified: t(100), created: t(0), value: "old"), b: SyncRecord(modified: t(1), created: t(1), value: "B"),
+                      c: SyncRecord(modified: t(2), created: t(2), value: nil)]
+        let n = SyncMerge.rewriting(r, now: t(10)) { $0 == "old" ? "new" : $0 }
+        #expect(n[a]?.value == "new")
+        #expect(n[a]!.modified > t(100))   // 時鐘較慢也要排在原本的紀錄之後
+        #expect(n[b] == r[b] && n[c] == r[c])
+        #expect(SyncMerge.merge(r, n) == n)
+    }
+
+    @Test func replacedChainsPointToTheSurvivor() {
+        #expect(SyncMerge.resolved([a: b, b: c]) == [a: c, b: c])
+        _ = SyncMerge.resolved([a: b, b: a])   // 壞資料繞成圈也要能結束
+        #expect(SyncMerge.resolved([a: a]).isEmpty)
+    }
+
+    @Test func arrangedFollowsSyncedOrderThenLocalThenCreation() {
+        let d = UUID(), e = UUID()
+        let r: Map = [a: SyncRecord(modified: t(0), created: t(9), value: "A"), b: SyncRecord(modified: t(0), created: t(0), value: "B"),
+                      c: SyncRecord(modified: t(0), created: t(0), value: nil), d: SyncRecord(modified: t(0), created: t(2), value: "D"),
+                      e: SyncRecord(modified: t(0), created: t(1), value: "E")]
+        #expect(SyncMerge.arranged(r, order: [b, c, b], current: [a, b]) == ["B", "A", "E", "D"])
+    }
 }

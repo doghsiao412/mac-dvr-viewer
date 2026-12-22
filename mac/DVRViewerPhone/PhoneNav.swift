@@ -8,6 +8,8 @@ enum WideItem: Hashable {
     case grid(UUID)
     /// 單一攝影機
     case camera(CameraRef)
+    /// 自訂畫面（可跨 DVR）
+    case custom(UUID)
 }
 
 /// 導覽狀態：只有一份，由 NavigationSplitView 依可用寬度自動呈現成單欄（外螢幕）或左右分欄（展開內螢幕）。
@@ -39,6 +41,12 @@ final class PhoneNav {
         else if case .camera(let r) = selection { selection = .grid(r.deviceID) }
     }
 
+    /// 正在看的自訂畫面：放大、回放時左右滑在這些攝影機之間切換
+    var customID: UUID? { if case .custom(let id) = selection { id } else { nil } }
+
+    /// 左右滑換過之後的攝影機，是不是仍屬於這個畫面（自訂畫面可以換到別台 DVR）
+    func follows(_ c: CameraRef, from r: CameraRef) -> Bool { customID != nil || c.deviceID == r.deviceID }
+
     // 單頻道、回放畫面回報目前的攝影機（左右滑換過也會更新）：左側清單據此標出正在看哪一支
     var liveChannel: CameraRef?
     var playbackChannel: CameraRef?
@@ -58,10 +66,10 @@ final class PhoneNav {
     var watching: CameraRef? {
         switch path.last {
         case .live(let r):
-            if let c = liveChannel, c.deviceID == r.deviceID { return c }
+            if let c = liveChannel, follows(c, from: r) { return c }
             return r
         case .playback(let r):
-            if let c = playbackChannel, c.deviceID == r.deviceID { return c }
+            if let c = playbackChannel, follows(c, from: r) { return c }
             return r
         default:
             if case .camera(let r) = selection { return liveChannel?.deviceID == r.deviceID ? liveChannel : r }

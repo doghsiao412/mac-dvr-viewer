@@ -1,25 +1,27 @@
 import DVRKit
 import SwiftUI
 
-/// iPad 單一攝影機畫面下方：同一台 DVR 其他攝影機的即時小畫面，點一下換到主畫面。
+/// iPad 單一攝影機畫面下方：同一台 DVR（或同一個自訂畫面）其他攝影機的即時小畫面，點一下換到主畫面。
 /// 依剩餘空間決定排幾欄幾列，格子盡量大；放不下全部時改成左右滑動（滑到才開始播放）。
 struct OtherCameras: View {
-    let device: DeviceModel
-    let current: String
+    @Environment(PhoneStore.self) private var store
+    let cameras: [CameraRef]
+    let current: CameraRef
     let active: Bool
-    let onSelect: (String) -> Void
+    let onSelect: (CameraRef) -> Void
 
     private static let spacing: CGFloat = 8
     static let minTile: CGFloat = 140
 
     var body: some View {
-        let list = device.videoChannels.filter { $0.id != current && device.isOnline($0.id) }
+        let list = cameras.filter { $0 != current }
+        let mixed = Set(cameras.map(\.deviceID)).count > 1
         GeometryReader { geo in
             if let p = Self.plan(for: geo.size, total: list.count) {
                 VStack(spacing: Self.spacing) {
                     ForEach(0..<((list.count + p.cols - 1) / p.cols), id: \.self) { row in
                         HStack(spacing: Self.spacing) {
-                            ForEach(list[(row * p.cols)..<min((row + 1) * p.cols, list.count)], id: \.id) { tile($0, width: p.width) }
+                            ForEach(list[(row * p.cols)..<min((row + 1) * p.cols, list.count)], id: \.self) { tile($0, width: p.width, showsDevice: mixed) }
                         }
                     }
                 }
@@ -28,16 +30,18 @@ struct OtherCameras: View {
                 ScrollView(.horizontal) {
                     LazyHGrid(rows: Array(repeating: GridItem(.fixed(p.width * 9 / 16), spacing: Self.spacing), count: p.rows),
                               spacing: Self.spacing) {
-                        ForEach(list, id: \.id) { tile($0, width: p.width) }
+                        ForEach(list, id: \.self) { tile($0, width: p.width, showsDevice: mixed) }
                     }
                 }
             }
         }
     }
 
-    private func tile(_ ch: DVRChannel, width: CGFloat) -> some View {
-        GridTile(device: device, channel: ch, active: active, preferSubStream: true) { onSelect(ch.id) }
-            .frame(width: width, height: width * 9 / 16)
+    @ViewBuilder private func tile(_ ref: CameraRef, width: CGFloat, showsDevice: Bool) -> some View {
+        if let device = store.device(ref.deviceID) {
+            GridTile(device: device, channelID: ref.channelID, active: active, showsDevice: showsDevice, preferSubStream: true) { onSelect(ref) }
+                .frame(width: width, height: width * 9 / 16)
+        }
     }
 
     /// 全部排得下時格子最大的排法；格寬會小於 minTile（或超過 24 支）時為 nil

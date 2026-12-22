@@ -12,6 +12,9 @@ protocol CloudSyncStore: AnyObject {
     var devices: [DeviceModel] { get }
     /// 套用同步結果：新增、修改、移除，並依順序排列（沒列在順序裡的排最後）
     func applySynced(_ configs: [UUID: DeviceConfig], order: [UUID])
+    var customViews: [CustomView] { get }
+    /// 套用同步後的自訂畫面（已排好順序，包含這台還沒同步的空畫面）
+    func applySynced(customViews: [CustomView])
 }
 
 extension CloudSyncStore {
@@ -26,15 +29,17 @@ extension CloudSyncStore {
     }
 }
 
-/// 用 iCloud 在自己的 iPhone 與 Mac 之間同步 DVR 清單（預設關閉，在設定開啟）。
+/// 用 iCloud 在自己的 iPhone、iPad 與 Mac 之間同步 DVR 清單與自訂畫面（預設關閉，在設定開啟）。
 ///
 /// - 設定（名稱、位址、Port、帳號、頻道名稱與順序、DVR 順序）：iCloud 鍵值儲存，每台 DVR 一筆，
 ///   以 `SyncMerge` 逐台合併，兩台裝置改不同的 DVR 不會互相蓋掉
+/// - 自訂畫面：同樣的做法，每個畫面一筆。攝影機指向還沒同步到的 DVR 時照樣保留，不可過濾後寫回去
 /// - 密碼：iCloud 鑰匙圈（`SyncedPasswords`），不放進鍵值儲存
 @Observable
 @MainActor
 final class CloudSync {
     typealias Records = [UUID: SyncRecord<DeviceConfig>]
+    typealias ViewRecords = [UUID: SyncRecord<CustomView>]
 
     private(set) var enabled = UserDefaults.standard.bool(forKey: enabledKey)
     private(set) var lastReceived = UserDefaults.standard.object(forKey: receivedKey) as? Date
@@ -44,16 +49,28 @@ final class CloudSync {
     @ObservationIgnored private weak var store: (any CloudSyncStore)?
     @ObservationIgnored private var records: Records = [:]
     @ObservationIgnored private var order = Order(modified: .distantPast, ids: [])
+    @ObservationIgnored private var viewRecords: ViewRecords = [:]
+    @ObservationIgnored private var viewOrder = Order(modified: .distantPast, ids: [])
+    /// 併掉的重複 DVR：被取代的 ID → 保留的 ID。也放上 iCloud，晚到的自訂畫面才找得到正確的 DVR
+    @ObservationIgnored private var aliases: [UUID: UUID] = [:]
     @ObservationIgnored private var applying = false
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var activeObserver: NSObjectProtocol?
     private var cloud: NSUbiquitousKeyValueStore { .default }
 
     private struct Order: Codable, Equatable { var modified: Date; var ids: [UUID] }
-    private struct Saved: Codable { var records: Records; var order: Order }
+    private struct Saved: Codable {
+        var records: Records
+        var order: Order
+        // 自訂畫面後來才加入：舊版的存檔沒有
+        var viewRecords: ViewRecords?
+        var viewOrder: Order?
+        var aliases: [UUID: UUID]?
+    }
 
     private static let enabledKey = "cloudSync.enabled", enabledAtKey = "cloudSync.enabledAt", receivedKey = "cloudSync.lastReceived"
     private static let devicePrefix = "device.", orderKey = "order", clearedKey = "clearedAt"
+    private static let viewPrefix = "view.", viewOrderKey = "viewOrder", aliasPrefix = "alias."
     private static var fileURL: URL { DevicePersistence.url.deletingLastPathComponent().appending(path: "cloud-sync.json") }
 
     /// 這個 App 有沒有 iCloud 權限。Mac 的除錯版、自行編譯的版本沒有；iPhone 正式簽章都有
@@ -74,6 +91,8 @@ final class CloudSync {
         if let d = try? Data(contentsOf: Self.fileURL), let s = try? JSONDecoder().decode(Saved.self, from: d) {
             records = s.records
             order = s.order
+            aliases = s.aliases ?? [:]
+            if let v = s.viewRecords, let o = s.viewOrder { viewRecords = v; viewOrder = o } else { seedViews() }
         } else {
             seed()
         }
@@ -88,6 +107,16 @@ final class CloudSync {
             SyncRecord(modified: $0.modified, created: now, value: $0.value)
         }
         order = Order(modified: .distantPast, ids: store?.devices.map(\.id) ?? [])
+        aliases = [:]
+        seedViews()
+    }
+
+    private func seedViews() {
+        let items = (store?.customViews ?? []).filter { !$0.isEmpty }
+        let now = Date()
+        viewRecords = SyncMerge.update([:], with: Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), now: SyncMerge.initialStamp)
+            .mapValues { SyncRecord(modified: $0.modified, created: now, value: $0.value) }
+        viewOrder = Order(modified: .distantPast, ids: items.map(\.id))
     }
 
     private func begin() {
@@ -119,6 +148,8 @@ final class CloudSync {
         activeObserver = nil
         KeychainStore.setFallback(nil)
         records = [:]
+        viewRecords = [:]
+        aliases = [:]
         try? FileManager.default.removeItem(at: Self.fileURL)
     }
 
@@ -143,7 +174,7 @@ final class CloudSync {
 
     /// 刪除 iCloud 上的設定與密碼，並停止所有裝置的同步（各裝置自己的 DVR 保留）
     func deleteCloudData() {
-        for k in cloud.dictionaryRepresentation.keys where k.hasPrefix(Self.devicePrefix) || k == Self.orderKey { cloud.removeObject(forKey: k) }
+        for k in cloud.dictionaryRepresentation.keys where k != Self.clearedKey { cloud.removeObject(forKey: k) }
         cloud.set(Date().timeIntervalSince1970, forKey: Self.clearedKey)
         cloud.synchronize()
         // 先確認每台的密碼都在本機，再刪除 iCloud 鑰匙圈的
@@ -154,13 +185,17 @@ final class CloudSync {
 
     // MARK: - 本機變更
 
-    /// DVR 清單有任何變更時由 App 的 store 呼叫
+    /// DVR 清單或自訂畫面有任何變更時由 App 的 store 呼叫
     func localChanged() {
         guard enabled, !applying, let store else { return }
         let now = Date()
         records = SyncMerge.update(records, with: store.configsByID, now: now)
         let ids = store.devices.map(\.id)
         if ids != order.ids { order = Order(modified: now, ids: ids) }
+        // 沒放過攝影機的空畫面（例如 Mac 自動建立的第一個）先不送出去
+        let views = store.customViews.filter { !$0.isEmpty || viewRecords[$0.id]?.value != nil }
+        viewRecords = SyncMerge.update(viewRecords, with: Dictionary(views.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), now: now)
+        if views.map(\.id) != viewOrder.ids { viewOrder = Order(modified: now, ids: views.map(\.id)) }
         reconcile()
     }
 
@@ -212,7 +247,7 @@ final class CloudSync {
             notice = "iCloud 上的資料已從另一台裝置刪除，同步已停止。這台裝置的 DVR 仍保留。"
             return
         }
-        let remote = readCloud()
+        let remote: Records = readCloud(Self.devicePrefix, id: \.id)
         let now = Date()
         var merged = SyncMerge.merge(records, remote)
         let d = SyncMerge.removingDuplicates(merged, now: now) { "\($0.host.lowercased())|\($0.port)|\($0.username)" }
@@ -224,15 +259,40 @@ final class CloudSync {
         let remoteOrder = decode(Order.self, cloud.data(forKey: Self.orderKey))
         if let r = remoteOrder, r.modified > order.modified { order = r }
 
+        // 自訂畫面：先合併，再把指向重複 DVR 的攝影機改到保留的那台
+        let remoteViews: ViewRecords = readCloud(Self.viewPrefix, id: \.id)
+        let remoteAliases = readAliases()
+        aliases = SyncMerge.resolved(aliases.merging(remoteAliases) { _, r in r }.merging(d.replaced) { _, n in n })
+        var views = SyncMerge.merge(viewRecords, remoteViews)
+        let map = aliases
+        if !map.isEmpty {
+            views = SyncMerge.rewriting(views, now: now) { v in
+                guard v.slots.contains(where: { $0.map { map[$0.deviceID] != nil } ?? false }) else { return v }
+                var v = v
+                v.redirect(map)
+                return v
+            }
+        }
+        views = SyncMerge.pruning(views, deletedBefore: now.addingTimeInterval(-180 * 86400))
+        let remoteViewOrder = decode(Order.self, cloud.data(forKey: Self.viewOrderKey))
+        if let r = remoteViewOrder, r.modified > viewOrder.modified { viewOrder = r }
+
         records = merged
+        viewRecords = views
         applying = true
+        let localOnly = store.customViews.filter { views[$0.id] == nil }   // 還沒送出去的空畫面
         store.applySynced(merged.compactMapValues(\.value), order: order.ids)
+        store.applySynced(customViews: SyncMerge.arranged(views, order: viewOrder.ids, current: store.customViews.map(\.id)).map { $0.normalized() } + localOnly)
         applying = false
 
+        for (id, r) in views where remoteViews[id] != r { cloud.set(encode(r), forKey: Self.viewPrefix + id.uuidString) }
+        for id in remoteViews.keys where views[id] == nil { cloud.removeObject(forKey: Self.viewPrefix + id.uuidString) }
+        if remoteViewOrder == nil || viewOrder.modified > remoteViewOrder!.modified { cloud.set(encode(viewOrder), forKey: Self.viewOrderKey) }
+        for (old, new) in aliases where remoteAliases[old] != new { cloud.set(new.uuidString, forKey: Self.aliasPrefix + old.uuidString) }
         for (id, r) in merged where remote[id] != r { cloud.set(encode(r), forKey: Self.devicePrefix + id.uuidString) }
         for id in remote.keys where merged[id] == nil { cloud.removeObject(forKey: Self.devicePrefix + id.uuidString) }
         if remoteOrder == nil || order.modified > remoteOrder!.modified { cloud.set(encode(order), forKey: Self.orderKey) }
-        if let data = encode(Saved(records: records, order: order)) {
+        if let data = encode(Saved(records: records, order: order, viewRecords: viewRecords, viewOrder: viewOrder, aliases: aliases)) {
             try? data.write(to: Self.fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
@@ -248,13 +308,21 @@ final class CloudSync {
 
     // MARK: - 讀寫
 
-    private func readCloud() -> Records {
-        var out: Records = [:]
-        for (k, v) in cloud.dictionaryRepresentation where k.hasPrefix(Self.devicePrefix) {
-            guard let id = UUID(uuidString: String(k.dropFirst(Self.devicePrefix.count))),
-                  let r = decode(SyncRecord<DeviceConfig>.self, v as? Data) else { continue }
-            if let c = r.value, c.id != id { continue }   // 內容與鍵不符：忽略
+    private func readCloud<V>(_ prefix: String, id key: (V) -> UUID) -> [UUID: SyncRecord<V>] {
+        var out: [UUID: SyncRecord<V>] = [:]
+        for (k, v) in cloud.dictionaryRepresentation where k.hasPrefix(prefix) {
+            guard let id = UUID(uuidString: String(k.dropFirst(prefix.count))),
+                  let r = decode(SyncRecord<V>.self, v as? Data) else { continue }
+            if let c = r.value, key(c) != id { continue }   // 內容與鍵不符：忽略
             out[id] = r
+        }
+        return out
+    }
+
+    private func readAliases() -> [UUID: UUID] {
+        var out: [UUID: UUID] = [:]
+        for (k, v) in cloud.dictionaryRepresentation where k.hasPrefix(Self.aliasPrefix) {
+            if let a = UUID(uuidString: String(k.dropFirst(Self.aliasPrefix.count))), let b = (v as? String).flatMap(UUID.init) { out[a] = b }
         }
         return out
     }

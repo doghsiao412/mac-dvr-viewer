@@ -7,7 +7,7 @@ import Observation
 @Observable
 @MainActor
 final class AppStore: CloudSyncStore {
-    static let maxSlots = 16
+    static let maxSlots = CustomView.maxSlots
 
     private(set) var devices: [DeviceModel] = []
     var mode: ViewMode = .live {
@@ -39,21 +39,18 @@ final class AppStore: CloudSyncStore {
     }
 
     /// 使用者建立的自訂畫面（可新增、移除、命名）
-    struct CustomView: Codable, Identifiable, Equatable {
-        var id = UUID()
-        var name: String
-        var layout: Int = 4
-        var slots: [CameraRef?] = Array(repeating: nil, count: AppStore.maxSlots)
-    }
-    var customViews: [CustomView] = [] { didSet { saveUI(); if !loadingUI { sync.localChanged() } } }
+    var customViews: [CustomView] = [] { didSet { saveUI(); if !loadingUI { sync.localChanged(); cloud.localChanged() } } }
     private(set) var customID: UUID?
     var currentCustom: CustomView? { customViews.first { $0.id == customID } }
 
     private func syncCustom() {
         guard !loadingUI, let i = customViews.firstIndex(where: { $0.id == customID }) else { saveUI(); return }
         if customViews[i].slots != slots || customViews[i].layout != layout {
-            customViews[i].slots = slots
-            customViews[i].layout = layout
+            // 一次寫入：寫入後可能立刻套用 iCloud 的變更，索引會失效
+            var v = customViews[i]
+            v.slots = slots
+            v.layout = layout
+            customViews[i] = v
         }
     }
     var focusedSlot: Int = 0
@@ -292,7 +289,7 @@ final class AppStore: CloudSyncStore {
             cloud.deviceDeleted(id)
             Task.detached { KeychainStore.deletePassword(for: id) }
         }
-        for i in customViews.indices { customViews[i].slots = customViews[i].slots.map { $0?.deviceID == id ? nil : $0 } }
+        customViews = customViews.map { v in var v = v; v.remove(device: id); return v }
         slots = slots.map { $0?.deviceID == id ? nil : $0 }
         if playbackRef?.deviceID == id { playbackRef = nil }
         if liveDeviceID == id { liveDeviceID = nil }
@@ -310,7 +307,7 @@ final class AppStore: CloudSyncStore {
     /// 多台 Mac 之間同步 DVR 清單與自訂畫面（不含密碼）
     let sync = SyncManager()
 
-    /// 用 iCloud 與自己的 iPhone、其他 Mac 同步 DVR 清單與密碼。可以和同步資料夾同時使用（自訂畫面只走資料夾）
+    /// 用 iCloud 與自己的 iPhone、其他 Mac 同步 DVR 清單、自訂畫面與密碼。可以和同步資料夾同時使用
     let cloud = CloudSync()
 
     /// 套用 iCloud 同步的結果，並更新同步資料夾
@@ -348,14 +345,33 @@ final class AppStore: CloudSyncStore {
                 v.slots = v.slots.map { r in r.flatMap { valid.contains($0.deviceID) ? $0 : nil } }
                 return v
             }
-            let c = currentCustom ?? customViews[0]
-            loadingUI = true
-            customID = c.id
-            layout = c.layout
-            slots = c.slots
-            loadingUI = false
-            saveUI()
+            reloadCustom()
         }
+    }
+
+    /// 套用 iCloud 同步的自訂畫面。攝影機的 DVR 可能還沒同步到：照樣保留（畫面上顯示成空格），之後才接得上
+    func applySynced(customViews list: [CustomView]) {
+        // 都在其他裝置刪掉了：Mac 至少保留一個空的（不會送上 iCloud）
+        let list = list.isEmpty ? [customViews.first { $0.isEmpty } ?? CustomView(name: "自訂畫面")] : list
+        guard list != customViews else { return }
+        customViews = list
+        reloadCustom()
+    }
+
+    /// 自訂畫面換過內容後，更新目前顯示的那一個；它被刪掉時改用第一個
+    private func reloadCustom() {
+        let c = currentCustom ?? customViews[0]
+        guard c.id != customID || c.layout != layout || c.slots != slots else { return }
+        loadingUI = true
+        customID = c.id
+        if layout != c.layout { layout = c.layout }
+        if slots != c.slots { slots = c.slots }
+        loadingUI = false
+        if isCustomLive {
+            if focusedSlot >= layout { focusedSlot = 0 }
+            if let e = enlargedSlot, e >= layout || slots[e] == nil { enlargedSlot = nil }
+        }
+        saveUI()
     }
 
     // MARK: - DVR 排序（側邊欄、切換選單與 ⌥⌘1–9 都依此順序）

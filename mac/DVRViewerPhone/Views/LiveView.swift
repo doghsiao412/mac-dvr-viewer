@@ -3,20 +3,23 @@ import SwiftUI
 
 /// 單一頻道即時影像。直放時影像在上、控制在下；橫放時影像全螢幕，點一下顯示／隱藏控制。
 /// 影像下方空間足夠時（例如 iPhone Duo 外螢幕、一般 iPhone 直放），列出同一台 DVR 的其他頻道，點一下切換。
+/// 從自訂畫面進來時，左右滑與清單改成那個畫面的攝影機，可能換到別台 DVR。
 struct LiveView: View {
-    let device: DeviceModel
-
-    /// 目前顯示的頻道（可從下方清單切換）
-    @State private var channelID: String
+    /// 目前顯示的攝影機（可從下方清單切換）。不同 DVR 的頻道 ID 可能相同，換攝影機一律比對整個 `CameraRef`
+    @State private var current: CameraRef
+    private let initialDevice: DeviceModel
+    @Environment(PhoneStore.self) private var store
+    private var device: DeviceModel { store.device(current.deviceID) ?? initialDevice }
+    private var channelID: String { current.channelID }
     @State private var size: CGSize = .zero
 
     /// 頻道切換時通知外層（分欄版面讓左側選取跟著移動）
-    private let onChannelChange: ((String) -> Void)?
+    private let onChange: ((CameraRef) -> Void)?
 
-    init(device: DeviceModel, channelID: String, onChannelChange: ((String) -> Void)? = nil) {
-        self.device = device
-        self.onChannelChange = onChannelChange
-        _channelID = State(initialValue: channelID)
+    init(device: DeviceModel, channelID: String, onChange: ((CameraRef) -> Void)? = nil) {
+        initialDevice = device
+        self.onChange = onChange
+        _current = State(initialValue: CameraRef(deviceID: device.id, channelID: channelID))
     }
 
     @State private var controller = LiveTileController()
@@ -55,14 +58,20 @@ struct LiveView: View {
 
     /// 影像（16:9）與控制列之外還剩約 160 pt 以上，才顯示頻道清單（分欄版面左側已有，不顯示）
     private var showChannelList: Bool {
-        !splitLayout && !landscape && size.height - (size.width - sideInset * 2) * 9 / 16 - 80 > 160 && device.channels.count > 1
+        !splitLayout && !landscape && size.height - (size.width - sideInset * 2) * 9 / 16 - 80 > 160 && siblings.count > 1
     }
+
+    /// 可以切換的攝影機：自訂畫面的攝影機，或同一台 DVR 的頻道
+    private var siblings: [CameraRef] { store.siblings(of: current, nav: nav) }
+    private var customView: CustomView? { store.customView(nav?.customID) }
+    /// 自訂畫面混放多台 DVR 時，標出是哪一台
+    private var dvrName: String? { Set(siblings.map(\.deviceID)).count > 1 ? device.config.name : nil }
 
     var body: some View {
         Group {
             if cinema {
                 CinemaLayout(showButtons: showControls || voiceOver, showBar: false,
-                             title: device.displayName(channelID), sideSpace: $sideSpace) {
+                             title: [dvrName, device.displayName(channelID)].compactMap(\.self).joined(separator: "・"), sideSpace: $sideSpace) {
                     withAnimation(.snappy) { showControls.toggle() }
                 } video: { video(badgeInset: $0) } leadingTop: {
                     Button { leaveCinema() } label: {
@@ -79,7 +88,7 @@ struct LiveView: View {
                         } label: { CinemaButtonLabel(title: "畫質", systemImage: "slider.horizontal.3") }
                     }
                 } trailingTop: {
-                    Button { nav?.pushKeepingFullScreen(.playback(CameraRef(deviceID: device.id, channelID: channelID))) } label: {
+                    Button { nav?.pushKeepingFullScreen(.playback(current)) } label: {
                         CinemaButtonLabel(title: "錄影回放", systemImage: "clock.arrow.circlepath")
                     }
                     if device.ptzChannels.contains(channelID) {
@@ -138,7 +147,7 @@ struct LiveView: View {
                     if showChannelList {
                         channelList
                     } else if UIDevice.current.userInterfaceIdiom == .pad && splitLayout {
-                        OtherCameras(device: device, current: channelID, active: visible && scenePhase != .background) { channelID = $0 }
+                        OtherCameras(cameras: switchable, current: current, active: visible && scenePhase != .background) { current = $0 }
                             .padding(.horizontal, sideInset)
                             .padding(.bottom, 8)
                     } else {
@@ -150,6 +159,7 @@ struct LiveView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onChange(of: controlsBelow) { showControls = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
         .navigationTitle(device.displayName(channelID))
+        .navigationSubtitle(dvrName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: audioOn, initial: true) { _, on in controller.setAudio(on) }
         .toolbar {
@@ -166,7 +176,7 @@ struct LiveView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: PhoneRoute.playback(CameraRef(deviceID: device.id, channelID: channelID))) {
+                NavigationLink(value: PhoneRoute.playback(current)) {
                     Label("錄影回放", systemImage: "clock.arrow.circlepath")
                 }
             }
@@ -189,11 +199,11 @@ struct LiveView: View {
                 .presentationBackgroundInteraction(.enabled)
                 .presentationDragIndicator(.visible)
         }
-        .onChange(of: channelID, initial: true) { old, id in
-            nav?.liveChannel = CameraRef(deviceID: device.id, channelID: id)   // 摺疊／展開時停在同一支攝影機
-            guard old != id else { return }
+        .onChange(of: current, initial: true) { old, ref in
+            nav?.liveChannel = ref   // 摺疊／展開時停在同一支攝影機
+            guard old != ref else { return }
             showPTZ = false
-            onChannelChange?(id)
+            onChange?(ref)
         }
         .alert("雲台", isPresented: Binding(get: { ptzError != nil }, set: { if !$0 { ptzError = nil } })) {
             Button("好") { ptzError = nil }
@@ -202,8 +212,8 @@ struct LiveView: View {
             visible = true
             ScreenAwake.set(awake, true)   // 看影像時不自動鎖定
             // 摺疊／展開後畫面被重建：沿用左右滑換過的攝影機
-            if nav?.justChangedLayout == true, let c = nav?.liveChannel, c.deviceID == device.id, c.channelID != channelID {
-                channelID = c.channelID
+            if nav?.justChangedLayout == true, let c = nav?.liveChannel, nav?.follows(c, from: current) == true, c != current {
+                current = c
             }
         }
         .onDisappear { visible = false; ScreenAwake.set(awake, false) }
@@ -223,7 +233,7 @@ struct LiveView: View {
     private func video(badgeInset: CGFloat = 0) -> some View {
         ZStack {
             ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) }, badgeInset: badgeInset)
-                .id(channelID)   // 切換頻道時還原縮放
+                .id(current)   // 切換頻道時還原縮放
             overlay
         }
     }
@@ -282,25 +292,26 @@ struct LiveView: View {
         }
     }
 
-    /// 同一台 DVR 的頻道（只顯示名稱，不播影像，不額外佔用頻寬與連線）
+    /// 同一台 DVR 的頻道，或自訂畫面的攝影機（只顯示名稱，不播影像，不額外佔用頻寬與連線）
     private var channelList: some View {
         List {
             Section {
-                ForEach(device.orderedChannels, id: \.id) { ch in
-                    let on = device.isOnline(ch.id)
-                    let current = ch.id == channelID
+                ForEach(siblings, id: \.self) { ref in
+                    let dev = store.device(ref.deviceID)
+                    let on = dev?.isOnline(ref.channelID) == true
+                    let current = ref == self.current
                     Button {
-                        if !current { channelID = ch.id }
+                        if !current { self.current = ref }
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: current ? "play.circle.fill" : (on ? "video" : "video.slash"))
                                 .foregroundStyle(current ? Color.accentColor : .secondary)
                                 .frame(width: 24)
-                            Text(device.displayName(ch.id))
+                            Text(dev?.displayName(ref.channelID) ?? "頻道")
                                 .foregroundStyle(current ? Color.accentColor : (on ? .primary : .secondary))
                                 .fontWeight(current ? .semibold : .regular)
                             Spacer()
-                            Text(on ? "頻道 \(ch.index + 1)" : "離線").font(.caption).foregroundStyle(.secondary)
+                            Text(on ? detail(ref) : "離線").font(.caption).foregroundStyle(.secondary)
                         }
                         .contentShape(.rect)
                     }
@@ -309,19 +320,35 @@ struct LiveView: View {
                     .listRowBackground(current ? Color.accentColor.opacity(0.12) : nil)
                 }
             } header: {
-                Text("\(device.config.name)・切換頻道")
+                Text(customView.map { "\($0.name)・切換攝影機" } ?? "\(device.config.name)・切換頻道")
             }
         }
         .listStyle(.insetGrouped)
         .contentMargins(.top, 0, for: .scrollContent)
     }
 
-    /// 左右滑切換：在線上的頻道之間循環（依自訂排序，略過空頻道）
+    /// 清單右側：自訂畫面顯示是哪台 DVR，否則顯示頻道編號
+    private func detail(_ ref: CameraRef) -> String {
+        guard let dev = store.device(ref.deviceID) else { return "" }
+        if customView != nil { return dev.config.name }
+        return dev.channels.first { $0.id == ref.channelID }.map { "頻道 \($0.index + 1)" } ?? ""
+    }
+
+    /// 在線上、可以切換過去的攝影機。DVR 的空頻道略過；自訂畫面是使用者自己選的，不略過
+    private var switchable: [CameraRef] {
+        let custom = customView != nil
+        return siblings.filter { r in
+            guard let d = store.device(r.deviceID), d.isOnline(r.channelID) else { return false }
+            return custom || r == current || !d.isEmpty(r.channelID)
+        }
+    }
+
+    /// 左右滑切換：在線上的攝影機之間循環（依自訂排序）
     private func switchChannel(by step: Int) {
-        let list = device.orderedChannels.filter { device.isOnline($0.id) && (!device.isEmpty($0.id) || $0.id == channelID) }.map(\.id)
-        guard list.count > 1 else { return }
-        let i = list.firstIndex(of: channelID) ?? 0
-        channelID = list[(i + step + list.count) % list.count]
+        let list = switchable
+        guard !list.isEmpty, list != [current] else { return }
+        guard let i = list.firstIndex(of: current) else { current = list[0]; return }   // 目前這支離線
+        current = list[(i + step + list.count) % list.count]
     }
 
     private struct StreamKey: Hashable {
