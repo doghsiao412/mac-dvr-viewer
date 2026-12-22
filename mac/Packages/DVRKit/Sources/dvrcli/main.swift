@@ -22,6 +22,7 @@ extension Data {
 //   swift run dvrcli <host> <port> <user> snapshot <頻道序號> [--main] [--frames 30]
 //   swift run dvrcli <host> <port> <user> playertest live <頻道>
 //   swift run dvrcli <host> <port> <user> playertest playback <頻道> "<yyyy-MM-dd HH:mm:ss>"
+//   swift run dvrcli <host> <port> <user> playertest first <頻道> "<yyyy-MM-dd HH:mm:ss>"…   # 第一個顯示的影格
 //   swift run dvrcli <host> <port> <user> chcheck <yyyy-MM-dd>     # 逐頻道驗證回放頻道正確
 //   swift run dvrcli <host> <port> <user> export <頻道> "<yyyy-MM-dd HH:mm:ss>" <秒數> [--main]   # 下載錄影成 MP4
 //   swift run dvrcli <host> <port> <user> soak [N] [--hours 10] [--main]   # 長時間穩定性測試（只記數字）
@@ -318,9 +319,10 @@ func runSnapshot(client: NVMSClient, channel: DVRChannel, main: Bool, frames wan
 final class Counter: @unchecked Sendable {
     let lock = NSLock()
     var frames = 0
+    var first: Date?
     var last: Date?
     var states: [String] = []
-    func frame(_ t: Date) { lock.withLock { frames += 1; last = t } }
+    func frame(_ t: Date) { lock.withLock { frames += 1; first = first ?? t; last = t } }
     func state(_ s: String) { lock.withLock { states.append(s) } }
     func snap() -> (Int, Date?) { lock.withLock { (frames, last) } }
 }
@@ -354,6 +356,30 @@ func runPlayerTest(host: String, port: Int, user: String, rest: [String], args: 
             try await Task.sleep(for: .seconds(hold)); report("切主串流 \(hold) 秒", m); m = c.snap()
             p.stop()
             try await Task.sleep(for: .seconds(1))
+        } else if rest.first == "first" {
+            // 每個時間各播一次，看第一個「顯示」的影格是幾點（DVR 會從之前的關鍵幀送起）
+            let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+            f.timeZone = (await conn.effectiveTimeZone).timeZone(for: Date())
+            let full = DateFormatter(); full.dateFormat = "MM-dd HH:mm:ss.SSS"; full.timeZone = f.timeZone
+            for text in rest.dropFirst(2) {
+                guard let t = f.date(from: text) else { print("日期格式錯誤：\(text)"); return 1 }
+                for (label, speed, paused) in [("1×", 1.0, false), ("8×", 8, false), ("暫停中跳轉", 1, true)] {
+                    let c = Counter()
+                    let p = PlaybackStreamPlayer(connection: conn, channelId: ch.id)
+                    p.onFrame = { _, t in c.frame(t) }
+                    p.onState = { c.state("\($0)") }
+                    p.setSpeed(speed)
+                    if paused { p.pause() }
+                    let t0 = ContinuousClock.now
+                    p.play(from: t)
+                    while c.snap().0 == 0, ContinuousClock.now - t0 < .seconds(8) { try await Task.sleep(for: .milliseconds(5)) }
+                    let wait = ContinuousClock.now - t0
+                    try await Task.sleep(for: .seconds(1))
+                    p.stop()
+                    let (n, last) = c.snap()
+                    print("   \(text) \(label)：第一格 \(c.first.map { full.string(from: $0) } ?? "無")，等 \(wait.formatted(.units(allowed: [.milliseconds])))，1 秒後 \(last.map { full.string(from: $0) } ?? "-")（\(n) 格）\(c.states)")
+                }
+            }
         } else {
             let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm:ss"
             guard rest.count >= 3, let start = f.date(from: rest[2]) else { print("用法：playertest playback <頻道> \"yyyy-MM-dd HH:mm:ss\""); return 1 }

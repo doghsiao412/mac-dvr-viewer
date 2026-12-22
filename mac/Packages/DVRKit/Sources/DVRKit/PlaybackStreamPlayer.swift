@@ -10,6 +10,7 @@ import Foundation
 /// - 倍速 > 4：要求 DVR 只送關鍵幀（`key_frame`）
 /// - 跳轉：關閉後以新時間重新開啟（網頁版亦同）
 /// - 逐格：暫停狀態下顯示下一格
+/// - 換日：DVR 從指定時間之前的關鍵幀送起；從 00:00 開始播時，前一天的那幾秒只解碼、不顯示
 public final class PlaybackStreamPlayer: @unchecked Sendable {
     public enum State: Sendable, Equatable {
         case loading
@@ -35,6 +36,8 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
     private var speed: Double = 1
     private var keyFrameMode = false
     private var currentTime: Date?
+    /// 起點當天的 00:00（DVR 時區）；更早的影格不顯示
+    private var earliestShown: Date?
     private var tasks: [Task<Void, Never>] = []
     private var audioOn = false
     /// 聲音輸出（只在 1× 正常播放時輸出）
@@ -72,6 +75,7 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
             deviceEnded = false
             stepRequested = paused   // 暫停中跳轉：先顯示新位置的第一格再停住（否則會一直停在載入中）
             currentTime = date
+            earliestShown = nil
             return generation
         }
         audioPlayer.flush()
@@ -149,6 +153,8 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
 
     private func receiveLoop(gen: Int, start: Date, end: Date) async {
         do {
+            let midnight = await connection.effectiveTimeZone.startOfDay(for: start)
+            lock.withLock { if generation == gen { earliestShown = midnight } }
             let ms = try await connection.openPlayback(
                 channelId: channelId, start: start, end: end, mainStream: mainStream,
                 typeMask: ["manual", "schedule", "motion", "sensor", "smart_motion", "osc", "avd",
@@ -201,6 +207,16 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
             }
             idleSince = nil
 
+            // 前一天的影格：後面的影格要參考，所以照樣解碼並回報進度，但不顯示、不控速（否則日期會跳回前一天）
+            if let earliest = lock.withLock({ earliestShown }), frame.captureTime < earliest {
+                if !frame.isAudio {
+                    let pts = CMTime(value: Int64(frame.fileTime / 10), timescale: 1_000_000)
+                    _ = try? decoder.decode(annexB: frame.videoData, pts: pts)
+                    await acknowledge(frame)
+                }
+                continue
+            }
+
             // 聲音：不參與控速，依序送出；只在 1× 且非逐格時輸出
             if frame.isAudio {
                 if lock.withLock({ audioOn }), spd == 1, !step {
@@ -246,13 +262,17 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
                 onTime?(frame.captureTime)
                 if !reportedPlaying { reportedPlaying = true; onState?(isPausedNow() ? .paused : .playing) }
             }
-            // 流量控制（同網頁：每 8 格，或關鍵幀模式每格）
-            let seq = Int(frame.sequence)
-            let (s, keyMode) = lock.withLock { (stream, keyFrameMode) }
-            if seq > 0, seq % 8 == 0 || keyMode, let s {
-                await s.acknowledge(seq)
-            }
+            await acknowledge(frame)
             if step { lock.withLock { stepRequested = false } }
+        }
+    }
+
+    /// 流量控制（同網頁：每 8 格，或關鍵幀模式每格）
+    private func acknowledge(_ frame: SHFLFrame) async {
+        let seq = Int(frame.sequence)
+        let (s, keyMode) = lock.withLock { (stream, keyFrameMode) }
+        if seq > 0, seq % 8 == 0 || keyMode, let s {
+            await s.acknowledge(seq)
         }
     }
 
