@@ -42,14 +42,15 @@ struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, Trailing
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .statusBarHidden()
-        .persistentSystemOverlays(.hidden)
+        .fullScreenSystemGestures()
     }
 
     private func content(_ insets: EdgeInsets) -> some View {
         GeometryReader { geo in
             let gap = Self.sideGap(geo.size)
             let roomy = gap >= Self.minColumn
-            let edge = roomy ? EdgeInsets() : insets
+            // 一般 iPhone：左右已有黑邊，只有底部要讓出 Home 橫條，操作時間軸才不會滑到它
+            let edge = roomy ? EdgeInsets(top: 0, leading: 0, bottom: 22, trailing: 0) : insets
             let left = roomy ? gap : Self.column(edge.leading)
             let right = roomy ? gap : Self.column(edge.trailing)
             // 黑邊在上下（iPhone Duo）：影像靠上，控制列整排放在影像下方，不蓋住畫面與錄影上的時間

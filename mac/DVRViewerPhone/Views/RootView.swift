@@ -35,7 +35,9 @@ struct RootView: View {
             }
         }
         .onChange(of: [hSize, vSize]) { _, _ in PhoneOrientation.foldChanged() }
-        .statusBarHidden(videoOnly && page == .cameras)   // 分欄裡的設定傳不到分頁外層
+        // 分欄裡的設定傳不到分頁外層
+        .statusBarHidden(videoOnly && page == .cameras)
+        .fullScreenSystemGestures(videoOnly && page == .cameras)
         .environment(\.showDownloads) { page = .downloads }
     }
 }

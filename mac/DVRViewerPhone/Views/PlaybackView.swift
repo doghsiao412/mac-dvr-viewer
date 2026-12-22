@@ -192,7 +192,7 @@ struct PlaybackView: View {
                 .fullScreenExitButton(visible: showControls || voiceOver) {
                     withAnimation(.snappy) { nav?.fullScreen = false }
                 }
-                .persistentSystemOverlays(.hidden)
+                .fullScreenSystemGestures()
             } else if wide {
                 VStack(spacing: 8) {
                     video()

@@ -43,6 +43,17 @@ struct FullScreenExitButton: ViewModifier {
 }
 
 extension View {
+    /// 全畫面看影像時的系統手勢。iPhone：鎖住底部橫條（變淡），第一次滑只喚醒它，第二次才回主畫面或切換 App，
+    /// 免得操作時間軸時誤觸。橫條設成自動隱藏時這個鎖會失效，所以兩者只能擇一。
+    /// iPad 螢幕大、不容易誤觸，維持隱藏橫條。
+    @ViewBuilder func fullScreenSystemGestures(_ on: Bool = true) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            defersSystemGestures(on: on ? .bottom : [])
+        } else {
+            persistentSystemOverlays(on ? .hidden : .automatic)
+        }
+    }
+
     func fullScreenExitButton(visible: Bool, action: @escaping () -> Void) -> some View {
         modifier(FullScreenExitButton(visible: visible, action: action))
     }

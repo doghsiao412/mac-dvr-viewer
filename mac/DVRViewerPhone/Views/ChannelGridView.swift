@@ -84,7 +84,7 @@ struct ChannelGridView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .statusBarHidden(fullScreen)
-        .persistentSystemOverlays(fullScreen ? .hidden : .automatic)
+        .fullScreenSystemGestures(fullScreen)
         .fullScreenExitButton(visible: fullScreen) {
             withAnimation(.snappy) { nav?.fullScreen = false }
         }

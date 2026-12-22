@@ -125,7 +125,7 @@ struct LiveView: View {
                 .fullScreenExitButton(visible: showControls || voiceOver) {
                     withAnimation(.snappy) { nav?.fullScreen = false }
                 }
-                .persistentSystemOverlays(.hidden)
+                .fullScreenSystemGestures()
             } else {
                 VStack(spacing: 0) {
                     video()
