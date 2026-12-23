@@ -19,12 +19,12 @@
 
 ### 版本號（2026-12-22 起）
 
-兩個 App 的版本號只寫在 `mac/Config/Version.xcconfig`，不要在 Xcode 或 pbxproj 裡改。
+三個 App（Mac、iPhone／iPad、Apple TV）的版本號只寫在 `mac/Config/Version.xcconfig`，不要在 Xcode 或 pbxproj 裡改。
 
-* **對外版本號**：前兩碼（2.1）是功能版本，Mac 與 iPhone／iPad 必須相同；第三碼（2.1.1）是各自的小修正，不必相同。只有一邊有的新功能也算小修正。
+* **對外版本號**：前兩碼（2.1）是功能版本，Mac、iPhone／iPad 與 Apple TV 必須相同（腳本目前只檢查前兩者）；第三碼（2.1.1）是各自的小修正，不必相同。只有一邊有的新功能也算小修正。
 * **小修正一律加第三碼**，不再用 `REPLACE=1` 換掉同一個版本。iPhone 版上架前維持原版本號、只加內部版本號；上架後才加第三碼。
 * **出新功能版本**：先把兩個版本一起改掉並提交；iPhone 先送審並選「手動發佈」，通過後兩邊同一天推出。
-* **內部版本號**：兩邊共用一組，每次發佈 Mac 或上傳 TestFlight 由腳本自動加一，跳號沒關係。
+* **內部版本號**：各平台共用一組，每次發佈 Mac 或上傳 TestFlight 由腳本自動加一，跳號沒關係。
 * 上傳 TestFlight 用 `tools/testflight.sh`（會先提交並推送號碼再封存）。
 
 每台要能發佈的 Mac 需要：鑰匙圈裡的 Sparkle 私鑰（帳號 `local.dvrviewer.app`）、Developer ID Application 憑證與私鑰（團隊 P97GT4S4XG；Release 用，換 Mac 要匯出 `.p12`，只有 `.cer` 不夠）、公證登入資訊（`xcrun notarytool store-credentials DVRViewer`，App 專用密碼由使用者自己在終端機輸入）、Apple Development 憑證（SHA-1 `9089551691FACD9CF14904C69F96F1D47723251C`，Debug 用）、本機的 `tools/private-patterns.txt`（不進 Git）。Sparkle 工具可用 Xcode 抓下的 `SourcePackages/artifacts/sparkle/Sparkle/bin`。

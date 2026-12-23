@@ -29,7 +29,7 @@ extension CloudSyncStore {
     }
 }
 
-/// 用 iCloud 在自己的 iPhone、iPad 與 Mac 之間同步 DVR 清單與自訂畫面（預設關閉，在設定開啟）。
+/// 用 iCloud 在自己的 iPhone、iPad、Mac 與 Apple TV 之間同步 DVR 清單與自訂畫面（預設關閉，在設定開啟）。
 ///
 /// - 設定（名稱、位址、Port、帳號、頻道名稱與順序、DVR 順序）：iCloud 鍵值儲存，每台 DVR 一筆，
 ///   以 `SyncMerge` 逐台合併，兩台裝置改不同的 DVR 不會互相蓋掉
@@ -73,7 +73,7 @@ final class CloudSync {
     private static let enabledKey = "cloudSync.enabled", enabledAtKey = "cloudSync.enabledAt", receivedKey = "cloudSync.lastReceived"
     private static let devicePrefix = "device.", orderKey = "order", clearedKey = "clearedAt", pingKey = "ping"
     private static let viewPrefix = "view.", viewOrderKey = "viewOrder", aliasPrefix = "alias."
-    private static var fileURL: URL { DevicePersistence.url.deletingLastPathComponent().appending(path: "cloud-sync.json") }
+    private static let file = "cloud-sync.json"
 
     /// 這個 App 有沒有 iCloud 權限。Mac 的除錯版、自行編譯的版本沒有；iPhone 正式簽章都有
     static let available: Bool = {
@@ -90,7 +90,7 @@ final class CloudSync {
     func attach(_ store: any CloudSyncStore) {
         self.store = store
         guard enabled, Self.available else { return }
-        if let d = try? Data(contentsOf: Self.fileURL), let s = try? JSONDecoder().decode(Saved.self, from: d) {
+        if let d = LocalStore.read(Self.file), let s = try? JSONDecoder().decode(Saved.self, from: d) {
             records = s.records
             order = s.order
             aliases = s.aliases ?? [:]
@@ -153,7 +153,7 @@ final class CloudSync {
         viewRecords = [:]
         aliases = [:]
         requested = nil
-        try? FileManager.default.removeItem(at: Self.fileURL)
+        LocalStore.remove(Self.file)
     }
 
     // MARK: - 使用者操作
@@ -308,7 +308,7 @@ final class CloudSync {
         for id in remote.keys where merged[id] == nil { cloud.removeObject(forKey: Self.devicePrefix + id.uuidString) }
         if remoteOrder == nil || order.modified > remoteOrder!.modified { cloud.set(encode(order), forKey: Self.orderKey) }
         if let data = encode(Saved(records: records, order: order, viewRecords: viewRecords, viewOrder: viewOrder, aliases: aliases)) {
-            try? data.write(to: Self.fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            LocalStore.write(data, Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 設定頁的「iCloud 同步」（Mac 與 iPhone 共用）
+/// 設定頁的「iCloud 同步」（Mac、iPhone 與 Apple TV 共用）
 struct CloudSyncSection: View {
     let cloud: CloudSync
     @State private var confirmDelete = false
@@ -12,6 +12,14 @@ struct CloudSyncSection: View {
     #else
     private static let passwordPath = "「設定 → 你的名字 → iCloud → 密碼」"
     #endif
+
+    private static var explanation: String {
+        #if os(tvOS)
+        "從登入同一個 Apple 帳號的 iPhone、iPad 與 Mac 帶入 DVR 清單與自訂畫面，之後的修改也會互相同步。Apple TV 不支援 iCloud 鑰匙圈，每台 DVR 的密碼要在這台 Apple TV 輸入一次。"
+        #else
+        "在登入同一個 Apple 帳號的 iPhone、iPad、Mac 與 Apple TV 之間同步 DVR 清單（名稱、位址、Port、帳號、頻道名稱與順序）與自訂畫面。每台裝置都要開啟這個開關。密碼經 iCloud 鑰匙圈同步，需在\(passwordPath)開啟；沒開啟時，其他裝置要自行輸入密碼（Apple TV 一律要自行輸入）。"
+        #endif
+    }
 
     var body: some View {
         Section {
@@ -43,7 +51,7 @@ struct CloudSyncSection: View {
         } header: {
             Text("iCloud 同步")
         } footer: {
-            Text("在登入同一個 Apple 帳號的 iPhone、iPad 與 Mac 之間同步 DVR 清單（名稱、位址、Port、帳號、頻道名稱與順序）與自訂畫面。每台裝置都要開啟這個開關。密碼經 iCloud 鑰匙圈同步，需在\(Self.passwordPath)開啟；沒開啟時，其他裝置要自行輸入密碼。")
+            Text(Self.explanation)
                 #if os(macOS)
                 .font(.caption).foregroundStyle(.secondary)
                 #endif

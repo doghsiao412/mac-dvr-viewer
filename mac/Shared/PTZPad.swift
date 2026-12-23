@@ -1,3 +1,4 @@
+#if !os(tvOS)   // 要按住拖曳操作，遙控器做不到
 import DVRKit
 import SwiftUI
 
@@ -166,3 +167,4 @@ private struct PTZGlass: ViewModifier {
         }
     }
 }
+#endif

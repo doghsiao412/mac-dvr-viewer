@@ -1,9 +1,10 @@
-// 兩個 App 的版本號只寫在這裡（專案設定引用這三個值，不要在 Xcode 的 General 頁面改）。
+// 三個 App 的版本號只寫在這裡（專案設定引用這些值，不要在 Xcode 的 General 頁面改）。
 //
-// 對外版本號：前兩碼是功能版本，Mac 與 iPhone／iPad 必須相同；第三碼是各自的小修正，不必相同。
-// 內部版本號：兩邊共用一組，每次發佈 Mac 版或上傳 TestFlight 都加一，跳號沒關係。
+// 對外版本號：前兩碼是功能版本，Mac、iPhone／iPad 與 Apple TV 必須相同；第三碼是各自的小修正，不必相同。
+// 內部版本號：各平台共用一組，每次發佈 Mac 版或上傳 TestFlight 都加一，跳號沒關係。
 // 由 tools/release.sh 與 tools/testflight.sh 更新。
 
 MAC_VERSION = 2.1.2
 PHONE_VERSION = 2.1
+TV_VERSION = 2.1
 BUILD_NUMBER = 73

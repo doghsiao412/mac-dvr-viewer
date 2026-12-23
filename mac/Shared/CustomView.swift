@@ -62,18 +62,18 @@ struct CustomView: Codable, Identifiable, Equatable {
     }
 }
 
-/// iPhone／iPad 的自訂畫面存檔（Mac 存在 `uiState`）
+/// iPhone／iPad／Apple TV 的自訂畫面存檔（Mac 存在 `uiState`）
 enum CustomViewPersistence {
-    static var url: URL { DevicePersistence.url.deletingLastPathComponent().appending(path: "custom-views.json") }
+    private static let file = "custom-views.json"
 
     static func load() -> [CustomView] {
-        guard let d = try? Data(contentsOf: url) else { return [] }
+        guard let d = LocalStore.read(file) else { return [] }
         return ((try? JSONDecoder().decode([CustomView].self, from: d)) ?? []).map { $0.normalized() }
     }
 
     static func save(_ views: [CustomView]) {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let d = try? enc.encode(views) { try? d.write(to: url, options: .atomic) }
+        if let d = try? enc.encode(views) { LocalStore.write(d, file) }
     }
 }

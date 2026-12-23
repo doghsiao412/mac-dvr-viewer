@@ -55,23 +55,40 @@ enum VideoAspect: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// 設定檔儲存位置：~/Library/Application Support/DVR Viewer/devices.json
-enum DevicePersistence {
-    static var url: URL {
+/// 設定檔的存放處。
+/// - Mac、iPhone、iPad：~/Library/Application Support/DVR Viewer/
+/// - Apple TV：系統只保證保留 UserDefaults（上限約 500 KB），寫在檔案裡的資料空間不足時會被清掉。清單只有幾 KB，存這裡足夠
+enum LocalStore {
+    #if os(tvOS)
+    private static func key(_ name: String) -> String { "store.\(name)" }
+    static func read(_ name: String) -> Data? { UserDefaults.standard.data(forKey: key(name)) }
+    static func write(_ data: Data, _ name: String, options: Data.WritingOptions = .atomic) { UserDefaults.standard.set(data, forKey: key(name)) }
+    static func remove(_ name: String) { UserDefaults.standard.removeObject(forKey: key(name)) }
+    #else
+    static var folder: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: "DVR Viewer", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appending(path: "devices.json")
+        return dir
     }
+    private static func url(_ name: String) -> URL { folder.appending(path: name) }
+    static func read(_ name: String) -> Data? { try? Data(contentsOf: url(name)) }
+    static func write(_ data: Data, _ name: String, options: Data.WritingOptions = .atomic) { try? data.write(to: url(name), options: options) }
+    static func remove(_ name: String) { try? FileManager.default.removeItem(at: url(name)) }
+    #endif
+}
+
+enum DevicePersistence {
+    private static let file = "devices.json"
 
     static func load() -> [DeviceConfig] {
-        guard let d = try? Data(contentsOf: url) else { return [] }
+        guard let d = LocalStore.read(file) else { return [] }
         return (try? JSONDecoder().decode([DeviceConfig].self, from: d)) ?? []
     }
 
     static func save(_ devices: [DeviceConfig]) {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let d = try? enc.encode(devices) { try? d.write(to: url, options: .atomic) }
+        if let d = try? enc.encode(devices) { LocalStore.write(d, file) }
     }
 }

@@ -5,7 +5,7 @@ import Foundation
 /// 單一頻道即時播放器：MediaStream（WebSocket 或私有協定）→ SHFL → VideoToolbox → `onFrame`。
 ///
 /// - 背景執行（解碼不在主執行緒）
-/// - 斷線、10 秒無資料、Session 失效時自動重連（1→2→4…最多 15 秒）
+/// - 斷線、10 秒無資料、10 秒沒有新畫面（有資料但解不出來）、Session 失效時自動重連（1→2→4…最多 15 秒）
 /// - `stop()` 後關閉串流、釋放解碼器
 public final class LiveStreamPlayer: @unchecked Sendable {
     public enum State: Sendable, Equatable {
@@ -96,6 +96,11 @@ public final class LiveStreamPlayer: @unchecked Sendable {
 
     /// 這次串流是否收到過任何影音資料
     private var gotData = false
+    /// 這次串流最後一次解出畫面的時間（還沒有畫面時為 nil）
+    private var lastPictureAt: ContinuousClock.Instant?
+    /// 已經在播放、資料也還在來，卻這麼久沒有新畫面（例如解碼器失效、只剩聲音）：重開串流。
+    /// 不重開的話，畫面會一直停在舊影像，看起來卻像正常的即時影像
+    static let pictureStallTimeout: Duration = .seconds(10)
     /// 沒接攝影機的類比空頻道只有子串流（黑畫面＋OSD）：主串流 preview/open 照樣回 success，
     /// 但完全不送資料。正常主串流 1～2 秒內就有第一幀。
     static let mainNoDataTimeout: Duration = .seconds(5)
@@ -110,7 +115,7 @@ public final class LiveStreamPlayer: @unchecked Sendable {
             let audio = isAudioEnabled
             do {
                 let ms = try await connection.openLive(channelId: channelId, mainStream: main, audio: audio)
-                lock.withLock { current = ms; lastFrameAt = .now; gotData = false }
+                lock.withLock { current = ms; lastFrameAt = .now; gotData = false; lastPictureAt = nil }
                 if audio, let f = ms.setAudio { await f(true) }
 
                 // 監看：10 秒沒有訊框就關閉重連（主串流從頭到尾沒有資料：5 秒）
@@ -118,9 +123,10 @@ public final class LiveStreamPlayer: @unchecked Sendable {
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .seconds(1))
                         guard let self else { return }
-                        let (last, got) = self.lock.withLock { (self.lastFrameAt, self.gotData) }
+                        let (last, got, picture) = self.lock.withLock { (self.lastFrameAt, self.gotData, self.lastPictureAt) }
                         let limit: Duration = main && !got ? Self.mainNoDataTimeout : .seconds(10)
-                        if ContinuousClock.now - last > limit {
+                        let stalled = picture.map { ContinuousClock.now - $0 > Self.pictureStallTimeout } ?? false
+                        if stalled || ContinuousClock.now - last > limit {
                             await ms.close(); return
                         }
                     }
@@ -145,6 +151,7 @@ public final class LiveStreamPlayer: @unchecked Sendable {
                     if firstVideoAt == nil { firstVideoAt = .now }
                     if let out = try? decoder.decode(annexB: frame.videoData, pts: pts) {
                         if !playing { playing = true; backoff = 1; emit(.playing) }
+                        lock.withLock { lastPictureAt = .now }
                         onFrame?(out.pixelBuffer, frame.captureTime)
                     } else if !playing, !warned, let t = firstVideoAt, ContinuousClock.now - t > .seconds(10) {
                         // 持續有資料卻 10 秒都沒有畫面：告訴使用者不是網路問題（之後若解得出來會照常顯示）

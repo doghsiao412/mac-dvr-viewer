@@ -34,7 +34,19 @@ from xml.sax.saxutils import escape
 FPS = 15                     # 與 make-scenes.swift 相同
 LOOP_SECONDS = 24
 FRAMES = FPS * LOOP_SECONDS
-CHANNELS = ["大門", "停車場", "走廊", "倉庫", "庭院", "辦公室"]
+SCENES = ["大門", "停車場", "走廊", "倉庫", "庭院", "辦公室"]
+# 測試用（見 README「測試選項」）：頻道數、沒接攝影機的頻道、即時影像的故障狀態。都不設定時就是一般的六個頻道
+CHANNELS = [SCENES[i % 6] + (str(i // 6 + 1) if i >= 6 else "") for i in range(int(os.environ.get("DEMO_DVR_CHANNELS", "6")))]
+EMPTY = {int(x) - 1 for x in os.environ.get("DEMO_DVR_EMPTY", "").split(",") if x}
+FAULT_FILE = os.environ.get("DEMO_DVR_FAULT_FILE")
+
+
+def fault():
+    try:
+        return Path(FAULT_FILE).read_text().strip() if FAULT_FILE else ""
+    except OSError:
+        return ""
+
 SERIAL = "DEMO00000001"
 TZ = timezone(timedelta(hours=8))   # 設備時區固定為台灣（回報給 App 的是 POSIX 字串 CST-8）
 RECORD_DAYS = 7              # 保留最近幾天的錄影
@@ -189,8 +201,8 @@ class Server:
     def __init__(self, cred, scenes):
         self.user, self.password = cred["user"], cred["password"]
         self.md5 = hashlib.md5(self.password.encode()).hexdigest().upper()
-        self.main = [Clip(scenes / f"ch{i + 1}-main.dat", i, 1280, 720) for i in range(len(CHANNELS))]
-        self.sub = [Clip(scenes / f"ch{i + 1}-sub.dat", i, 640, 360) for i in range(len(CHANNELS))]
+        self.main = [Clip(scenes / f"ch{i % 6 + 1}-main.dat", i, 1280, 720) for i in range(len(CHANNELS))]
+        self.sub = [Clip(scenes / f"ch{i % 6 + 1}-sub.dat", i, 640, 360) for i in range(len(CHANNELS))]
         self.audio = make_audio()
         self.sessions, self.pending, self.failures, self.per_ip = {}, {}, {}, {}
         self.connections = 0
@@ -352,7 +364,8 @@ class Server:
     def q_queryOnlineChlList(self, _):
         return self.ok("".join(f'<item id="{channel_id(i)}"/>' for i in range(len(CHANNELS))))
 
-    q_queryChlsExistRec = q_queryOnlineChlList
+    def q_queryChlsExistRec(self, _):
+        return self.ok("".join(f'<item id="{channel_id(i)}"/>' for i in range(len(CHANNELS)) if i not in EMPTY))
 
     def q_queryChlPresetList(self, _):
         return self.ok("<presets/>")
@@ -478,6 +491,8 @@ class WebSocket:
             main = data.get("stream_index") == (1 if live else 0)
             clip = (self.server.main if main else self.server.sub)[ch]
             s = self.tasks[task] = Live(self, task, clip) if live else Playback(self, task, clip, start, end)
+            if live and main and ch in EMPTY:
+                s.silent = True     # 沒接攝影機的頻道：主串流不送資料
             s.job = asyncio.ensure_future(self.guard(s))
         elif s is None:
             return
@@ -500,6 +515,7 @@ class WebSocket:
 class Live:
     def __init__(self, ws, task, clip):
         self.ws, self.task, self.clip, self.sound = ws, task, clip, False
+        self.silent, self.fault = False, ""
 
     async def run(self):
         tick = int(time.time()) * FPS       # 從最近的關鍵幀開始
@@ -512,7 +528,15 @@ class Live:
                 if -wait > 3:                         # 對方網路太慢：跳到最近的關鍵幀
                     tick = int(time.time()) * FPS
             ms = tick * 1000 // FPS
-            await self.ws.media("/device/preview/data", "live_stream_data", self.task, video_frame(self.clip, tick, ms, True))
+            if tick % 5 == 0:
+                self.fault = fault()
+            if not self.silent and self.fault != "silent":
+                f = video_frame(self.clip, tick, ms, True)
+                if self.fault == "audio":
+                    f = audio_frame(self.ws.server.audio, self.clip.ch, tick, ms)
+                elif self.fault == "garbage" and len(f) > 200:
+                    f = f[:160] + os.urandom(len(f) - 160)
+                await self.ws.media("/device/preview/data", "live_stream_data", self.task, f)
             if self.sound:
                 await self.ws.media("/device/preview/data", "live_stream_data", self.task, audio_frame(self.ws.server.audio, self.clip.ch, tick, ms))
             tick += 1

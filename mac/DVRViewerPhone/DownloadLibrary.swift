@@ -93,7 +93,7 @@ final class DownloadLibrary {
     var totalBytes: Int64 { items.reduce(0) { $0 + $1.bytes } }
 
     init() {
-        var dir = DevicePersistence.url.deletingLastPathComponent().appending(path: "Downloads", directoryHint: .isDirectory)
+        var dir = LocalStore.folder.appending(path: "Downloads", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var v = URLResourceValues()
         v.isExcludedFromBackup = true

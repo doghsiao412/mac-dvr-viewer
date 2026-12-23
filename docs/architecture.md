@@ -72,6 +72,9 @@ mac/
     Model/  AppStore（全域狀態、版面記憶、截圖）· DeviceModel（連線/保活/在線）· DeviceConfig（JSON 持久化）
     Services/ KeychainStore · VideoRenderer（AVSampleBufferDisplayLayer）· PlayerControllers（Live/Playback 生命週期）
     Views/  ContentView · SidebarView · DeviceEditorView · LiveGridView · VideoTile（含攝影機視窗）· PlaybackView · TimelineView · SettingsView
+  DVRViewerPhone/                # iPhone／iPad
+  DVRViewerTV/                   # Apple TV：監控牆（MonitorView、WallTile）、放大、回看、設定
+  Shared/                        # 各平台共用：DeviceModel、CloudSync、LocalStore、播放控制、VideoRenderer
   Packages/DVRKit/
     NVMSClient（HTTP XML）· NVMSStream（WebSocket）· SHFLFrame · VideoDecoder（VideoToolbox）· Snapshot
     DVRConnection（ConnectionManager）· LiveStreamPlayer · PlaybackStreamPlayer

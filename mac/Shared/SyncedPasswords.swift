@@ -5,6 +5,17 @@ import Security
 ///
 /// App 平常用的仍是本機鑰匙圈（`KeychainStore`）；這裡只負責在裝置之間傳遞。
 /// 使用者沒有開啟 iCloud 鑰匙圈時，項目只留在這台裝置，不會同步。
+///
+/// Apple TV 不參與 iCloud 鑰匙圈（Apple 文件 `kSecAttrSynchronizable`）：其他裝置的密碼到不了，要在電視上輸入一次。
+/// 所以這裡在 tvOS 什麼都不做，密碼只放本機鑰匙圈。
+#if os(tvOS)
+enum SyncedPasswords {
+    static func password(for id: UUID) -> String? { nil }
+    @discardableResult static func set(_ password: String, for id: UUID) -> Bool { true }
+    static func delete(_ id: UUID) {}
+    static func deleteAll() {}
+}
+#else
 enum SyncedPasswords {
     private static let service = "local.dvrviewer.sync"
 
@@ -54,3 +65,4 @@ enum SyncedPasswords {
         SecItemDelete(q as CFDictionary)
     }
 }
+#endif
