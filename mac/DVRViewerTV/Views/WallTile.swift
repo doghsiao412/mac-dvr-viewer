@@ -20,7 +20,7 @@ struct WallTile: View {
     /// DVR 同時影像連線已達上限
     var onLiveLimit: () -> Void = {}
 
-    @AppStorage(TVSettings.quality) private var quality = WallQuality.auto
+    @AppStorage(TVSettings.quality) private var quality = WallQuality.standard
     @AppStorage(TVSettings.aspect) private var aspect = VideoAspect.fit
     @State private var controller = LiveTileController()
     @State private var lostSince: Date?
@@ -39,7 +39,7 @@ struct WallTile: View {
         if needsProbe { return true }
         return switch quality {
         case .auto: !reduced && width >= WallQuality.mainStreamWidth
-        case .high: true
+        case .high: !reduced
         case .smooth: false
         }
     }
@@ -68,20 +68,39 @@ struct WallTile: View {
         .clipped()
         .task(id: Key(active: active && online && device.webStreaming != nil, main: useMain, connection: ObjectIdentifier(device.connection))) {
             guard active, online, device.webStreaming != nil else { return }
-            await LiveStreamPool.shared.borrow(connection: device.connection, channelID: channelID, mainStream: useMain) {
-                $0.onLiveLimit = onLiveLimit
-                $0.renderer.setAspect(aspect)
-                controller = $0
-            }
+            await stream(mainStream: useMain)
         }
         .reportsEmptyChannel(controller, device: device, channelID: channelID)
-        .onChange(of: controller.phase) { _, new in
-            if new == .playing, controller.requestedMainStream, !controller.mainStreamLimited { probed = true }
-        }
         .tracksLostSignal(CameraRef(deviceID: device.id, channelID: channelID), controller: controller,
                           watching: active && online && device.webStreaming != nil, since: $lostSince)
         .accessibilityElement()
         .accessibilityLabel(device.displayName(channelID))
+    }
+
+    private func stream(mainStream: Bool) async {
+        // 從放大畫面返回：等它先放開這支攝影機的串流，才接得到
+        try? await Task.sleep(for: .milliseconds(80))
+        guard !Task.isCancelled else { return }
+        let pool = LiveStreamPool.shared
+        let (lease, new) = pool.acquire(connection: device.connection, channelID: channelID, mainStream: mainStream)
+        new.onLiveLimit = onLiveLimit
+        // 換畫質（或返回後畫質與放大時不同）：新串流出畫面前，先顯示剛放開的另一種串流，不會黑一下
+        if new.phase != .playing,
+           let (spare, old) = pool.acquireIdle(connection: device.connection, channelID: channelID, mainStream: !mainStream) {
+            controller = old
+            while !Task.isCancelled, new.phase != .playing, old.phase == .playing {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            if !Task.isCancelled { controller = new }
+            pool.release(spare)
+        } else {
+            controller = new
+        }
+        while !Task.isCancelled {
+            if mainStream, new.phase == .playing, !new.mainStreamLimited { probed = true }
+            try? await Task.sleep(for: probed || !mainStream ? .seconds(3600) : .seconds(1))
+        }
+        pool.release(lease)
     }
 
     @ViewBuilder private var status: some View {

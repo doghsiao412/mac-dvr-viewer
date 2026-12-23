@@ -19,6 +19,7 @@ struct DeviceEditorView: View {
     @State private var result: (text: String, ok: Bool)?
     @State private var confirmDelete = false
     @State private var loaded = false
+    @FocusState private var passwordFocused: Bool
 
     private static let defaultPort = 80, defaultServicePort = 6036
 
@@ -43,25 +44,26 @@ struct DeviceEditorView: View {
             } else if case .error(let e)? = device?.status {
                 Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
             }
+            Section {
+                TextField("IP 或主機名稱", text: $host)
+                    .keyboardType(.asciiCapable)   // 不用 .URL：中文使用者會跳出注音鍵盤
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("網頁 Port（預設 80）", text: $port).keyboardType(.numberPad)
+                TextField("影像服務 Port（留白會自動帶入）", text: $servicePort).keyboardType(.numberPad)
+                TextField("名稱（例如：公司 DVR）", text: $name)
+            } header: {
+                Text("DVR 位址")
+            } footer: {
+                Text("影像服務 Port 在同時看超過 6 路時使用，只有路由器把它轉發成不同號碼時才需要填。")
+            }
+            // 密碼一定要是最後一個輸入欄：後面還有輸入欄時，tvOS 鍵盤固定顯示「下一個」，submitLabel 沒有作用
             Section("登入") {
                 TextField("帳號", text: $username).textContentType(.username)
                     .keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField(id == nil || device?.needsPassword == true ? "密碼" : "密碼（留空表示不變更）", text: $password)
                     .textContentType(.password)
-            }
-            Section("DVR 位址") {
-                TextField("IP 或主機名稱", text: $host)
-                    .keyboardType(.asciiCapable)   // 不用 .URL：中文使用者會跳出注音鍵盤
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("網頁 Port（預設 80）", text: $port).keyboardType(.numberPad)
-                TextField("名稱（例如：公司 DVR）", text: $name)
-            }
-            Section {
-                TextField("影像服務 Port（留白會自動帶入）", text: $servicePort).keyboardType(.numberPad)
-            } header: {
-                Text("進階")
-            } footer: {
-                Text("同時看超過 6 路時使用。只有路由器把它轉發成不同號碼時才需要填。")
+                    .focused($passwordFocused)
+                    .onSubmit { if canSave { Task { await save() } } }
             }
             Section {
                 Button {
@@ -97,6 +99,8 @@ struct DeviceEditorView: View {
         name = c.name; host = c.host; username = c.username
         port = c.port == Self.defaultPort ? "" : String(c.port)
         servicePort = c.servicePort.map { $0 == Self.defaultServicePort ? "" : String($0) } ?? ""
+        // 從 iCloud 帶入的 DVR 只缺密碼：直接停在密碼欄
+        if device?.needsPassword == true { Task { passwordFocused = true } }
     }
 
     private func save() async {

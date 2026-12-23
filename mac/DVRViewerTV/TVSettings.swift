@@ -23,14 +23,16 @@ enum TVSettings {
 
 /// 監控牆的畫質
 enum WallQuality: String, CaseIterable {
-    /// 大格子用主串流，小格子用子串流：小格子看不出差別，但解碼量差很多，長時間開著比較穩
-    case auto, high, smooth
+    /// high（預設）：全部用主串流。auto：大格子用主串流、小格子用子串流，解碼量少很多。過熱時兩者都暫時改用子串流
+    case high, auto, smooth
+
+    static let standard = high
 
     var title: String {
         switch self {
         case .auto: "自動"
-        case .high: "一律高畫質"
-        case .smooth: "一律流暢"
+        case .high: "高畫質"
+        case .smooth: "流暢"
         }
     }
 

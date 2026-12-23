@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// NVMS-9000 WebSocket 串流（DVR 網頁 wasm 播放器使用的同一套協定）。
 ///
@@ -26,8 +27,10 @@ public actor NVMSStream {
         case closed(String)
     }
 
-    private let task: URLSessionWebSocketTask
-    private let session: URLSession
+    /// 用 Network.framework，不用 `URLSessionWebSocketTask`：後者每開一條連線就留下約 34 KB 不釋放
+    /// （macOS／tvOS 27.3 實測，怎麼關都一樣）。監控牆整天輪播、不斷開關連線，記憶體會一直增加。
+    private let connection: NWConnection
+    private let queue = DispatchQueue(label: "DVRKit.NVMSStream")
     private var requestId = 0
     public private(set) var taskId: String?
 
@@ -36,31 +39,32 @@ public actor NVMSStream {
         guard let url = DVRHost.url(scheme: "ws", host: host, port: port,
                                     path: "/requestWebsocketConnection?sessionID=\(sid)")
         else { throw NVMSError.transport("主機名稱格式不正確：\(host)") }
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 15
-        session = URLSession(configuration: cfg)
-        task = session.webSocketTask(with: url)
-        task.maximumMessageSize = 16 * 1024 * 1024
+        let ws = NWProtocolWebSocket.Options()
+        ws.autoReplyPing = true
+        ws.maximumMessageSize = 16 * 1024 * 1024
+        // 系統填的 Host 不帶 Port；補成和瀏覽器一樣
+        if port != 80 { ws.setAdditionalHeaders([("Host", "\(DVRHost.urlHost(host)):\(port)")]) }
+        let params = NWParameters.tcp
+        params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
+        connection = NWConnection(to: .url(url), using: params)
     }
+
+    deinit { connection.cancel() }
 
     /// 建立連線並等待設備回覆 create_connection
     public func connect(timeout: Duration = .seconds(10)) async throws {
-        task.resume()
-        let deadline = ContinuousClock.now + timeout
-        // DVR 接受連線卻不回應時 receive() 會一直等：時間到就中斷 socket
-        let t = task
+        let c = connection
+        let expired = FlagBox()
+        // DVR 接受連線卻不回應時 receiveMessage 會一直等：時間到就中斷 socket
         let timer = Task {
             try? await Task.sleep(for: timeout)
-            if !Task.isCancelled { t.cancel(with: .goingAway, reason: nil) }
+            if !Task.isCancelled { expired.set(); c.cancel() }
         }
         defer { timer.cancel() }
-        while ContinuousClock.now < deadline {
-            let msg: URLSessionWebSocketTask.Message
-            do { msg = try await task.receive() } catch {
-                if ContinuousClock.now >= deadline { throw NVMSError.transport("WebSocket 建立逾時") }
-                throw error
-            }
-            if case .string(let s) = msg, let obj = Self.parseJSON(Data(s.utf8)) {
+        do {
+            try await start()
+            while true {
+                guard case .text(let d) = try await receiveMessage(), let obj = Self.parseJSON(d) else { continue }
                 let url = obj["url"] as? String ?? ""
                 let code = (obj["data"] as? [String: Any])?["code"] as? Int
                 if url == "/device/create_connection#response" {
@@ -68,8 +72,49 @@ public actor NVMSStream {
                     throw NVMSError.device(command: url, code: code ?? -1)
                 }
             }
+        } catch {
+            if expired.value { throw NVMSError.transport("WebSocket 建立逾時") }
+            throw error
         }
-        throw NVMSError.transport("WebSocket 建立逾時")
+    }
+
+    private func start() async throws {
+        let c = connection, once = FlagBox()   // 狀態回報都在同一個佇列，不會同時進來
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                c.stateUpdateHandler = { [weak c] state in
+                    let error: Error?
+                    switch state {
+                    case .ready: error = nil
+                    // 連不上時會停在 waiting 自己重試；這裡直接當成失敗，由播放器決定何時重連
+                    case .waiting(let e), .failed(let e): error = NVMSError.transport("WebSocket 連線失敗（\(e)）"); c?.cancel()
+                    case .cancelled: error = NVMSError.transport("WebSocket 連線已中斷")
+                    default: return
+                    }
+                    guard !once.value else { return }
+                    once.set()
+                    if let error { cont.resume(throwing: error) } else { cont.resume() }
+                }
+                c.start(queue: queue)
+            }
+        } onCancel: { c.cancel() }
+    }
+
+    private enum Message: Sendable { case text(Data), binary(Data) }
+
+    /// 收一則完整訊息；連線結束時丟出錯誤
+    private func receiveMessage() async throws -> Message {
+        try await withCheckedThrowingContinuation { cont in
+            connection.receiveMessage { data, context, _, error in
+                if let error { return cont.resume(throwing: NVMSError.transport("連線中斷（\(error)）")) }
+                let meta = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
+                switch meta?.opcode {
+                case .text?: cont.resume(returning: .text(data ?? Data()))
+                case .binary?: cont.resume(returning: .binary(data ?? Data()))
+                default: cont.resume(throwing: NVMSError.transport("DVR 結束了連線"))
+                }
+            }
+        }
     }
 
     private func basic() -> [String: Any] {
@@ -83,7 +128,12 @@ public actor NVMSStream {
     public func send(url: String, data: [String: Any]) async throws {
         let obj: [String: Any] = ["url": url, "basic": basic(), "data": data]
         let json = try JSONSerialization.data(withJSONObject: obj)
-        try await task.send(.string(String(decoding: json, as: UTF8.self)))
+        let context = NWConnection.ContentContext(identifier: "text", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            connection.send(content: json, contentContext: context, completion: .contentProcessed { e in
+                if let e { cont.resume(throwing: e) } else { cont.resume() }
+            })
+        }
     }
 
     // MARK: - 指令（對應 websocket.cmd.js）
@@ -138,38 +188,35 @@ public actor NVMSStream {
             try? await send(url: kind == .live ? "/device/preview/close" : "/device/playback/close", data: ["task_id": tid])
         }
         taskId = nil
-        task.cancel(with: .normalClosure, reason: nil)
-        session.invalidateAndCancel()
+        connection.cancel()   // 已送出的資料會先送完才關閉
     }
 
     /// 立即中斷 socket（讓等待中的 receive() 返回 .closed）
     public func cancelSocket() {
-        task.cancel(with: .goingAway, reason: nil)
+        connection.cancel()
     }
 
     // MARK: - 接收
 
     public func receive() async throws -> Event {
-        let msg: URLSessionWebSocketTask.Message
+        let msg: Message
         do {
-            msg = try await task.receive()
+            msg = try await receiveMessage()
         } catch {
-            return .closed(error.localizedDescription)
+            return .closed((error as? NVMSError)?.description ?? error.localizedDescription)
         }
         switch msg {
-        case .string(let s):
-            let obj = Self.parseJSON(Data(s.utf8)) ?? [:]
+        case .text(let d):
+            let obj = Self.parseJSON(d) ?? [:]
             let url = obj["url"] as? String ?? ""
             let data = obj["data"] as? [String: Any]
             let code = (data?["code"] as? Int) ?? ((obj["basic"] as? [String: Any])?["code"] as? Int)
-            return .message(url: url, code: code, raw: s)
-        case .data(let d):
+            return .message(url: url, code: code, raw: String(decoding: d, as: UTF8.self))
+        case .binary(let d):
             if let f = try Self.parseFrame(d) {
                 return .frame(f)
             }
             return .message(url: "(無法解析的二進位)", code: nil, raw: "\(d.count) bytes")
-        @unknown default:
-            return .closed("未知訊息類型")
         }
     }
 

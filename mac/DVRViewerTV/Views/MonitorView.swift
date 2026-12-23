@@ -111,7 +111,7 @@ struct MonitorView: View {
                 let size = CGSize(width: geo.size.width - inset * 2, height: geo.size.height - inset * 2)
                 ZStack {
                     ForEach(shownPages(current, count: pages.count), id: \.self) { p in
-                        pageView(pages[p], capacity: capacity, size: size, active: screen == .wall && scenePhase != .background,
+                        pageView(pages[p], capacity: capacity, size: size,
                                  highlight: p == current && awake && screen == .wall)
                             .opacity(p == current ? 1 : 0)
                     }
@@ -139,7 +139,7 @@ struct MonitorView: View {
         return [current] + (preloaded.map { $0 != current && $0 < count ? [$0] : [] } ?? [])
     }
 
-    private func pageView(_ list: [CameraRef], capacity: Int, size: CGSize, active: Bool, highlight: Bool) -> some View {
+    private func pageView(_ list: [CameraRef], capacity: Int, size: CGSize, highlight: Bool) -> some View {
         let cells = WallLayout.cells(capacity: capacity, count: list.count)
         let mixed = Set(store.cameras(source).map(\.deviceID)).count > 1
         return ZStack(alignment: .topLeading) {
@@ -147,7 +147,7 @@ struct MonitorView: View {
                 let r = item.1
                 let w = r.width * size.width, h = r.height * size.height
                 if let d = store.device(item.0.deviceID) {
-                    WallTile(device: d, channelID: item.0.channelID, width: w, active: active,
+                    WallTile(device: d, channelID: item.0.channelID, width: w, active: streaming(item.0),
                              showsLabel: alwaysLabels || highlight, showsDevice: mixed,
                              labelInset: highlight ? max(0, r.maxY * size.height - (size.height - Self.hintHeight)) : 0, reduced: hot,
                              onLiveLimit: { liveLimited = true })
@@ -163,6 +163,16 @@ struct MonitorView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    /// 放大時監控牆在後面繼續播放，返回時每一格都有畫面；放大的那支由放大畫面接手，不重複連線。回看時全部停止
+    private func streaming(_ ref: CameraRef) -> Bool {
+        guard scenePhase != .background else { return false }
+        return switch screen {
+        case .wall: true
+        case .camera(let r): r != ref
+        case .lookback: false
+        }
     }
 
     @ViewBuilder private var emptyState: some View {

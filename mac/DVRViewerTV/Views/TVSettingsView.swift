@@ -4,7 +4,7 @@ import SwiftUI
 struct TVSettingsView: View {
     @Environment(TVStore.self) private var store
     @AppStorage(TVSettings.capacity) private var capacity = 0
-    @AppStorage(TVSettings.quality) private var quality = WallQuality.auto
+    @AppStorage(TVSettings.quality) private var quality = WallQuality.standard
     @AppStorage(TVSettings.aspect) private var aspect = VideoAspect.fit
     @AppStorage(TVSettings.labels) private var alwaysLabels = false
     @AppStorage(TVSettings.patrol) private var patrol = TVSettings.defaultPatrol
@@ -32,7 +32,7 @@ struct TVSettingsView: View {
             } header: {
                 Text("監控牆")
             } footer: {
-                Text("畫質「自動」：大格子用高畫質，小格子用流暢的子串流，長時間開著較穩定。攝影機超過一頁時才會輪播。")
+                Text("畫面不順時，畫質可改成「自動」（大格子用高畫質，小格子用流暢的子串流）或「流暢」。Apple TV 過熱時會暫時改用子串流。攝影機超過一頁時才會輪播。")
             }
             Section {
                 Toggle("開啟 App 時直接顯示監控牆", isOn: $openWall)

@@ -18,6 +18,8 @@ struct CameraView: View {
     @AppStorage(TVSettings.sound) private var sound = false
     @AppStorage(TVSettings.aspect) private var aspect = VideoAspect.fit
     @State private var controller = LiveTileController()
+    /// 還沒接到串流（約 0.1 秒）：先讓後面的監控牆透出來，不要閃一下黑畫面
+    @State private var attached = false
     /// 主串流出畫面之前，先接手監控牆剛放開的子串流，不會黑一下
     @State private var placeholder: LiveTileController?
     @State private var lostSince: Date?
@@ -30,12 +32,12 @@ struct CameraView: View {
 
     var body: some View {
         ZStack {
-            Color.black
+            Color.black.opacity(attached ? 1 : 0)
             if let p = placeholder {
                 VideoSurface(renderer: p.renderer, aspect: aspect).opacity(lostSince == nil ? 1 : 0.35)
             }
             VideoSurface(renderer: controller.renderer, aspect: aspect)
-                .opacity(placeholder != nil ? 0 : lostSince == nil ? 1 : 0.35)
+                .opacity(placeholder != nil || !attached ? 0 : lostSince == nil ? 1 : 0.35)
             status
             Button { input(); show() } label: { Color.clear.contentShape(.rect) }
                 .buttonStyle(BareButtonStyle())
@@ -95,7 +97,7 @@ struct CameraView: View {
     private var ready: Bool { scenePhase != .background && device?.webStreaming != nil && device?.isOnline(ref.channelID) == true }
 
     private func stream() async {
-        guard ready, let device else { return }
+        guard ready, let device else { attached = true; return }
         let pool = LiveStreamPool.shared
         try? await Task.sleep(for: .milliseconds(60))   // 等監控牆放開這支攝影機的串流
         guard !Task.isCancelled else { return }
@@ -109,6 +111,7 @@ struct CameraView: View {
             spare = l
             placeholder = c
         }
+        attached = true
         while !Task.isCancelled {
             if let l = spare, main.phase == .playing {
                 placeholder = nil
@@ -136,7 +139,7 @@ struct CameraView: View {
             case .playing: EmptyView()
             case .undecodable(let why): note(why, "exclamationmark.triangle.fill")
             case .reconnecting(let why): note(why, "exclamationmark.triangle")
-            default: if placeholder == nil { ProgressView() }
+            default: if attached, placeholder == nil { ProgressView() }
             }
         }
     }

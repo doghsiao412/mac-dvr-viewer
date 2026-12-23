@@ -36,7 +36,7 @@ extension MediaStream {
             try await ws.connect()
             try await open(ws)
         } catch {
-            // 失敗也要關閉：否則 URLSession 不會釋放，socket 也可能留在 DVR 上佔 WebSocket 名額
+            // 失敗也要關閉：否則 socket 可能留在 DVR 上佔 WebSocket 名額
             await ws.close(kind: live ? .live : .playback)
             throw error
         }
