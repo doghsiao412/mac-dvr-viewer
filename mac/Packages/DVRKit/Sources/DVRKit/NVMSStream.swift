@@ -102,8 +102,15 @@ public actor NVMSStream {
 
     private enum Message: Sendable { case text(Data), binary(Data) }
 
-    /// 收一則完整訊息；連線結束時丟出錯誤
+    /// 收一則完整的文字或二進位訊息；連線結束時丟出錯誤
     private func receiveMessage() async throws -> Message {
+        while true {
+            if let m = try await receiveAny() { return m }
+        }
+    }
+
+    /// nil = ping／pong。DVR 會定期送 ping；系統已自動回 pong，但仍會把它當成一則訊息交過來，不能當成連線結束
+    private func receiveAny() async throws -> Message? {
         try await withCheckedThrowingContinuation { cont in
             connection.receiveMessage { data, context, _, error in
                 if let error { return cont.resume(throwing: NVMSError.transport("連線中斷（\(error)）")) }
@@ -111,6 +118,7 @@ public actor NVMSStream {
                 switch meta?.opcode {
                 case .text?: cont.resume(returning: .text(data ?? Data()))
                 case .binary?: cont.resume(returning: .binary(data ?? Data()))
+                case .ping?, .pong?: cont.resume(returning: nil)
                 default: cont.resume(throwing: NVMSError.transport("DVR 結束了連線"))
                 }
             }

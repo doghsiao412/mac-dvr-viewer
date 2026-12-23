@@ -49,7 +49,7 @@ def fault():
 
 SERIAL = "DEMO00000001"
 TZ = timezone(timedelta(hours=8))   # 設備時區固定為台灣（回報給 App 的是 POSIX 字串 CST-8）
-RECORD_DAYS = 7              # 保留最近幾天的錄影
+RECORD_DAYS = int(os.environ.get("DEMO_DVR_RECORD_DAYS", "7"))   # 保留最近幾天的錄影
 FILETIME_EPOCH = 116_444_736_000_000_000
 
 ERR_SESSION, ERR_LOGIN, ERR_LOCKED = 536870934, 536870947, 536870951
@@ -61,6 +61,7 @@ MAX_CONNECTIONS_PER_IP = 40
 MAX_SESSIONS = 200
 SESSION_IDLE = 30 * 60
 LOGIN_FAILURES, LOGIN_LOCK = 8, 10 * 60   # 同一 IP 連續失敗幾次後鎖多久（正確帳號與其他帳號分開計）
+PING_SECONDS = 3             # WebSocket ping 的間隔
 PLAYBACK_WINDOW = 30         # 未回報的影像訊框達到這個數量就停送（流量控制）
 
 
@@ -453,7 +454,17 @@ class WebSocket:
                 if a & 0x80:
                     return buf
 
+    async def pings(self):
+        """實體 DVR 會定期送 ping；App 不能把它當成連線結束"""
+        try:
+            while True:
+                await asyncio.sleep(PING_SECONDS)
+                await self.send(9, b"")
+        except (asyncio.TimeoutError, ConnectionError):
+            pass
+
     async def run(self):
+        ping = asyncio.create_task(self.pings())
         try:
             while True:
                 raw = await self.receive()
@@ -467,6 +478,7 @@ class WebSocket:
                     continue
                 await self.dispatch(url, task, data)
         finally:
+            ping.cancel()
             for s in self.tasks.values():
                 s.job.cancel()
 

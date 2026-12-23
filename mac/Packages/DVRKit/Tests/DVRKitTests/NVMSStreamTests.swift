@@ -41,11 +41,15 @@ struct NVMSStreamTests {
 
         /// 收到開啟影像的指令就送一個媒體訊框
         private func read(_ c: NWConnection) {
-            c.receiveMessage { [weak self] d, _, _, e in
-                guard let self, e == nil, let d, !d.isEmpty else { return }
+            c.receiveMessage { [weak self] d, context, _, e in
+                guard let self, e == nil, context?.protocolMetadata(definition: NWProtocolWebSocket.definition) != nil else { return }
+                guard let d, !d.isEmpty else { return read(c) }   // 對方自動回的 pong
                 let text = String(decoding: d, as: UTF8.self)
                 received.append(text)
                 if text.contains("preview") && text.contains("open") {
+                    // 實體 DVR 會定期送 ping；也可能送 pong
+                    send(c, .ping, Data())
+                    send(c, .pong, Data())
                     let json = Data(#"{"url":"/device/preview/open#data","data":{"live_stream_data":"0,4"}}"#.utf8)
                     var f = Data(count: 4)
                     withUnsafeBytes(of: UInt32(json.count).littleEndian) { f.append(contentsOf: $0) }
@@ -56,6 +60,7 @@ struct NVMSStreamTests {
         }
     }
 
+    /// 影像前先收到 ping、pong：不能當成連線結束（2.1（75）的問題）
     @Test func receivesFramesAndSendsClose() async throws {
         let server = try await Server(greets: true)
         defer { server.stop() }
