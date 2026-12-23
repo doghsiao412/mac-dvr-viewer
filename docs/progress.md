@@ -9,21 +9,21 @@
 
 ## 下一版待辦
 
-* **Apple TV 版（2026-12-23 開始；程式寫好、編譯通過，⏳ 還沒在模擬器或實機看過任何畫面，未上傳 TestFlight）**：使用者要求，重點是長時間當監控牆。
+* **Apple TV 版（2026-12-23 開始；✅ 2026-12-24 模擬器＋模擬 DVR 逐項測過；⏳ 實體 Apple TV 與實體 DVR 未測；未上傳 TestFlight）**：使用者要求，重點是長時間當監控牆。
   * 位置：target／scheme `DVRViewerTV`，程式在 `mac/DVRViewerTV/`，共用 `mac/Shared` 與 `DVRKit`。版本 `TV_VERSION`。Bundle ID 與 iPhone 版相同（同一個 App 項目、共用 iCloud 資料）。圖示由 `tools/make-tv-icon.swift` 產生。
   * 監控牆（`MonitorView`、`WallTile`；排版在 `DVRKit/WallLayout.swift`）：開 App 直接進入上次的監控牆；全部攝影機／單台 DVR／自訂畫面；1、4、6（一大五小）、8（一大七小）、9、16 分割或自動；超過一頁自動輪播，換頁前 4 秒先連好下一頁；播放鍵暫停輪播。
   * 長時間顯示：不進螢幕保護；6 秒沒操作收起所有文字與選取框；每分鐘微幅位移防烙印；夜間調暗；斷線時舊畫面變暗並顯示中斷多久；DVR 連不上時右上角一直提示；過熱時改用子串流；放大或停在選單太久會自動回到監控牆（預設 5 分鐘）。
   * 其他：放大（高畫質、聲音、左右鍵換攝影機）、回看（從 2 分鐘前開始，前後跳、事件、換日、倍速）、DVR 新增／編輯、iCloud 同步。不做下載、逐字稿、雲台；自訂畫面在 iPhone／Mac 編輯後同步過來。
   * tvOS 的限制：① 不參與 iCloud 鑰匙圈，**每台 DVR 的密碼要在電視上輸入一次**（`SyncedPasswords` 在 tvOS 不做事）。② 檔案不保證保留，設定改存 UserDefaults（`LocalStore`）。
   * 共用程式的修改（Mac、iPhone 也受影響，下次發佈要寫進更新說明）：`LiveStreamPlayer` 已在播放、資料還在來但 10 秒沒有新畫面時重開串流；以前會一直停在舊影像、沒有任何提示。
-  * **接手步驟**：
-    1. Xcode → Settings → Components 安裝 tvOS 27.3 模擬器（這台 Mac 已裝；當時沒有人在電腦前按同意，所以沒有操作模擬器）。
-    2. 開測試 DVR：`DEMO_DVR_PORT=18095 DEMO_DVR_CHANNELS=20 DEMO_DVR_EMPTY=19,20 DEMO_DVR_FAULT_FILE=/tmp/fault tools/demo-dvr/serve-mac.sh --local`，App 加入 `127.0.0.1`、Port 18095，帳密在 `tools/demo-dvr/local/credentials.json`。
-    3. 逐項看：第一次開啟與手動加入 DVR → 監控牆（各種分割、頻道 19 和 20 應自動消失）→ 遙控器選取、換頁、輪播 → 放大與返回（焦點有沒有回來）→ 控制列 → 回看 → 設定 → 重開 App 直接進監控牆。
-    4. 故障：把 `silent`／`audio`／`garbage` 寫進 `/tmp/fault`，格子應變暗並計時，清空後恢復；關掉再開測試 DVR 也要自己恢復。
-    5. 長時間：放著跑至少一小時，看記憶體有沒有一直增加、輪播是否正常。
-    6. 最需要懷疑的地方：焦點切換（`CameraView`、`LookbackView` 的 `focus`）、返回鍵在監控牆能不能回選單、控制列 12 顆按鈕會不會太寬、`onMoveCommand` 對滑動的反應。
-    7. 之後才是實體 Apple TV 與實體 DVR。上傳 TestFlight 前，`tools/testflight.sh` 與 `release.sh` 的版本檢查還要加上 Apple TV，App Store Connect 也要在同一個 App 加入 tvOS 平台。
+  * **模擬器測試修正的問題**（結果見 `docs/test-results.md`「Apple TV 版」）：
+    * 斷線後一換頁就看不出中斷：格子換頁、放大時會重新建立，中斷時間原本只記在格子裡。改由 `LostSignal.swift` 依攝影機記住，監控牆與放大共用；中斷過的要連續 3 秒都有新畫面才算恢復，因為影像損壞時每次重連常會解出一格壞畫面。
+    * 帳號與位址欄用 `.asciiCapable`（`.URL` 會讓中文使用者跳出注音鍵盤）；最下排名稱避開提示列；監控牆收起後連按不再漏按；回看載入較久時控制列仍會收起。
+  * **下次測試**：
+    1. 開測試 DVR：`DEMO_DVR_PORT=18095 DEMO_DVR_CHANNELS=20 DEMO_DVR_EMPTY=19,20 DEMO_DVR_FAULT_FILE=/tmp/fault tools/demo-dvr/serve-mac.sh --local`，App 加入 `127.0.0.1`、Port 18095，帳密在 `tools/demo-dvr/local/credentials.json`。故障：把 `silent`／`audio`／`garbage` 寫進 `/tmp/fault`，清空恢復。
+    2. 模擬器用電腦鍵盤打字前，輸入法先切到英文。
+    3. ⏳ 實體 Apple TV：觸控滑動（`onMoveCommand`）的反應、長時間的溫度、螢幕保護、實際聲音、iCloud 同步，以及實體 DVR。
+  * 上傳 TestFlight：使用者決定（2026-12-24）iPhone 版還在 Apple 審核時就先加 tvOS 平台並上傳（各平台分開送審，互不影響；不要動到審核中的版本）。用 `tools/testflight.sh tv`（團隊沒有登記 Apple TV，Xcode 建不出開發描述檔，所以腳本封存時不簽章、補簽 iCloud 權限，匯出時才換成發佈簽章）。`release.sh` 也會核對 Apple TV 的前兩碼版本號。
 * **Mac 全螢幕按鈕與離開後的版面（2026-12-23，Mac 2.1.2 build 73 已發佈；✅ 使用者更新後確認全螢幕正常；⏳ 錄影回放頁未個別確認）**：使用者回報「再按一次不會退出、按鈕沒變」「退出後 9 分割多出黑框」。只影響 Mac 版。
   * 按鈕原本只會「進入」。改成切換（`AppStore.toggleImmersive`，工具列、選單、Esc 共用），全螢幕中圖示與名稱變成「離開全螢幕」；動畫途中再按會忽略。
   * 黑框原因：離開時把原本收起的側邊欄打開，分割畫面變窄。改成還原成進入前的狀態；重開 App 後仍收起的情況，`columns` 是 `.automatic`，要讀分割視窗的實際狀態。

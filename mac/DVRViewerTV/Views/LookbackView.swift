@@ -63,12 +63,12 @@ struct LookbackView: View {
         .task(id: lastInput) {
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled else { return }
-            if controller.phase == .playing { controls = false; focus = .stage }
-            // 沒有在播放又沒人操作：回到監控牆。正在播放時不打斷
-            while !Task.isCancelled, autoReturn > 0 {
-                try? await Task.sleep(for: .seconds(15))
-                if Task.isCancelled { return }
-                if controller.phase != .playing, Date().timeIntervalSince(lastInput) > Double(autoReturn * 60) { onIdleReturn(); return }
+            while !Task.isCancelled {
+                // 載入可能超過 8 秒：等真的開始播放再收起
+                if controls, controller.phase == .playing { controls = false; focus = .stage }
+                // 沒有在播放又沒人操作：回到監控牆。正在播放時不打斷
+                if autoReturn > 0, controller.phase != .playing, Date().timeIntervalSince(lastInput) > Double(autoReturn * 60) { onIdleReturn(); return }
+                try? await Task.sleep(for: .seconds(1))
             }
         }
         .task(id: target) {

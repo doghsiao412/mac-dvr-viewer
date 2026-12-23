@@ -31,7 +31,9 @@ struct CameraView: View {
     var body: some View {
         ZStack {
             Color.black
-            if let p = placeholder { VideoSurface(renderer: p.renderer, aspect: aspect) }
+            if let p = placeholder {
+                VideoSurface(renderer: p.renderer, aspect: aspect).opacity(lostSince == nil ? 1 : 0.35)
+            }
             VideoSurface(renderer: controller.renderer, aspect: aspect)
                 .opacity(placeholder != nil ? 0 : lostSince == nil ? 1 : 0.35)
             status
@@ -65,9 +67,7 @@ struct CameraView: View {
         .onPlayPauseCommand { input(); sound.toggle() }
         .onChange(of: focus) { _, f in if f != .stage { input() } }
         .onChange(of: sound) { _, on in controller.setAudio(on) }
-        .onChange(of: controller.phase) { old, new in
-            if new == .playing { lostSince = nil } else if old == .playing { lostSince = Date() }
-        }
+        .tracksLostSignal(ref, controller: controller, watching: ready, since: $lostSince)
         .task(id: lastInput) {
             showsName = true
             try? await Task.sleep(for: .seconds(6))

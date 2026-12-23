@@ -45,11 +45,14 @@ struct DeviceEditorView: View {
             }
             Section("登入") {
                 TextField("帳號", text: $username).textContentType(.username)
+                    .keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField(id == nil || device?.needsPassword == true ? "密碼" : "密碼（留空表示不變更）", text: $password)
                     .textContentType(.password)
             }
             Section("DVR 位址") {
-                TextField("IP 或主機名稱", text: $host).keyboardType(.URL).autocorrectionDisabled()
+                TextField("IP 或主機名稱", text: $host)
+                    .keyboardType(.asciiCapable)   // 不用 .URL：中文使用者會跳出注音鍵盤
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("網頁 Port（預設 80）", text: $port).keyboardType(.numberPad)
                 TextField("名稱（例如：公司 DVR）", text: $name)
             }

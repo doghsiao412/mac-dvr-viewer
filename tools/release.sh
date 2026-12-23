@@ -34,6 +34,7 @@ head -1 RELEASE_NOTES.md | grep -qx "v$ver" || { echo "RELEASE_NOTES.md 第一�
 
 # 核對 GitHub 狀態：本專案在多台 Mac 上開發與發佈，別台可能已推了新 commit 或發了新版
 version_check "$ver" "$(version_get PHONE_VERSION)" "iPhone 版"
+version_check "$ver" "$(version_get TV_VERSION)" "Apple TV 版"
 echo "■ 核對 GitHub 狀態"
 git_check
 ahead=$(git rev-list --count origin/main..HEAD)

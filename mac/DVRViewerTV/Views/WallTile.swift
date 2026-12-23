@@ -13,6 +13,8 @@ struct WallTile: View {
     let showsLabel: Bool
     /// 名稱前加上 DVR（混放多台 DVR 時）
     let showsDevice: Bool
+    /// 名稱離底邊多遠：最下排要避開監控牆的提示列
+    let labelInset: CGFloat
     /// 過熱時改用子串流
     let reduced: Bool
     /// DVR 同時影像連線已達上限
@@ -58,6 +60,7 @@ struct WallTile: View {
                     .lineLimit(1)
                     .videoLabelStyle()
                     .padding(10)
+                    .padding(.bottom, labelInset)
                     .transition(.opacity)
             }
         }
@@ -72,15 +75,11 @@ struct WallTile: View {
             }
         }
         .reportsEmptyChannel(controller, device: device, channelID: channelID)
-        .onChange(of: controller.phase) { old, new in
-            switch new {
-            case .playing:
-                lostSince = nil
-                if controller.requestedMainStream, !controller.mainStreamLimited { probed = true }
-            case .idle: lostSince = nil   // 換頁或放大時主動停止
-            default: if old == .playing { lostSince = Date() }
-            }
+        .onChange(of: controller.phase) { _, new in
+            if new == .playing, controller.requestedMainStream, !controller.mainStreamLimited { probed = true }
         }
+        .tracksLostSignal(CameraRef(deviceID: device.id, channelID: channelID), controller: controller,
+                          watching: active && online && device.webStreaming != nil, since: $lostSince)
         .accessibilityElement()
         .accessibilityLabel(device.displayName(channelID))
     }
@@ -94,12 +93,11 @@ struct WallTile: View {
             }
         } else {
             switch controller.phase {
-            case .playing: EmptyView()
             case .reconnecting(let why) where why.contains("序號不符"):
                 message("影像服務 Port 設定錯誤", "exclamationmark.triangle.fill", .yellow)
             case .undecodable:
                 message("無法解碼", "exclamationmark.triangle.fill", .yellow)
-            case .reconnecting, .connecting, .idle:
+            case .playing, .reconnecting, .connecting, .idle:
                 if let t = lostSince {
                     VStack(spacing: 6) {
                         Label("訊號中斷", systemImage: "wifi.exclamationmark").foregroundStyle(.yellow)
@@ -109,7 +107,7 @@ struct WallTile: View {
                     .multilineTextAlignment(.center)
                     .padding(16)
                     .background(.black.opacity(0.6), in: .rect(cornerRadius: 16))
-                } else if active {
+                } else if active, controller.phase != .playing {
                     ProgressView().tint(.white.opacity(0.7))
                 }
             }

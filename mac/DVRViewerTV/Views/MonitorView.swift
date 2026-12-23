@@ -37,6 +37,8 @@ struct MonitorView: View {
     @FocusState private var wallFocused: Bool
 
     private static let radius: CGFloat = 8
+    /// 提示列文字佔用的高度
+    private static let hintHeight: CGFloat = 76
 
     var body: some View {
         let cameras = store.cameras(source)
@@ -127,7 +129,7 @@ struct MonitorView: View {
         .focused($wallFocused)
         .onMoveCommand { move($0, pages, current, capacity) }
         .onPlayPauseCommand {
-            lastInput = Date()
+            wake()
             if pages.count > 1, patrolSeconds > 0 { patrolPaused.toggle() }
         }
     }
@@ -146,7 +148,8 @@ struct MonitorView: View {
                 let w = r.width * size.width, h = r.height * size.height
                 if let d = store.device(item.0.deviceID) {
                     WallTile(device: d, channelID: item.0.channelID, width: w, active: active,
-                             showsLabel: alwaysLabels || highlight, showsDevice: mixed, reduced: hot,
+                             showsLabel: alwaysLabels || highlight, showsDevice: mixed,
+                             labelInset: highlight ? max(0, r.maxY * size.height - (size.height - Self.hintHeight)) : 0, reduced: hot,
                              onLiveLimit: { liveLimited = true })
                         .padding(cells.count > 1 ? 2 : 0)
                         .overlay {
@@ -224,9 +227,15 @@ struct MonitorView: View {
 
     // MARK: - 操作
 
+    /// 當下就標成已喚醒：等 `task(id: lastInput)` 才設的話，連按時後面幾下會被當成還沒喚醒而沒反應
+    private func wake() {
+        awake = true
+        lastInput = Date()
+    }
+
     private func press(_ pages: [[CameraRef]], _ current: Int) {
         let wasAwake = awake
-        lastInput = Date()
+        wake()
         guard pages.indices.contains(current) else { return }
         let list = pages[current]
         // 選取框收起來時先叫出來，免得放大到不知道是哪一支；只有一支就直接放大
@@ -236,7 +245,7 @@ struct MonitorView: View {
 
     private func move(_ d: MoveCommandDirection, _ pages: [[CameraRef]], _ current: Int, _ capacity: Int) {
         let wasAwake = awake
-        lastInput = Date()
+        wake()
         guard wasAwake, pages.indices.contains(current) else { return }
         let cells = WallLayout.cells(capacity: capacity, count: pages[current].count)
         let i = min(selected, cells.count - 1)
