@@ -28,8 +28,8 @@ struct LookbackView: View {
     @State private var picking = false
     /// 時間軸放大倍數：1＝整天
     @State private var zoom: Double = 1
-    /// 時間軸放大時，上下是調整範圍，選取框不能跑到按鈕上
-    @State private var locked = false
+    /// 選到時間軸時按鈕全部停用，上下滑動才不會把選取框移走；按返回鍵離開時才放行
+    @State private var leaving = false
     @FocusState private var focus: Item?
 
     /// 剛錄的片段 DVR 可能還沒寫進硬碟
@@ -68,19 +68,10 @@ struct LookbackView: View {
             focus = .play
         }
         .onDisappear { controller.stop() }
-        .onExitCommand { input(); if picking { closeCalendar() } else if focus == .timeline, zoom > 1 { leaveTimeline() } else { onClose() } }
+        .onExitCommand { input(); if picking { closeCalendar() } else if focus == .timeline { leaveTimeline() } else { onClose() } }
         .onPlayPauseCommand { input(); playPause() }
         .onChange(of: sound) { _, on in controller.setAudio(on) }
-        .onChange(of: focus) { _, new in
-            input()
-            if new == .timeline { locked = zoom > 1 }
-        }
-        .task(id: zoom) {
-            if zoom > 1 { locked = focus == .timeline; return }
-            // 剛縮回整天：同一次按鍵或滑動不要接著移到按鈕上
-            try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { locked = false }
-        }
+        .onChange(of: focus) { _, _ in input(); leaving = false }
         .task(id: lastInput) {
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled else { return }
@@ -124,7 +115,7 @@ struct LookbackView: View {
                 Text(time, format: .dateTime.month().day().weekday().hour().minute().second().inZone(zone.timeZone(for: time))).monospacedDigit()
                 if let n = notice ?? device?.timeZoneNotice { Text(n).font(.system(size: 24)) }
                 Spacer()
-                if focus == .timeline { Text("左右選時間，上下調整範圍：\(TimelineStyle.spanText(zoom: zoom))").font(.system(size: 24)).foregroundStyle(.white.opacity(0.7)) }
+                if focus == .timeline { Text("左右選時間，上下調整範圍：\(TimelineStyle.spanText(zoom: zoom))，按返回鍵離開").font(.system(size: 24)).foregroundStyle(.white.opacity(0.7)) }
                 if controller.speed != 1 { Text("\(Int(controller.speed))×") }
             }
             .font(.system(size: 32)).foregroundStyle(.white)
@@ -157,8 +148,7 @@ struct LookbackView: View {
                 }
             }
             .font(.system(size: 24))
-            // 滑動時手指常會偏上偏下：先不讓選取框跑到按鈕上
-            .disabled(focus == .timeline && (scrubbing || locked))
+            .disabled(focus == .timeline && !leaving)
         }
         .padding(.horizontal, 60).padding(.top, 120).padding(.bottom, 50)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
@@ -285,9 +275,9 @@ struct LookbackView: View {
         zoom = z < 1.03 ? 1 : z
     }
 
-    /// 放大時按返回鍵：先回到按鈕，不離開回看
+    /// 在時間軸按返回鍵：先回到按鈕，不離開回看
     private func leaveTimeline() {
-        locked = false
+        leaving = true
         Task { focus = .play }
     }
 

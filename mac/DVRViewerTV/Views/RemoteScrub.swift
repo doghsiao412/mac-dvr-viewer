@@ -91,11 +91,11 @@ struct RemoteScrub: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard let pan = g as? UIPanGestureRecognizer else { return true }
-            let v = pan.velocity(in: pan.view)
-            horizontal = abs(v.x) > abs(v.y)
-            // 已經顯示整天還往下滑：是要移到下面的按鈕，不處理
-            return horizontal || v.y < 0 || span < RemoteScrub.day
+            if let pan = g as? UIPanGestureRecognizer {
+                let v = pan.velocity(in: pan.view)
+                horizontal = abs(v.x) > abs(v.y)
+            }
+            return true
         }
 
         @objc private func panned(_ g: UIPanGestureRecognizer) {
