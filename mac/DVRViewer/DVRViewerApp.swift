@@ -78,7 +78,7 @@ struct DVRCommands: Commands {
                     .disabled(!selectedSupportsPTZ)
             }
             .disabled(store.mode != .live || store.selectedLiveRef == nil)
-            Button(store.immersive ? "離開全螢幕" : "全螢幕（隱藏介面）") { store.immersive.toggle() }
+            Button(store.immersive ? "離開全螢幕" : "全螢幕（隱藏介面）") { store.toggleImmersive() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(store.devices.isEmpty)
             Divider()

@@ -203,6 +203,14 @@ final class AppStore: CloudSyncStore {
     var immersive = false
     /// 介面實際是否已隱藏：等視窗全螢幕動畫完成後才切換，避免 macOS 版面計算錯誤
     var chromeHidden = false
+    /// 視窗正在進出全螢幕的動畫中：這時再切換會被系統忽略，狀態會對不起來
+    var fullScreenAnimating = false
+
+    /// 工具列按鈕、選單與 Esc 共用
+    func toggleImmersive() {
+        guard !fullScreenAnimating else { return }
+        immersive.toggle()
+    }
 
     // 提示訊息
     var toast: String?

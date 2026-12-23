@@ -72,20 +72,25 @@ struct ContentView: View {
         })
         .onChange(of: store.immersive) { _, on in applyImmersive(on) }
         .onChange(of: store.addDeviceRequested) { _, _ in editor = .new }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { fullScreenWillChange($0) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { fullScreenWillChange($0) }
         // 全螢幕動畫完成後才收合介面
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { n in
-            if store.immersive, (n.object as? NSWindow) === window { hideChrome() }
+            guard (n.object as? NSWindow) === window else { return }
+            store.fullScreenAnimating = false
+            if store.immersive { hideChrome() }
         }
         // 從綠色按鈕或 ⌃⌘F 離開系統全螢幕：一併恢復介面
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { n in
             guard (n.object as? NSWindow) === window else { return }
+            store.fullScreenAnimating = false
             if store.immersive { store.immersive = false } else { showChrome() }
         }
         // 全螢幕時滑鼠靜止 3 秒隱藏游標
         .onContinuousHover { _ in if store.immersive { cursorHider.poke() } }
         .background {
             if store.immersive {
-                Button("") { store.immersive = false }
+                Button("") { store.toggleImmersive() }
                     .keyboardShortcut(.escape, modifiers: [])
                     .opacity(0).accessibilityHidden(true)
             }
@@ -118,10 +123,11 @@ struct ContentView: View {
             }
             if !store.devices.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { store.immersive = true } label: {
-                        Label("全螢幕", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Button { store.toggleImmersive() } label: {
+                        Label(store.immersive ? "離開全螢幕" : "全螢幕",
+                              systemImage: store.immersive ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     }
-                    .help("全螢幕並隱藏介面（⇧⌘F，按 Esc 離開）")
+                    .help(store.immersive ? "離開全螢幕（⇧⌘F 或 Esc）" : "全螢幕並隱藏介面（⇧⌘F，按 Esc 離開）")
                 }
             }
             if store.mode == .live {
@@ -183,10 +189,15 @@ extension ContentView {
     /// 在全螢幕時自動隱藏：影像延伸到螢幕頂端，滑鼠移到最上方時工具列滑出。
     func applyImmersive(_ on: Bool) {
         if on {
-            savedColumns = columns
+            // 上次就收起側邊欄時，重開 App 後 `columns` 仍是 .automatic，要看實際狀態
+            if let split = window?.contentView?.firstSplitView, split.isSidebarCollapsed {
+                savedColumns = .detailOnly
+            } else {
+                savedColumns = columns == .detailOnly ? .automatic : columns
+            }
             wasFullScreen = window?.styleMask.contains(.fullScreen) ?? false
             if let w = window, !wasFullScreen {
-                w.toggleFullScreen(nil)   // 介面在 didEnterFullScreen 時收合
+                toggleFullScreen(w)   // 介面在 didEnterFullScreen 時收合
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(2))
                     if store.immersive && !store.chromeHidden && (window?.styleMask.contains(.fullScreen) ?? false) { hideChrome() }
@@ -198,7 +209,26 @@ extension ContentView {
         } else {
             cursorHider.stop()
             showChrome()
-            if let w = window, !wasFullScreen, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
+            if let w = window, !wasFullScreen, w.styleMask.contains(.fullScreen) { toggleFullScreen(w) }
+        }
+    }
+
+    /// 延後一拍再切換：在工具列按鈕的點擊處理途中直接切換，離開時視窗會縮成最小尺寸，不會回到原本大小
+    private func toggleFullScreen(_ w: NSWindow) {
+        markFullScreenAnimating()   // 從這一刻起就不接受再次切換
+        DispatchQueue.main.async { w.toggleFullScreen(nil) }
+    }
+
+    func fullScreenWillChange(_ n: Notification) {
+        if (n.object as? NSWindow) === window { markFullScreenAnimating() }
+    }
+
+    private func markFullScreenAnimating() {
+        store.fullScreenAnimating = true
+        // 保險：系統沒能完成切換時不會送出完成通知，不要讓按鈕一直失效
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            store.fullScreenAnimating = false
         }
     }
 
@@ -211,7 +241,8 @@ extension ContentView {
     func showChrome() {
         guard store.chromeHidden else { return }
         store.chromeHidden = false
-        columns = savedColumns == .detailOnly ? .automatic : savedColumns
+        // 原本收起側邊欄就維持收起：打開會讓分割畫面變窄，每一格多出黑邊
+        columns = savedColumns
     }
 }
 

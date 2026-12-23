@@ -16,6 +16,21 @@ struct WindowReader: NSViewRepresentable {
     }
 }
 
+extension NSView {
+    /// `NavigationSplitView` 背後的分割視窗
+    var firstSplitView: NSSplitView? {
+        if let s = self as? NSSplitView { return s }
+        for v in subviews { if let s = v.firstSplitView { return s } }
+        return nil
+    }
+}
+
+extension NSSplitView {
+    var isSidebarCollapsed: Bool {
+        (delegate as? NSSplitViewController)?.splitViewItems.first?.isCollapsed ?? false
+    }
+}
+
 /// 滑鼠靜止一段時間後隱藏（全螢幕時的回放控制列、游標）
 @MainActor
 @Observable
@@ -59,10 +74,39 @@ final class IdleHider {
 enum UITestHarness {
     static let outputDir = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST"]
     static var enabled: Bool { outputDir != nil }
-    static var gridFrame: CGRect = .zero
+    /// 分割畫面目前的實際位置（截圖當下直接讀；用 GeometryReader 回報會停在全螢幕動畫途中的舊座標）
+    static var gridFrame: CGRect {
+        guard let v = probe, let c = v.window?.contentView else { return .zero }
+        let f = v.convert(v.bounds, to: c)
+        return c.isFlipped ? f : CGRect(x: f.minX, y: c.bounds.height - f.maxY, width: f.width, height: f.height)
+    }
+    private static weak var probe: NSView?
+
+    struct GridProbe: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSView { let v = NSView(); UITestHarness.probe = v; return v }
+        func updateNSView(_ v: NSView, context: Context) {}
+    }
+
     /// DVRVIEWER_UITEST_SCENE=transcript：回放頁並開啟逐字稿面板（只截圖，不進全螢幕）；discover：新增 DVR 視窗自動搜尋區網；sheet：開啟時的提醒
     static let scene = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_SCENE"]
     private static var started = false
+
+    /// 工具列上的全螢幕按鈕（名稱是「全螢幕」或「離開全螢幕」）
+    private static func fullScreenItem(_ window: NSWindow) -> NSToolbarItem? {
+        window.toolbar?.items.first { $0.label.hasSuffix("全螢幕") }
+    }
+
+    /// 對按鈕中央送出滑鼠點擊（全螢幕時工具列在另一個系統視窗裡）
+    private static func click(_ item: NSToolbarItem) -> Bool {
+        guard let v = item.view, let w = v.window else { return false }
+        let p = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
+            NSApp.postEvent(e, atStart: false)
+        }
+        return true
+    }
 
     static func startIfRequested(window: NSWindow, store: AppStore) {
         guard let dir = outputDir, !started else { return }
@@ -98,6 +142,8 @@ enum UITestHarness {
             if let sz = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), sz.count == 2 {
                 window.setFrame(NSRect(x: 0, y: 0, width: sz[0], height: sz[1]), display: true)
             }
+            // DVRVIEWER_UITEST_LAYOUT=9：分割數
+            if let n = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_LAYOUT"].flatMap(Int.init) { store.setLayout(n) }
             if scene == "update" {
                 // 等開啟時的更新檢查完成，截取左下角提示
                 try? await Task.sleep(for: .seconds(12))
@@ -137,19 +183,58 @@ enum UITestHarness {
                 NSApp.terminate(nil)
                 return
             }
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(3))
+            // DVRVIEWER_UITEST_SIDEBAR=hidden：先收起側邊欄；數字：先拉成這個寬度
+            if let sb = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_SIDEBAR"] {
+                // 直接找分割視窗：測試時 App 不一定有焦點，選單動作會找不到對象
+                if let split = window.contentView?.firstSplitView {
+                    // 收起狀態會跟著系統的視窗記錄保留到下次開啟，先看目前狀態再切換
+                    if sb != "keep", (sb == "hidden") != split.isSidebarCollapsed {
+                        (split.delegate as? NSSplitViewController)?.toggleSidebar(nil)
+                    }
+                    if let w = Double(sb) {
+                        try? await Task.sleep(for: .seconds(1))
+                        split.setPosition(w, ofDividerAt: 0)
+                    }
+                }
+            }
+            try? await Task.sleep(for: .seconds(2))
             snap("0-一般")
             log += "  啟用狀態 isActive=\(NSApp.isActive) isKey=\(window.isKeyWindow) 可全螢幕=\(window.collectionBehavior.contains(.fullScreenPrimary)) 行為=\(window.collectionBehavior.rawValue)\n"
+            // 按真正的工具列按鈕（不是直接改狀態），並記錄按鈕名稱
+            // DVRVIEWER_UITEST_PRESS=state：直接切換狀態（同選單與 Esc）
+            let byState = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_PRESS"] == "state"
+            @MainActor func watch(_ seconds: Double) async {
+                var last = ""
+                let t0 = Date()
+                while Date().timeIntervalSince(t0) < seconds {
+                    let f = window.frame
+                    let now = "\(Int(f.width))x\(Int(f.height)) 全螢幕=\(window.styleMask.contains(.fullScreen))"
+                    if now != last { log += String(format: "    %.1f 秒：", Date().timeIntervalSince(t0)) + now + "\n"; last = now }
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+            }
+            @MainActor func press() {
+                if byState { log += "  切換狀態\n"; store.toggleImmersive(); return }
+                guard let b = fullScreenItem(window) else {
+                    log += "  找不到全螢幕按鈕：" + (window.toolbar?.items.map { "\($0.itemIdentifier.rawValue.suffix(12))=\($0.label)" }.joined(separator: "、") ?? "無工具列") + "\n"
+                    return
+                }
+                log += "  按下「\(b.label)」→ \(click(b))\n"
+            }
             for round in 1...2 {
-                store.immersive = true
+                press()
                 try? await Task.sleep(for: .milliseconds(300))
-                log += "  設定 immersive 後 0.3 秒：全螢幕=\(window.styleMask.contains(.fullScreen)) isActive=\(NSApp.isActive)\n"
-                try? await Task.sleep(for: .seconds(4))
+                log += "  按下後 0.3 秒：全螢幕=\(window.styleMask.contains(.fullScreen)) isActive=\(NSApp.isActive)\n"
+                // 第二輪：動畫途中再按一次，應該被忽略
+                if round == 2, ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_DOUBLE"] != "0" { press() }
+                await watch(4)
                 snap("\(round)a-全螢幕")
-                store.immersive = false
-                try? await Task.sleep(for: .seconds(4))
+                press()
+                await watch(4)
                 snap("\(round)b-離開後")
             }
+            log += "  最後按鈕：\(fullScreenItem(window)?.label ?? "無")\n"
             try? log.write(to: URL(fileURLWithPath: dir).appending(path: "layout.txt"), atomically: true, encoding: .utf8)
             NSApp.terminate(nil)
         }

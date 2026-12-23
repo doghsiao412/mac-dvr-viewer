@@ -661,3 +661,18 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | iPhone／iPad 版 2.1（72）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`，沒有錯誤或警告。⏳ Apple 處理結果、TestFlight 安裝未測 |
 | Mac 2.1.1（72）打包：Developer ID、App 與 DMG 公證、DMG 內版本號、appcast 簽章 | 建置 | ✅。⏳ 從 2.1 以 Sparkle 更新未測 |
 | 實體 DVR、實機、Mac 版畫面操作 | — | ⏳ 未測 |
+
+## Mac 全螢幕按鈕與離開後的版面（2026-12-23，未發佈）
+
+獨立 Bundle ID 的 Debug 測試版，假設備、不開影像串流；視窗 1890×1107、9 分割、螢幕 3008×1692。測試程式對真正的工具列按鈕送滑鼠點擊，每種情況進出兩次，第二次在動畫途中多按一下。新增環境變數：`DVRVIEWER_UITEST_LAYOUT`（分割數）、`DVRVIEWER_UITEST_SIDEBAR`（`hidden`／寬度／`keep`）、`DVRVIEWER_UITEST_PRESS=state`（不按按鈕，走選單與 Esc 的路徑）。
+
+| 情況 | 結果 |
+|---|---|
+| 修正前，側邊欄收起 | ❌ 離開後側邊欄被打開，分割畫面寬 1858 → 1598（重現使用者回報） |
+| 側邊欄收起，按按鈕 | ✅ 離開後仍收起，分割畫面 1858×1035 與進入前相同 |
+| 側邊欄收起，重開 App 後按按鈕 | ✅ 同上 |
+| 側邊欄寬 330，按按鈕 | ✅ 離開後 1528×1035，寬度保留 |
+| 側邊欄收起，選單／Esc 路徑 | ✅ 與進入前相同 |
+| 按鈕名稱 | ✅「全螢幕」↔「離開全螢幕」；動畫途中再按不會打亂狀態 |
+| Release 編譯（未簽章） | ✅ 成功 |
+| 實際影像、實體 DVR、錄影回放頁 | ⏳ 未測 |
