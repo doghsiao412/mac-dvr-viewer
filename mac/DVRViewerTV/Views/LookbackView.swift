@@ -26,10 +26,16 @@ struct LookbackView: View {
     /// 手指正在時間軸上滑動：放開後才跳
     @State private var scrubbing = false
     @State private var picking = false
+    /// 時間軸放大倍數：1＝整天
+    @State private var zoom: Double = 1
+    /// 時間軸放大時，上下是調整範圍，選取框不能跑到按鈕上
+    @State private var locked = false
     @FocusState private var focus: Item?
 
     /// 剛錄的片段 DVR 可能還沒寫進硬碟
     private static let startBack: TimeInterval = 120, newest: TimeInterval = 10
+    /// 最細顯示 5 分鐘
+    private static let maxZoom: Double = 288
 
     private var device: DeviceModel? { store.device(ref.deviceID) }
     private var zone: DVRTimeZone { device?.timeZone ?? .device }
@@ -62,10 +68,19 @@ struct LookbackView: View {
             focus = .play
         }
         .onDisappear { controller.stop() }
-        .onExitCommand { input(); if picking { closeCalendar() } else { onClose() } }
+        .onExitCommand { input(); if picking { closeCalendar() } else if focus == .timeline, zoom > 1 { leaveTimeline() } else { onClose() } }
         .onPlayPauseCommand { input(); playPause() }
         .onChange(of: sound) { _, on in controller.setAudio(on) }
-        .onChange(of: focus) { _, _ in input() }
+        .onChange(of: focus) { _, new in
+            input()
+            if new == .timeline { locked = zoom > 1 }
+        }
+        .task(id: zoom) {
+            if zoom > 1 { locked = focus == .timeline; return }
+            // 剛縮回整天：同一次按鍵或滑動不要接著移到按鈕上
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { locked = false }
+        }
         .task(id: lastInput) {
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled else { return }
@@ -109,7 +124,7 @@ struct LookbackView: View {
                 Text(time, format: .dateTime.month().day().weekday().hour().minute().second().inZone(zone.timeZone(for: time))).monospacedDigit()
                 if let n = notice ?? device?.timeZoneNotice { Text(n).font(.system(size: 24)) }
                 Spacer()
-                if focus == .timeline { Text("左右滑動選時間，按左右鍵一次 1 分鐘").font(.system(size: 24)).foregroundStyle(.white.opacity(0.7)) }
+                if focus == .timeline { Text("左右選時間，上下調整範圍：\(TimelineStyle.spanText(zoom: zoom))").font(.system(size: 24)).foregroundStyle(.white.opacity(0.7)) }
                 if controller.speed != 1 { Text("\(Int(controller.speed))×") }
             }
             .font(.system(size: 32)).foregroundStyle(.white)
@@ -143,7 +158,7 @@ struct LookbackView: View {
             }
             .font(.system(size: 24))
             // 滑動時手指常會偏上偏下：先不讓選取框跑到按鈕上
-            .disabled(scrubbing)
+            .disabled(focus == .timeline && (scrubbing || locked))
         }
         .padding(.horizontal, 60).padding(.top, 120).padding(.bottom, 50)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom))
@@ -159,15 +174,17 @@ struct LookbackView: View {
         .accessibilityLabel(title)
     }
 
-    /// 一天的時間軸。與其他平台同一套畫法，放大兩倍給電視看；左右多留一點，兩端的時間才不會被切掉
+    /// 時間軸。與其他平台同一套畫法，放大兩倍給電視看；左右多留一點，兩端的時間才不會被切掉
     private var timeline: some View {
-        let focused = focus == .timeline, edge: CGFloat = 40
+        let focused = focus == .timeline, edge: CGFloat = 40, span = self.span, start = windowStart
         return Button { input(); if let t = target { seek(t) } else { playPause() } } label: {
             Canvas { ctx, size in
                 ctx.scaleBy(x: 2, y: 2)
                 ctx.translateBy(x: edge / 2, y: 0)
                 let s = CGSize(width: size.width / 2 - edge, height: size.height / 2)
-                TimelineStyle.draw(ctx, size: s, start: day, span: 86400, day: day, ranges: ranges, markers: events)
+                // 放大後左緣外會多畫一小段刻度，要切掉；停在 00:00 時不切，時間才完整
+                if start > day { ctx.clip(to: Path(CGRect(x: 0, y: 0, width: s.width + edge / 2, height: s.height))) }
+                TimelineStyle.draw(ctx, size: s, start: start, span: span, day: day, ranges: ranges, markers: events)
                 let x = position * s.width
                 ctx.fill(Path(CGRect(x: x - (focused ? 1.5 : 1), y: 10, width: focused ? 3 : 2, height: s.height - 10)), with: .color(focused ? .white : TimelineStyle.playhead))
                 if focused { ctx.fill(Path(ellipseIn: CGRect(x: x - 5, y: 8, width: 10, height: 10)), with: .color(.white)) }
@@ -188,15 +205,23 @@ struct LookbackView: View {
                 }
             }
         }
-        .background(RemoteScrub(enabled: focused && !picking, onScrub: scrub) { input(); scrubbing = $0 })
+        .background(RemoteScrub(enabled: focused && !picking, span: span, onScrub: scrub, onZoom: adjustZoom) { input(); scrubbing = $0 })
         .animation(.easeOut(duration: 0.15), value: focused)
         .environment(\.colorScheme, .dark)
         .accessibilityLabel("時間軸")
         .accessibilityValue(Text(time, format: .dateTime.hour().minute().inZone(zone.timeZone(for: time))))
     }
 
-    /// 目前時間在當天的位置（0～1）
-    private var position: Double { time.timeIntervalSince(day) / 86400 }
+    /// 時間軸顯示幾秒
+    private var span: TimeInterval { RemoteScrub.day / zoom }
+
+    /// 時間軸左緣：目前時間在中間，靠近一天的頭尾時停在邊緣
+    private var windowStart: Date {
+        day.addingTimeInterval(min(max(time.timeIntervalSince(day) - span / 2, 0), RemoteScrub.day - span))
+    }
+
+    /// 目前時間在時間軸上的位置（0～1）
+    private var position: Double { time.timeIntervalSince(windowStart) / span }
 
     private var calendar: some View {
         RecordingCalendar(zone: zone, selected: day, load: {
@@ -252,6 +277,18 @@ struct LookbackView: View {
         input()
         let d = day
         go(min(max(time.addingTimeInterval(seconds), d), zone.day(d, adding: 1).addingTimeInterval(-1)))
+    }
+
+    private func adjustZoom(_ factor: Double) {
+        input()
+        let z = min(max(zoom * factor, 1), Self.maxZoom)
+        zoom = z < 1.03 ? 1 : z
+    }
+
+    /// 放大時按返回鍵：先回到按鈕，不離開回看
+    private func leaveTimeline() {
+        locked = false
+        Task { focus = .play }
     }
 
     private func loadDay(_ d: Date) async {
