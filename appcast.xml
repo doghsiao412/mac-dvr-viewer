@@ -4,12 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 2.1.1</title>
-      <pubDate>Tue, 22 Dec 2026 06:53:53 GMT</pubDate>
-      <sparkle:version>72</sparkle:version>
-      <sparkle:shortVersionString>2.1.1</sparkle:shortVersionString>
+      <title>DVR Viewer 2.1.2</title>
+      <pubDate>Wed, 23 Dec 2026 07:50:40 GMT</pubDate>
+      <sparkle:version>73</sparkle:version>
+      <sparkle:shortVersionString>2.1.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v2.1.1
+      <description sparkle:format="markdown"><![CDATA[v2.1.2
+
+- 修正工具列的全螢幕按鈕不能退出的問題：再按一次就會離開全螢幕，圖示與名稱也會跟著變。
+- 修正離開全螢幕後，原本收起的側邊欄會自己打開、分割畫面多出黑邊的問題：現在會回到進入前的樣子。
+
+v2.1.1
 
 - 修正回放切換日期時，會跳到前一天 23:59 多的問題：現在從當天 00:00 開始播。
 
@@ -315,11 +320,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.1/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.1/DVR-Viewer-2.1.1.dmg" sparkle:edSignature="ae7FPxHuq3AuILfzwP9w92MlKnzUcnJWBWgyNkvPuYVbb3SK8eOZaSpKVDmjQ6p8poHbvDZOoAjprfuKE3w9CQ==" length="4309057" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.2/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.2/DVR-Viewer-2.1.2.dmg" sparkle:edSignature="6eTCtyR5iR2BWp2XSmeL/y5jOo8MurUXE8F13skX5+5sluoUAQZ/iaTbMwUbdlg9/ORlhqA7pOidE4myyGWsBw==" length="4317066" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 11N3OY3usgQB9fe25C/IGGfnwC2WofQ7nx37VzXWG7800N02Zw820oPetybJ5YIgEy4zaAnUs1e1cj8ZrWRKAg==
-length: 22797
+edSignature: n7KBBU1RsrlnzopDsTRlic2eI69lpJU2FKwNdyW0Kds3/tMFANafpQrhSVuJaZ3Ktx5aGMNv5IITnRPY3bVlAA==
+length: 23079
 -->

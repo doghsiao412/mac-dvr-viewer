@@ -662,7 +662,7 @@ Debug 版新增版面自動測試：`DVRVIEWER_UITEST=<資料夾> [DVRVIEWER_UIT
 | Mac 2.1.1（72）打包：Developer ID、App 與 DMG 公證、DMG 內版本號、appcast 簽章 | 建置 | ✅。⏳ 從 2.1 以 Sparkle 更新未測 |
 | 實體 DVR、實機、Mac 版畫面操作 | — | ⏳ 未測 |
 
-## Mac 全螢幕按鈕與離開後的版面（2026-12-23，未發佈）
+## Mac 全螢幕按鈕與離開後的版面（2026-12-23，2.1.2）
 
 獨立 Bundle ID 的 Debug 測試版，假設備、不開影像串流；視窗 1890×1107、9 分割、螢幕 3008×1692。測試程式對真正的工具列按鈕送滑鼠點擊，每種情況進出兩次，第二次在動畫途中多按一下。新增環境變數：`DVRVIEWER_UITEST_LAYOUT`（分割數）、`DVRVIEWER_UITEST_SIDEBAR`（`hidden`／寬度／`keep`）、`DVRVIEWER_UITEST_PRESS=state`（不按按鈕，走選單與 Esc 的路徑）。
 
