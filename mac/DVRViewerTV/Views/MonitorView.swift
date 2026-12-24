@@ -197,7 +197,7 @@ struct MonitorView: View {
     @ViewBuilder private var problems: some View {
         let list = store.devices(in: source).compactMap { d -> (id: UUID, text: String)? in
             guard case .error(let why) = d.status else { return nil }
-            return (d.id, "\(d.config.name)：" + (d.needsPassword ? "尚未輸入密碼，請按返回鍵到「DVR 設定」輸入" : why))
+            return (d.id, "\(d.config.name)：" + (d.needsPassword ? "尚未輸入密碼，請按返回鍵到「管理 DVR」輸入" : why))
         }
         if !list.isEmpty {
             VStack(alignment: .trailing, spacing: 8) {
@@ -226,7 +226,7 @@ struct MonitorView: View {
             Spacer()
             if !pages.isEmpty { Label("放大", systemImage: "button.programmable") }
             if pages.count > 1, patrolSeconds > 0 { Label(patrolPaused ? "繼續輪播" : "暫停輪播", systemImage: "playpause.fill") }
-            Label("選單", systemImage: "chevron.backward")
+            Label("返回", systemImage: "chevron.backward")
             Text(now, format: .dateTime.hour().minute()).monospacedDigit()
         }
         .font(.system(size: 26)).foregroundStyle(.white)
