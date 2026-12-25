@@ -10,7 +10,8 @@ private struct EmptyChannelReport: ViewModifier {
 
     private var result: Result? {
         guard controller.requestedMainStream else { return nil }
-        if controller.mainStreamLimited { return .noData }
+        // 主串流曾經有畫面就不是空頻道，只是暫時中斷
+        if controller.mainStreamLimited { return controller.mainStreamWorked ? nil : .noData }
         return controller.phase == .playing ? .ok : nil
     }
 

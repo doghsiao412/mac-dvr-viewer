@@ -64,6 +64,7 @@ struct VideoTile: View {
         .contextMenu {
             Button(audioOn ? "關閉聲音" : "開啟聲音") { toggleAudio() }
             Button("截圖") { takeSnapshot() }
+            Button("重新整理") { (pending ?? controller).reload() }
             if canPTZ { Button(showPTZ ? "隱藏雲台控制" : "雲台控制") { showPTZ.toggle() } }
             if zoom > 1.01 { Button("重設縮放") { resetZoom() } }
             if let extraMenu {
@@ -195,8 +196,9 @@ struct VideoTile: View {
             Text(device.displayName(ref.channelID)).fontWeight(.medium)
             if audioOn { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.yellow) }
             if controller.mainStreamLimited {
-                // 主串流沒有資料（例如空頻道），這格自動改用子串流
+                // 主串流暫時沒有資料，這格先顯示子串流；恢復後會自動換回，標示也會消失
                 Text("子").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                    .accessibilityLabel("暫時使用子串流")
             } else if mainStream && store.advancedFeatures {
                 Text("主").font(.caption2.weight(.semibold)).foregroundStyle(.tint)
             }

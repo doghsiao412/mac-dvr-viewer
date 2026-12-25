@@ -413,7 +413,7 @@ public actor DVRConnection {
             let closed = FlagBox()
             ms.close = { [weak self] in
                 await inner()
-                if !closed.value { closed.set(); await self?.webLiveClosed() }
+                if closed.setOnce() { await self?.webLiveClosed() }
             }
             return ms
         } catch {

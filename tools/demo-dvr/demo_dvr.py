@@ -502,7 +502,7 @@ class WebSocket:
                 return
             main = data.get("stream_index") == (1 if live else 0)
             clip = (self.server.main if main else self.server.sub)[ch]
-            s = self.tasks[task] = Live(self, task, clip) if live else Playback(self, task, clip, start, end)
+            s = self.tasks[task] = Live(self, task, clip, main) if live else Playback(self, task, clip, start, end)
             if live and main and ch in EMPTY:
                 s.silent = True     # 沒接攝影機的頻道：主串流不送資料
             s.job = asyncio.ensure_future(self.guard(s))
@@ -525,9 +525,9 @@ class WebSocket:
 
 
 class Live:
-    def __init__(self, ws, task, clip):
+    def __init__(self, ws, task, clip, main):
         self.ws, self.task, self.clip, self.sound = ws, task, clip, False
-        self.silent, self.fault = False, ""
+        self.main, self.silent, self.fault = main, False, fault()
 
     async def run(self):
         tick = int(time.time()) * FPS       # 從最近的關鍵幀開始
@@ -542,7 +542,7 @@ class Live:
             ms = tick * 1000 // FPS
             if tick % 5 == 0:
                 self.fault = fault()
-            if not self.silent and self.fault != "silent":
+            if not (self.silent or self.fault == "silent" or (self.fault == "nomain" and self.main)):
                 f = video_frame(self.clip, tick, ms, True)
                 if self.fault == "audio":
                     f = audio_frame(self.ws.server.audio, self.clip.ch, tick, ms)

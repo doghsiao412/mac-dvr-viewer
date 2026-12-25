@@ -14,6 +14,8 @@ import Foundation
 /// 68+extLen  Annex-B 影像資料
 /// ```
 public struct SHFLFrame: Sendable {
+    /// offset 6。私有協定即時影像：1 主串流、2 子串流；WebSocket 即時一律 2；回放 7；聲音 6
+    let kind: UInt8
     public let isKeyframe: Bool
     public let captureTime: Date
     /// FILETIME 原值（100ns since 1601-01-01 UTC），用於精確 PTS
@@ -60,7 +62,7 @@ public struct SHFLFrame: Sendable {
         guard start < end else { return nil }
         // ft 來自網路資料：用 Double 計算，避免最高位元為 1 時 Int64(ft) 溢位當掉
         let unixSeconds = (Double(ft) - 116_444_736_000_000_000) / 10_000_000
-        return SHFLFrame(isKeyframe: keyframe, captureTime: Date(timeIntervalSince1970: unixSeconds),
+        return SHFLFrame(kind: d[base + 6], isKeyframe: keyframe, captureTime: Date(timeIntervalSince1970: unixSeconds),
                          fileTime: ft, sequence: seq, fourCC: fourCC, width: w, height: h,
                          videoData: d.subdata(in: (base + start)..<(base + end)),
                          isAudio: audio, audioSampleRate: audio ? (rate.flatMap { (4000...48000).contains($0) ? $0 : nil } ?? 8000) : nil)

@@ -42,7 +42,7 @@ tools/demo-dvr/serve-mac.sh
 |---|---|
 | `DEMO_DVR_CHANNELS=20` | 頻道數（影像重複使用六個場景），測試分頁與輪播 |
 | `DEMO_DVR_EMPTY=19,20` | 這些頻道當成沒接攝影機：沒有錄影、主串流不送資料 |
-| `DEMO_DVR_FAULT_FILE=<檔案>` | 執行中改檔案內容就能切換即時影像的故障：`silent` 不送資料、`audio` 只送聲音、`garbage` 影像損壞、空白＝正常 |
+| `DEMO_DVR_FAULT_FILE=<檔案>` | 執行中改檔案內容就能切換即時影像的故障：`silent` 不送資料、`nomain` 只有主串流不送資料、`audio` 只送聲音、`garbage` 影像損壞、空白＝正常 |
 | `DEMO_DVR_RECORD_DAYS=40` | 保留幾天的錄影（預設 7） |
 
 ## 放到 Linux 主機

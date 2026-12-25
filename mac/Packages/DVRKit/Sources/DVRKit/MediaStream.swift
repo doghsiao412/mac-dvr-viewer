@@ -25,6 +25,8 @@ final class FlagBox: @unchecked Sendable {
     private var v = false
     var value: Bool { lock.withLock { v } }
     func set() { lock.withLock { v = true } }
+    /// 設定並回報是不是第一次（檢查與設定一次完成，多個 Task 同時呼叫也只有一個得到 true）
+    func setOnce() -> Bool { lock.withLock { defer { v = true }; return !v } }
 }
 
 extension MediaStream {

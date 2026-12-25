@@ -18,8 +18,10 @@ final class LiveTileController {
     private(set) var phase: Phase = .idle
     private(set) var lastFrameTime: Date?
     private(set) var audioUnsupported = false
-    /// 要求主串流，但主串流沒有資料（例如空頻道），已自動改用子串流
+    /// 要求主串流，但目前顯示的是子串流（主串流暫時沒有資料，或是空頻道）；主串流恢復後會自動換回，並變回 false
     private(set) var mainStreamLimited = false
+    /// 主串流曾經有畫面：之後中斷是網路或 DVR 一時不順，不是空頻道
+    private(set) var mainStreamWorked = false
     /// 這次播放要求的是主串流
     private(set) var requestedMainStream = false
     private var player: LiveStreamPlayer?
@@ -42,15 +44,60 @@ final class LiveTileController {
 
     /// 執行直到所屬 Task 被取消（View 消失或頻道改變）
     func run(connection: DVRConnection, channelID: String, mainStream: Bool) async {
+        let mine = Source(connection: connection, channelID: channelID, mainStream: mainStream)
+        source = mine
+        mainStreamWorked = false
+        renderer.clear()
+        play(mine)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3600))
+        }
+        // 新的一次已經開始時，不要動到它的狀態
+        guard source === mine else { return }
+        source = nil
+        stopPlayer()
+        phase = .idle
+    }
+
+    /// 重新整理：關掉目前的串流重新連線，並重新從要求的串流（主串流）開始。新畫面出來前保留最後的影像
+    func reload() {
+        guard let mine = source else { return }
+        stopPlayer()
+        phase = .connecting
+        Task {
+            // 先讓舊的連線關閉：DVR 同時能開的影像連線有限
+            try? await Task.sleep(for: .milliseconds(300))
+            guard source === mine, player == nil else { return }
+            play(mine)
+        }
+    }
+
+    private final class Source {
+        let connection: DVRConnection, channelID: String, mainStream: Bool
+        init(connection: DVRConnection, channelID: String, mainStream: Bool) {
+            self.connection = connection; self.channelID = channelID; self.mainStream = mainStream
+        }
+    }
+
+    private var source: Source?
+    private var current: RunToken?
+
+    private func stopPlayer() {
+        current?.active = false
+        current = nil
+        player?.stop()
+        player = nil
+    }
+
+    private func play(_ s: Source) {
         // 切換頻道／頁面時，舊的播放器會在背景慢慢結束；它的回報（尤其是最後的「已停止」）
         // 可能晚於新播放器的「播放中」。用 token 只接受這一次的回報，避免畫面一直轉圈。
-        current?.active = false
+        stopPlayer()
         let token = RunToken()
         current = token
-        renderer.clear()
         mainStreamLimited = false
-        requestedMainStream = mainStream
-        let p = LiveStreamPlayer(connection: connection, channelId: channelID, mainStream: mainStream)
+        requestedMainStream = s.mainStream
+        let p = LiveStreamPlayer(connection: s.connection, channelId: s.channelID, mainStream: s.mainStream)
         let r = renderer
         // 時間顯示只需約每秒更新數次：在解碼執行緒節流，不要每幀都切到主執行緒
         let gate = UpdateGate(interval: 0.25)
@@ -64,7 +111,9 @@ final class LiveTileController {
                 guard let self, token.active else { return }
                 switch s {
                 case .connecting: self.phase = .connecting
-                case .playing: self.phase = .playing
+                case .playing:
+                    self.phase = .playing
+                    if self.requestedMainStream, !self.mainStreamLimited { self.mainStreamWorked = true }
                 case .reconnecting(let why):
                     self.phase = .reconnecting(why)
                     if why.contains(DVRConnection.liveLimitMessage) { self.onLiveLimit?() }
@@ -73,10 +122,10 @@ final class LiveTileController {
                 }
             }
         }
-        p.onMainStreamLimited = { [weak self] in
+        p.onMainStreamLimited = { [weak self] limited in
             Task { @MainActor [weak self] in
                 guard let self, token.active else { return }
-                self.mainStreamLimited = true
+                self.mainStreamLimited = limited
             }
         }
         p.onAudioUnsupported = { [weak self] in
@@ -90,20 +139,7 @@ final class LiveTileController {
         player = p
         if wantAudio { p.setAudio(true) }
         p.start()
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(3600))
-        }
-        p.stop()
-        // 新的一次已經開始時，不要動到它的狀態
-        if token.active {
-            token.active = false
-            player = nil
-            phase = .idle
-        }
     }
-
-    private var current: RunToken?
-
 }
 
 /// 回放控制
