@@ -4,12 +4,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 2.1.2</title>
-      <pubDate>Wed, 23 Dec 2026 07:50:40 GMT</pubDate>
-      <sparkle:version>73</sparkle:version>
-      <sparkle:shortVersionString>2.1.2</sparkle:shortVersionString>
+      <title>DVR Viewer 2.1.3</title>
+      <pubDate>Fri, 25 Dec 2026 06:34:50 GMT</pubDate>
+      <sparkle:version>80</sparkle:version>
+      <sparkle:shortVersionString>2.1.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v2.1.2
+      <description sparkle:format="markdown"><![CDATA[v2.1.3
+
+- **主串流中斷後會自動恢復**：網路不順時，畫面會暫時改用畫質較低的子串流（名稱旁標「子」）。以前會一直停在子串流；現在會在背景試主串流，恢復後自動換回，畫面不中斷。
+- **右鍵選單新增「重新整理」**：重新連線這一格，直接從主串流開始。
+- 修正已經回到主串流的畫面，名稱旁仍標「子」的問題。
+- 修正影像停在舊畫面卻沒有任何提示的問題：10 秒沒有新畫面就會自動重新連線。
+- 修正沒有錄影的攝影機在網路不順時，可能從分割畫面消失的問題。
+- 長時間觀看時，記憶體不再慢慢增加。
+
+v2.1.2
 
 - 修正工具列的全螢幕按鈕不能退出的問題：再按一次就會離開全螢幕，圖示與名稱也會跟著變。
 - 修正離開全螢幕後，原本收起的側邊欄會自己打開、分割畫面多出黑邊的問題：現在會回到進入前的樣子。
@@ -320,11 +329,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.2/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.2/DVR-Viewer-2.1.2.dmg" sparkle:edSignature="6eTCtyR5iR2BWp2XSmeL/y5jOo8MurUXE8F13skX5+5sluoUAQZ/iaTbMwUbdlg9/ORlhqA7pOidE4myyGWsBw==" length="4317066" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.3/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.3/DVR-Viewer-2.1.3.dmg" sparkle:edSignature="olzcEPEQgy4KpvsaCXJwSE0DggD8HP0aFFTZtFlEL/F3qupg+ds+E4JsaUTJz+8YIvs2wEOhiXTXSsRbMPAzAg==" length="4387136" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: n7KBBU1RsrlnzopDsTRlic2eI69lpJU2FKwNdyW0Kds3/tMFANafpQrhSVuJaZ3Ktx5aGMNv5IITnRPY3bVlAA==
-length: 23079
+edSignature: +XxqdSabUGNg0NT7Y7DUureFJiJcWauWKORGSSRtvcpJYlbMYF1/Qg1KoZe53wsRrkdFfW/feMDkXwSMWCDECQ==
+length: 23765
 -->

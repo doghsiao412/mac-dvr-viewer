@@ -4,7 +4,7 @@
 // 內部版本號：各平台共用一組，每次發佈 Mac 版或上傳 TestFlight 都加一，跳號沒關係。
 // 由 tools/release.sh 與 tools/testflight.sh 更新。
 
-MAC_VERSION = 2.1.2
+MAC_VERSION = 2.1.3
 PHONE_VERSION = 2.1
 TV_VERSION = 2.1
-BUILD_NUMBER = 79
+BUILD_NUMBER = 80
