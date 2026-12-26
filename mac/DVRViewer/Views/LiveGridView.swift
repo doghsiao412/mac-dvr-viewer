@@ -139,6 +139,8 @@ struct LiveSlotView: View {
         // 單擊立即選取（若用 onTapGesture 會等雙擊判定逾時才觸發，感覺卡頓）
         .onTapGesture(count: 2) { if ref != nil { store.toggleEnlarge(slot) } }
         .simultaneousGesture(TapGesture().onEnded { if store.focusedSlot != slot { store.focusedSlot = slot } })
+        // 自訂畫面：把格子拖到另一格，兩格對調（拖到空格就是移過去）
+        .draggableIf(store.isCustomLive ? ref?.token : nil)
         .dropDestination(for: String.self) { items, _ in
             guard store.isCustomLive, let t = items.first, let r = CameraRef(token: t) else { return false }
             store.assign(r, to: slot)

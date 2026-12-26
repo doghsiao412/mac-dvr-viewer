@@ -31,6 +31,17 @@ struct CustomView: Codable, Identifiable, Equatable {
         normalize()
     }
 
+    /// 只調整順序：依新順序填回這些攝影機原本佔用的格子。空格（Mac 刻意留的）、藏起來的格子，
+    /// 以及不在清單裡的攝影機（DVR 還沒同步到這台裝置）都留在原位。
+    /// 攝影機和現在的內容對不上（排的時候其他裝置改過）時不動，回傳 false
+    mutating func reorder(_ list: [CameraRef]) -> Bool {
+        let set = Set(list)
+        let places = slots.indices.prefix(layout).filter { i in slots[i].map(set.contains) ?? false }
+        guard set.count == list.count, places.count == list.count else { return false }
+        for (i, ref) in zip(places, list) { slots[i] = ref }
+        return true
+    }
+
     /// DVR 刪除後，把它的攝影機拿掉
     mutating func remove(device id: UUID) {
         slots = slots.map { $0?.deviceID == id ? nil : $0 }

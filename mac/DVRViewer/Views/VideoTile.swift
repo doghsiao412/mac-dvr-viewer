@@ -41,7 +41,9 @@ struct VideoTile: View {
                 .offset(pan)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .clipped()
-                .gesture(magnify.simultaneously(with: drag(geo.size)))
+                .gesture(magnify)
+                // 放大後才能拖曳平移；沒放大時留給自訂畫面拖曳格子換位置（否則會被這個手勢攔下）
+                .simultaneousGesture(drag(geo.size), isEnabled: zoom > 1.01)
         }
         .background(Color.black)
         .overlay(alignment: .center) { statusOverlay }

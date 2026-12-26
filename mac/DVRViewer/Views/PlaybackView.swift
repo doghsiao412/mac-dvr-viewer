@@ -696,7 +696,7 @@ struct PlaybackView: View {
     }
 }
 
-private extension View {
+extension View {
     /// 有內容時才可拖曳（空格不能拖）
     @ViewBuilder func draggableIf(_ token: String?) -> some View {
         if let token { draggable(token) } else { self }

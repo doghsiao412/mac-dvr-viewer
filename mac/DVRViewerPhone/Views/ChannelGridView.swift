@@ -31,6 +31,14 @@ struct ChannelGridView: View {
     @State private var gridSize: CGSize = .zero
     /// 0 = 自動；其他為每頁格數
     @AppStorage private var capacity: Int
+    /// 調整順序中的排列；nil＝沒有在調整
+    @State private var order: [CameraRef]?
+    /// 手指拿起來的格子
+    @State private var lift: Lift?
+    @GestureState private var touching = false
+    /// 手指停在左（-1）右（1）邊緣，等著換頁
+    @State private var edge = 0
+    @State private var edgeTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
@@ -64,6 +72,15 @@ struct ChannelGridView: View {
         }
     }
 
+    private struct Lift: Equatable {
+        let ref: CameraRef
+        /// 手指位置（以畫面為準，不含換頁的位移）
+        var location: CGPoint
+        /// 抓住的位置離格子中心多遠（格子大小的比例）
+        let grab: CGSize
+    }
+
+    private static let space = "grid"
     private static let spacing: CGFloat = 4
     private static let capacities = [1, 4, 6, 9, 16]
 
@@ -73,50 +90,35 @@ struct ChannelGridView: View {
                 emptyState
             } else {
                 Group {
-                    let chs = cameras
-                    let mixed = Set(chs.map(\.deviceID)).count > 1   // 混放多台 DVR：名稱前加上 DVR
-                    let area = CGSize(width: gridSize.width - 8, height: gridSize.height)
-                    // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
-                    let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
-                    let per = g.cols * g.rows
-                    // 自動分割、直放、一頁放得下：高度有剩時把前幾支攝影機放大成整列
-                    let mosaic = capacity == 0 && chs.count <= per ? Self.mosaic(for: area, count: chs.count) ?? Self.uneven(for: area, count: chs.count, than: g) : nil
-                    let rows = mosaic ?? Array(repeating: g.cols, count: g.rows)
-                    let pages = stride(from: 0, to: chs.count, by: per).map { Array(chs[$0..<min($0 + per, chs.count)]) }
+                    let grid = grid
+                    let pageCount = grid.pages
                     // 自己排頁面，不用 TabView 或 ScrollView：兩者都會自行避開側邊欄與 iPhone Duo 右側的欄，
                     // 全畫面時無法置中，寬度改變後也會停在兩頁之間。這裡的位置只由頁碼與寬度決定
                     // （頁面疊在透明底上：頁寬取自容器，不可反過來撐大容器）
-                    Color.clear.overlay(alignment: .leading) {
-                        HStack(spacing: 0) {
-                            ForEach(Array(pages.enumerated()), id: \.offset) { i, list in
-                                GridPage(cameras: list, showsDevice: mixed, rows: rows,
-                                         active: visible && page == i && scenePhase != .background)
-                                    .padding(.horizontal, 4)
-                                    .frame(width: gridSize.width, height: gridSize.height)
-                                    .accessibilityHidden(page != i)
-                            }
-                        }
-                        .offset(x: -CGFloat(page) * gridSize.width + drag)
+                    Color.clear.overlay(alignment: .topLeading) {
+                        tiles(grid).offset(x: -CGFloat(page) * gridSize.width + drag)
                     }
                     .clipped()
                     .contentShape(.rect)
-                    .highPriorityGesture(pageDrag(count: pages.count), including: pages.count > 1 ? .all : .subviews)
-                    .onChange(of: pages.count) { _, n in page = min(page, max(n - 1, 0)) }
+                    .coordinateSpace(.named(Self.space))
+                    // 調整順序時手指用來拖格子，換頁改由拖到邊緣或按上一頁／下一頁
+                    .highPriorityGesture(pageDrag(count: pageCount), including: pageCount > 1 && !arranging ? .all : .subviews)
+                    .onChange(of: pageCount) { _, n in page = min(page, max(n - 1, 0)) }
                     .toolbar {
-                        if pages.count > 1, showsToolbar {
+                        if pageCount > 1, showsToolbar {
                             // 換頁：可以左右滑，也可以按按鈕（旁白、切換控制使用者無法用滑的）
                             ToolbarItemGroup(placement: .topBarTrailing) {
                                 Button { withAnimation { page = max(page - 1, 0) } } label: {
                                     Label("上一頁", systemImage: "chevron.left")
                                 }
                                 .disabled(page == 0)
-                                Text("\(min(page, pages.count - 1) + 1)／\(pages.count)")
+                                Text("\(min(page, pageCount - 1) + 1)／\(pageCount)")
                                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                                    .accessibilityLabel("第 \(min(page, pages.count - 1) + 1) 頁，共 \(pages.count) 頁")
-                                Button { withAnimation { page = min(page + 1, pages.count - 1) } } label: {
+                                    .accessibilityLabel("第 \(min(page, pageCount - 1) + 1) 頁，共 \(pageCount) 頁")
+                                Button { withAnimation { page = min(page + 1, pageCount - 1) } } label: {
                                     Label("下一頁", systemImage: "chevron.right")
                                 }
-                                .disabled(page >= pages.count - 1)
+                                .disabled(page >= pageCount - 1)
                             }
                         }
                     }
@@ -128,7 +130,8 @@ struct ChannelGridView: View {
             }
         }
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
-        .navigationTitle(title)
+        .navigationTitle(arranging ? "拖曳調整順序" : title)
+        .navigationBarBackButtonHidden(arranging)   // 也避免往右拖格子時變成返回上一頁
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .statusBarHidden(fullScreen)
@@ -137,16 +140,22 @@ struct ChannelGridView: View {
             withAnimation(.snappy) { nav?.fullScreen = false }
         }
         .toolbar {
-            if hasContent, showsToolbar {
+            if arranging {
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { stopArranging() } }
+            }
+            if hasContent, showsToolbar, !arranging {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { withAnimation(.snappy) { nav?.fullScreen = true } } label: {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                 }
             }
-            if showsToolbar { ToolbarItem(placement: .topBarTrailing) {
+            if showsToolbar, !arranging { ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     if case .custom(let v) = source {
+                        if canArrange {
+                            Button { startArranging() } label: { Label("調整順序", systemImage: "hand.draw") }
+                        }
                         Button { editing = v } label: { Label("編輯自訂畫面", systemImage: "pencil") }
                         Divider()
                     }
@@ -167,7 +176,198 @@ struct ChannelGridView: View {
         }
         .sheet(item: $editing) { CustomViewEditor(view: $0) }
         .onAppear { visible = true }
-        .onDisappear { visible = false }
+        .onDisappear { visible = false; stopArranging() }
+        // 手指放開，或手勢被系統中斷（來電、切換 App）
+        .onChange(of: touching) { _, on in if !on { drop() } }
+        // 其他裝置同步過來的變更
+        .onChange(of: cameras) { _, list in if arranging, lift == nil { order = list } }
+        .sensoryFeedback(.impact(weight: .medium), trigger: lift?.ref) { _, ref in ref != nil }
+        .sensoryFeedback(.selection, trigger: order) { old, new in old != nil && new != nil }
+    }
+
+    // MARK: 版面
+
+    /// 目前的分割方式，以及一頁裡每一格的位置
+    private struct Grid {
+        let mixed: Bool
+        let per: Int
+        let pages: Int
+        let frames: [CGRect]
+    }
+
+    private var grid: Grid {
+        let chs = cameras
+        let area = CGSize(width: gridSize.width - 8, height: gridSize.height)
+        // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
+        let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
+        let per = g.cols * g.rows
+        // 自動分割、直放、一頁放得下：高度有剩時把前幾支攝影機放大成整列
+        let mosaic = capacity == 0 && chs.count <= per ? Self.mosaic(for: area, count: chs.count) ?? Self.uneven(for: area, count: chs.count, than: g) : nil
+        let rows = mosaic ?? Array(repeating: g.cols, count: g.rows)
+        return Grid(mixed: Set(chs.map(\.deviceID)).count > 1,   // 混放多台 DVR：名稱前加上 DVR
+                    per: per, pages: (chs.count + per - 1) / per,
+                    frames: Self.frames(rows: rows, in: area).map { $0.offsetBy(dx: 4, dy: 0) })
+    }
+
+    /// 一頁裡每一格的位置：rows 為每列的格數，各列都用滿寬度（16:9），超出高度時整體等比縮小並置中
+    static func frames(rows: [Int], in size: CGSize) -> [CGRect] {
+        let natural = rows.map { (size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }
+        let gaps = spacing * CGFloat(rows.count - 1)
+        let scale = min(1, (size.height - gaps) / max(natural.reduce(0, +) * 9 / 16, 1))
+        let widths = natural.map { max($0 * scale, 0) }
+        var y = (size.height - widths.reduce(0, +) * 9 / 16 - gaps) / 2
+        var out: [CGRect] = []
+        for (n, w) in zip(rows, widths) {
+            let x = (size.width - w * CGFloat(n) - spacing * CGFloat(n - 1)) / 2
+            for c in 0..<n { out.append(CGRect(x: x + CGFloat(c) * (w + spacing), y: y, width: w, height: w * 9 / 16)) }
+            y += w * 9 / 16 + spacing
+        }
+        return out
+    }
+
+    /// 所有頁的格子。以攝影機識別：換位置、版面改變（例如摺疊／展開）時跟著移動，影像不會重新連線，
+    /// 也不會留著前一個頻道的影像、只換名稱
+    private func tiles(_ grid: Grid) -> some View {
+        let list = order ?? cameras
+        return ZStack {
+            // 最後一頁沒排滿的空格
+            ForEach(Array(list.count..<max(grid.pages * grid.per, list.count)), id: \.self) { i in
+                let f = frame(i, grid)
+                RoundedRectangle(cornerRadius: 8).fill(.quaternary)
+                    .frame(width: f.width, height: f.height)
+                    .position(x: f.midX, y: f.midY)
+            }
+            ForEach(list, id: \.self) { ref in
+                if let i = list.firstIndex(of: ref), let device = store.device(ref.deviceID) {
+                    let f = frame(i, grid)
+                    let lifted = lift?.ref == ref
+                    let center = lifted ? liftedCenter(f.size) : CGPoint(x: f.midX, y: f.midY)
+                    GridTile(device: device, channelID: ref.channelID,
+                             active: visible && scenePhase != .background && (page == i / grid.per || lifted),
+                             showsDevice: grid.mixed, onArrange: canArrange ? { startArranging() } : nil)
+                        .allowsHitTesting(!arranging)
+                        .accessibilityHidden(arranging || page != i / grid.per)
+                        .overlay { if arranging { handle(ref, index: i, count: list.count, onPage: page == i / grid.per) } }
+                        .frame(width: f.width, height: f.height)
+                        .modifier(Jiggle(on: arranging && !lifted, width: f.width, seed: Double(i)))
+                        .scaleEffect(lifted ? 1.06 : 1)
+                        .shadow(color: .black.opacity(lifted ? 0.45 : 0), radius: 12, y: 6)
+                        .position(center)
+                        .zIndex(lifted ? 1 : 0)
+                }
+            }
+        }
+        .frame(width: gridSize.width, height: gridSize.height)
+    }
+
+    /// 第 i 支攝影機的位置（後面的頁接在右邊）
+    private func frame(_ i: Int, _ grid: Grid) -> CGRect {
+        grid.frames[i % grid.per].offsetBy(dx: CGFloat(i / grid.per) * gridSize.width, dy: 0)
+    }
+
+    // MARK: 調整順序（像 iPhone 主畫面：格子晃動時按住就能拖，其他格子自動讓位，放開就儲存）
+
+    private var arranging: Bool { order != nil }
+    private var canArrange: Bool { if case .custom = source { cameras.count > 1 } else { false } }
+
+    private func startArranging() {
+        nav?.fullScreen = false   // 需要工具列上的「完成」
+        withAnimation(.snappy) { order = cameras }
+    }
+
+    private func stopArranging() {
+        guard arranging else { return }
+        drop()
+        withAnimation(.snappy) { order = nil }
+    }
+
+    /// 蓋在格子上接手拖曳；旁白改用「往前移／往後移」
+    private func handle(_ ref: CameraRef, index i: Int, count: Int, onPage: Bool) -> some View {
+        Color.clear
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                .updating($touching) { _, on, _ in on = true }
+                .onChanged { dragged(ref, $0) })
+            .accessibilityElement()
+            .accessibilityLabel(store.device(ref.deviceID)?.displayName(ref.channelID) ?? "攝影機")
+            .accessibilityValue("第 \(i + 1) 格，共 \(count) 格")
+            .accessibilityHidden(!onPage)
+            .accessibilityActions {
+                if i > 0 { Button("往前移") { move(ref, to: i - 1); save() } }
+                if i < count - 1 { Button("往後移") { move(ref, to: i + 1); save() } }
+            }
+    }
+
+    private func dragged(_ ref: CameraRef, _ v: DragGesture.Value) {
+        guard let order, let i = order.firstIndex(of: ref) else { return }
+        if lift == nil {
+            // 記住抓住格子的哪個位置（比例）：換到大小不同的格子時仍抓著同一處
+            let f = frame(i, grid).offsetBy(dx: -CGFloat(page) * gridSize.width, dy: 0)
+            guard f.width > 0 else { return }
+            withAnimation(.snappy(duration: 0.2)) {
+                lift = Lift(ref: ref, location: v.startLocation,
+                            grab: CGSize(width: (v.startLocation.x - f.midX) / f.width, height: (v.startLocation.y - f.midY) / f.height))
+            }
+        }
+        guard lift?.ref == ref else { return }   // 第二根手指
+        lift?.location = v.location
+        guard v.translation != .zero else { return }
+        hover()
+        turnPageAtEdge()
+    }
+
+    private func liftedCenter(_ size: CGSize) -> CGPoint {
+        guard let lift else { return .zero }
+        return CGPoint(x: CGFloat(page) * gridSize.width + lift.location.x - lift.grab.width * size.width,
+                       y: lift.location.y - lift.grab.height * size.height)
+    }
+
+    /// 移到手指所在的那一格，中間的格子依序讓位
+    private func hover() {
+        guard let lift, let order else { return }
+        let grid = grid
+        guard let k = grid.frames.firstIndex(where: { $0.contains(lift.location) }) else { return }
+        move(lift.ref, to: min(page * grid.per + k, order.count - 1))
+    }
+
+    private func move(_ ref: CameraRef, to i: Int) {
+        guard var list = order, let from = list.firstIndex(of: ref), from != i else { return }
+        list.remove(at: from)
+        list.insert(ref, at: i)
+        withAnimation(.snappy) { order = list }
+    }
+
+    /// 拖到左右邊緣停一下：換頁，停著不動就繼續換
+    private func turnPageAtEdge() {
+        let x = lift?.location.x ?? gridSize.width / 2
+        let step = x < 28 ? -1 : (x > gridSize.width - 28 ? 1 : 0)
+        guard step != edge else { return }
+        edge = step
+        edgeTask?.cancel()
+        guard step != 0 else { return }
+        edgeTask = Task {
+            while true {
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled, lift != nil, (0..<grid.pages).contains(page + step) else { return }
+                withAnimation(.snappy) { page += step }
+                hover()
+            }
+        }
+    }
+
+    private func drop() {
+        edgeTask?.cancel()
+        edge = 0
+        guard lift != nil else { return }
+        withAnimation(.snappy) { lift = nil }
+        save()
+    }
+
+    private func save() {
+        guard case .custom(let shown) = source, let order, var v = store.customView(shown.id) else { return }
+        // 排的時候其他裝置加了或拿掉攝影機：以最新的內容為準
+        guard v.reorder(order) else { self.order = cameras; return }
+        if v != store.customView(v.id) { store.save(v) }
     }
 
     /// 直放時的大小混排：每列一支（整個寬度）或兩支，回傳每列的格數。
@@ -188,7 +388,7 @@ struct ChannelGridView: View {
     /// 最小的那格不比平均分割小才採用，否則回傳 nil
     static func uneven(for size: CGSize, count n: Int, than g: (cols: Int, rows: Int)) -> [Int]? {
         guard n > 2, size.width > 0, size.height > 0 else { return nil }
-        // 最多格的那一列決定最小格的寬度（與 GridPage 的縮放相同）
+        // 最多格的那一列決定最小格的寬度（與 frames 的縮放相同）
         func smallest(_ rows: [Int]) -> CGFloat {
             let widths = rows.map { (size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }
             let scale = min(1, (size.height - spacing * CGFloat(rows.count - 1)) / (widths.reduce(0, +) * 9 / 16))
@@ -285,40 +485,21 @@ struct ChannelGridView: View {
     }
 }
 
-/// 一頁的格子：rows 為每列的格數，各列都用滿寬度（16:9），超出高度時整體等比縮小
-private struct GridPage: View {
-    @Environment(PhoneStore.self) private var store
-    let cameras: [CameraRef]
-    let showsDevice: Bool
-    let rows: [Int]
-    let active: Bool
+/// 調整順序時輕微晃動，像 iPhone 主畫面。開啟「減少動態效果」時改用外框表示
+private struct Jiggle: ViewModifier {
+    let on: Bool
+    let width: CGFloat
+    let seed: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        GeometryReader { geo in
-            let spacing: CGFloat = 4
-            let natural = rows.map { (geo.size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }
-            let scale = min(1, (geo.size.height - spacing * CGFloat(rows.count - 1)) / max(natural.reduce(0, +) * 9 / 16, 1))
-            VStack(spacing: spacing) {
-                ForEach(rows.indices, id: \.self) { row in
-                    let w = max(natural[row] * scale, 0), h = w * 9 / 16
-                    let first = rows[..<row].reduce(0, +)
-                    HStack(spacing: spacing) {
-                        ForEach(0..<rows[row], id: \.self) { col in
-                            let i = first + col
-                            if i < cameras.count, let device = store.device(cameras[i].deviceID) {
-                                // 以攝影機識別格子：版面改變（例如摺疊／展開）後，同一位置換成別的頻道時重建播放器，
-                                // 否則會留著前一個頻道的影像、只換名稱
-                                GridTile(device: device, channelID: cameras[i].channelID, active: active, showsDevice: showsDevice)
-                                    .id(cameras[i])
-                                    .frame(width: w, height: h)
-                            } else {
-                                RoundedRectangle(cornerRadius: 8).fill(.quaternary).frame(width: w, height: h)
-                            }
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    func body(content: Content) -> some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !on || reduceMotion)) { t in
+            // 格子越寬角度越小，邊緣晃動的幅度才會一致；各格錯開，不要整齊劃一
+            let angle = on && !reduceMotion ? sin(t.date.timeIntervalSinceReferenceDate * 20 + seed * 2) * min(1.2, 180 / max(width, 1)) : 0
+            content.rotationEffect(.degrees(angle))
+        }
+        .overlay {
+            if on, reduceMotion { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false) }
         }
     }
 }
@@ -333,6 +514,8 @@ struct GridTile: View {
     var preferSubStream = false
     /// 點一下的動作；沒有設定時進入單一攝影機畫面
     var onSelect: (() -> Void)?
+    /// 長按選單的「調整順序」（只有自訂畫面）
+    var onArrange: (() -> Void)?
     @State private var controller = LiveTileController()
     @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
     @AppStorage(PhoneSettings.gridSubStream) private var gridSubStream = false
@@ -359,6 +542,10 @@ struct GridTile: View {
         .contextMenu {
             NavigationLink(value: PhoneRoute.live(ref)) { Label("放大觀看", systemImage: "arrow.up.left.and.arrow.down.right") }
             NavigationLink(value: PhoneRoute.playback(ref)) { Label("錄影回放", systemImage: "clock.arrow.circlepath") }
+            if let onArrange {
+                Divider()
+                Button(action: onArrange) { Label("調整順序", systemImage: "hand.draw") }
+            }
         }
         .task(id: Key(channelID: channelID, active: active && online, ready: device.webStreaming != nil,
                       conn: ObjectIdentifier(device.connection), main: useMain)) {
