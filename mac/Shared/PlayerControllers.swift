@@ -274,7 +274,7 @@ final class UpdateGate: @unchecked Sendable {
 @Observable
 @MainActor
 final class MultiPlaybackController {
-    let subs = (0..<4).map { _ in PlaybackController() }
+    private(set) var subs = (0..<4).map { _ in PlaybackController() }
     private let clock = PlaybackClock()
     private(set) var focus = 0
     private var sources: [(conn: DVRConnection, channelID: String)?] = []
@@ -314,6 +314,14 @@ final class MultiPlaybackController {
         if audio { focused.setAudio(false) }
         focus = i
         if audio { focused.setAudio(true) }
+    }
+
+    /// 兩格對調：播放器跟著攝影機走，影像不必等重新載入；選取也跟著原本那支
+    func swap(_ i: Int, _ j: Int) {
+        guard i != j, subs.indices.contains(i), subs.indices.contains(j) else { return }
+        subs.swapAt(i, j)
+        if sources.indices.contains(i), sources.indices.contains(j) { sources.swapAt(i, j) }
+        if focus == i { focus = j } else if focus == j { focus = i }
     }
 
     func togglePause() {

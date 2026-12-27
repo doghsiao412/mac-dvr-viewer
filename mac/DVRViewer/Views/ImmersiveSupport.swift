@@ -74,6 +74,10 @@ final class IdleHider {
 enum UITestHarness {
     static let outputDir = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST"]
     static var enabled: Bool { outputDir != nil }
+    /// 回放重新開始的次數（換位置不應增加）
+    static var playbackStarts = 0
+    /// arrange 情境連模擬 DVR 播放影像，其他情境不開串流
+    static var streams: Bool { !enabled || scene == "arrange" }
     /// 分割畫面目前的實際位置（截圖當下直接讀；用 GeometryReader 回報會停在全螢幕動畫途中的舊座標）
     static var gridFrame: CGRect {
         guard let v = probe, let c = v.window?.contentView else { return .zero }
@@ -87,7 +91,7 @@ enum UITestHarness {
         func updateNSView(_ v: NSView, context: Context) {}
     }
 
-    /// DVRVIEWER_UITEST_SCENE=transcript：回放頁並開啟逐字稿面板（只截圖，不進全螢幕）；discover：新增 DVR 視窗自動搜尋區網；sheet：開啟時的提醒
+    /// DVRVIEWER_UITEST_SCENE=transcript：回放頁並開啟逐字稿面板（只截圖，不進全螢幕）；discover：新增 DVR 視窗自動搜尋區網；sheet：開啟時的提醒；arrange：右鍵「調整位置」後拖曳（要先有模擬 DVR）
     static let scene = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_SCENE"]
     private static var started = false
 
@@ -106,6 +110,153 @@ enum UITestHarness {
             NSApp.postEvent(e, atStart: false)
         }
         return true
+    }
+
+    /// 截取自己的視窗（含影像）。截自己的視窗不需要螢幕錄製權限
+    private static func capture(_ window: NSWindow, _ name: String) {
+        typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let dir = outputDir, let p = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+              let img = unsafeBitCast(p, to: Fn.self)(.null, 1 << 3, UInt32(window.windowNumber), 1)?.takeRetainedValue() else { return }
+        try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: dir).appending(path: "\(name).png"))
+    }
+
+    private static func mouse(_ type: NSEvent.EventType, _ window: NSWindow, _ p: CGPoint) {
+        guard let c = window.contentView else { return }
+        let q = CGPoint(x: p.x, y: c.bounds.height - p.y)
+        if let e = NSEvent.mouseEvent(with: type, location: q, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            NSApp.postEvent(e, atStart: false)
+        }
+    }
+
+    /// 測試視窗在背景時，macOS 會把第一下點擊當成切換視窗而忽略。讓測試版收得到，不必搶走使用者正在用的視窗
+    private static func acceptFirstMouse(in window: NSWindow) {
+        let yes: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+        let sel = #selector(NSView.acceptsFirstMouse(for:))
+        guard let m = class_getInstanceMethod(NSView.self, sel) else { return }
+        var seen = Set<ObjectIdentifier>()
+        func visit(_ v: NSView) {
+            let c: AnyClass = type(of: v)
+            if seen.insert(ObjectIdentifier(c)).inserted {
+                class_replaceMethod(c, sel, imp_implementationWithBlock(yes), method_getTypeEncoding(m))
+            }
+            v.subviews.forEach(visit)
+        }
+        if let root = window.contentView?.superview ?? window.contentView { visit(root) }
+    }
+
+    private static func escape(_ window: NSWindow) { key(window, 53) }
+
+    private static func key(_ window: NSWindow, _ code: UInt16) {
+        let c = code == 126 ? "\u{F700}" : code == 36 ? "\r" : "\u{1b}"
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                    windowNumber: window.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c,
+                                    isARepeat: false, keyCode: code) { NSApp.postEvent(e, atStart: false) }
+    }
+
+    private static func arrange(_ window: NSWindow, _ store: AppStore, log: @escaping (String) -> Void) async {
+        func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        func center(_ i: Int, _ n: Int = 2) -> CGPoint {
+            let f = gridFrame, w = f.width / CGFloat(n), h = f.height / CGFloat(n)
+            return CGPoint(x: f.minX + (CGFloat(i % n) + 0.5) * w, y: f.minY + (CGFloat(i / n) + 0.5) * h)
+        }
+        func names(_ s: [CameraRef?]) -> String { s.map { $0.map { store.name(of: $0) } ?? "－" }.joined(separator: "｜") }
+        // 對格子按右鍵，從真正的選單點「調整位置」
+        func menu(_ i: Int) async {
+            var titles: [String] = []
+            let token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { n in
+                MainActor.assumeIsolated {
+                    guard let m = n.object as? NSMenu, titles.isEmpty else { return }
+                    titles = m.items.map { $0.isSeparatorItem ? "—" : $0.title }
+                    // 和真人一樣：放開右鍵，用向上鍵從最底下選到「調整位置」按 Return，讓選單自然關閉
+                    var tick = 0
+                    let t = Timer(timeInterval: 0.08, repeats: true) { t in
+                        MainActor.assumeIsolated {
+                            tick += 1
+                            if tick == 1 { mouse(.rightMouseUp, window, center(i)); return }
+                            if tick < 4 { return }
+                            if m.highlightedItem?.title == "調整位置" { key(window, 36); t.invalidate() }
+                            else if tick > 22 { key(window, 53); t.invalidate() }
+                            else if tick % 2 == 0 { key(window, 126) }
+                        }
+                    }
+                    RunLoop.main.add(t, forMode: .common)
+                }
+            }
+            mouse(.rightMouseDown, window, center(i))
+            await pause(2600)
+            NotificationCenter.default.removeObserver(token)
+            log("  右鍵選單：\(titles.joined(separator: "、")) → 調整中=\(store.arrangingTiles)")
+        }
+        func drag(_ a: Int, _ b: Int, shot: String) async {
+            let p = center(a), q = center(b)
+            if let c = window.contentView, let hit = c.superview?.hitTest(CGPoint(x: p.x, y: c.bounds.height - p.y)) {
+                log("    [\(shot)] 收事件：\(String(describing: type(of: hit)).prefix(60)) 接受第一下=\(hit.acceptsFirstMouse(for: nil)) 視窗使用中=\(window.isKeyWindow)")
+            }
+            mouse(.leftMouseDown, window, p)
+            for k in 1...20 {
+                let t = CGFloat(k) / 20 * 0.9
+                mouse(.leftMouseDragged, window, CGPoint(x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t))
+                await pause(20)
+            }
+            await pause(400)
+            capture(window, shot)
+            mouse(.leftMouseUp, window, CGPoint(x: p.x + (q.x - p.x) * 0.9, y: p.y + (q.y - p.y) * 0.9))
+            await pause(120)
+            capture(window, shot + "-放開0.1秒")
+            await pause(700)
+        }
+        guard let dev = store.devices.first else { return log("沒有設備") }
+        for _ in 0..<40 where dev.webStreaming == nil || dev.channels.isEmpty { await pause(250) }
+        let refs = dev.channels.prefix(3).map { CameraRef(deviceID: dev.id, channelID: $0.id) }
+        guard refs.count == 3 else { return log("模擬 DVR 沒連上：\(dev.status.text)") }
+        store.mode = .live
+        store.switchToCustom()
+        store.setLayout(4)
+        for (i, r) in refs.enumerated() { store.assign(r, to: i) }
+        await pause(4000)
+        acceptFirstMouse(in: window)
+        log("視窗使用中：App=\(NSApp.isActive) 視窗=\(window.isKeyWindow)")
+        capture(window, "1-即時")
+        log("== 即時：\(names(Array(store.slots.prefix(4))))")
+        // 對照：不經選單直接進入調整
+        store.arrangingTiles = true; await pause(900)
+        await drag(0, 1, shot: "0-不經選單")
+        log("  不經選單，第 1 格拖到第 2 格：\(names(Array(store.slots.prefix(4))))")
+        store.arrangingTiles = false; await pause(500)
+        for (i, r) in refs.enumerated() { store.assign(r, to: i) }
+        await pause(500)
+        await menu(0)
+        capture(window, "2-調整中")
+        await drag(0, 1, shot: "3-拖曳中")
+        log("  第 1 格拖到第 2 格：\(names(Array(store.slots.prefix(4))))")
+        await drag(1, 3, shot: "4-拖到空格")
+        log("  第 2 格拖到空的第 4 格：\(names(Array(store.slots.prefix(4))))")
+        escape(window); await pause(500)
+        log("  Esc → 調整中=\(store.arrangingTiles)")
+        await drag(0, 1, shot: "5-沒在調整時拖曳")
+        log("  結束後拖曳不應移動：\(names(Array(store.slots.prefix(4))))")
+        store.playbackSlots = refs.map { $0 } + [nil]
+        store.playbackFocus = 0; store.playbackRef = refs[0]; store.playbackLayout = 4
+        store.mode = .playback
+        await pause(5000)
+        log("== 回放：\(names(store.playbackSlots))")
+        await menu(0)
+        let starts = playbackStarts
+        await drag(0, 3, shot: "6-回放拖到空格")
+        log("  第 1 格拖到空的第 4 格：\(names(store.playbackSlots))，選取第 \(store.playbackFocus + 1) 格")
+        await pause(2500)
+        capture(window, "7-回放調整後")
+        log("  換位置後重新播放次數：\(playbackStarts - starts)（開始播放共 \(playbackStarts) 次）")
+        // 全螢幕：第一次 Esc 只結束調整，第二次才離開
+        store.immersive = true; await pause(2500)
+        store.arrangingTiles = true; await pause(500)
+        capture(window, "8-全螢幕調整")
+        escape(window); await pause(500)
+        log("  全螢幕第一次 Esc：調整中=\(store.arrangingTiles) 全螢幕=\(store.immersive)")
+        escape(window); await pause(2000)
+        log("  第二次 Esc：全螢幕=\(store.immersive)")
     }
 
     static func startIfRequested(window: NSWindow, store: AppStore) {
@@ -148,6 +299,12 @@ enum UITestHarness {
                 // 等開啟時的更新檢查完成，截取左下角提示
                 try? await Task.sleep(for: .seconds(12))
                 snap("update")
+                try? log.write(to: URL(fileURLWithPath: dir).appending(path: "layout.txt"), atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+                return
+            }
+            if scene == "arrange" {
+                await arrange(window, store) { log += $0 + "\n" }
                 try? log.write(to: URL(fileURLWithPath: dir).appending(path: "layout.txt"), atomically: true, encoding: .utf8)
                 NSApp.terminate(nil)
                 return

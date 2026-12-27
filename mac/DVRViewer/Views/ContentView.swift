@@ -89,7 +89,7 @@ struct ContentView: View {
         // 全螢幕時滑鼠靜止 3 秒隱藏游標
         .onContinuousHover { _ in if store.immersive { cursorHider.poke() } }
         .background {
-            if store.immersive {
+            if store.immersive, !store.arrangingTiles {   // 調整位置時 Esc 先結束調整
                 Button("") { store.toggleImmersive() }
                     .keyboardShortcut(.escape, modifiers: [])
                     .opacity(0).accessibilityHidden(true)

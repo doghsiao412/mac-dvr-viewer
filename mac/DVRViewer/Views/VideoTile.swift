@@ -95,7 +95,7 @@ struct VideoTile: View {
         .task(id: StreamKey(ref: ref, main: mainStream, conn: ObjectIdentifier(device.connection), ready: device.webStreaming != nil)) {
             guard device.webStreaming != nil else { return }  // 等待偵測完成（WebSocket 或私有協定）
             #if DEBUG
-            if UITestHarness.enabled { return }   // 版面測試：不開影像串流
+            if !UITestHarness.streams { return }   // 版面測試：不開影像串流
             #endif
             // 串流向保留區借用：縮回分割畫面、換頁回來、換格子時直接接手，不必重新等畫面
             let key = StreamKey(ref: ref, main: mainStream, conn: ObjectIdentifier(device.connection), ready: true)

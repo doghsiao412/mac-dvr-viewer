@@ -24,24 +24,11 @@ struct LiveGridView: View {
                         .padding(12)
                     }
             } else {
-                let n = Int(Double(store.gridLayout).squareRoot())
-                let w = max(1, (geo.size.width - CGFloat(n + 1) * 2) / CGFloat(n))
-                let h = max(1, (geo.size.height - CGFloat(n + 1) * 2) / CGFloat(n))
-                // 以固定大小的格子排列（不用 Grid：欄數變少時 Grid 可能沿用舊的欄寬）。
-                // 格子以序號為身分，切換分割數時同一格的畫面不會重開。
-                VStack(spacing: 2) {
-                    ForEach(0..<n, id: \.self) { r in
-                        HStack(spacing: 2) {
-                            ForEach(0..<n, id: \.self) { c in
-                                LiveSlotView(slot: r * n + c)
-                                    .frame(width: w, height: h)
-                                    .id(r * n + c)
-                            }
-                        }
-                    }
-                }
-                .padding(2)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                // DVR 畫面的格子以序號為身分（refs 全是 nil）：切換分割數或換頁時同一格的畫面不會重開
+                ArrangeableGrid(columns: Int(Double(store.gridLayout).squareRoot()), refs: movableRefs, inset: 2,
+                                onMove: { from, to in
+                                    if let ref = store.slots[from] { store.assign(ref, to: to) }
+                                }) { LiveSlotView(slot: $0) }
             }
         }
         .background(Color.black)
@@ -80,6 +67,12 @@ struct LiveGridView: View {
             return .handled
         }
         .onAppear { gridFocused = true }
+        .onChange(of: [store.liveDeviceID, store.customID]) { store.arrangingTiles = false }
+    }
+
+    /// 只有自訂畫面能搬動格子
+    private var movableRefs: [CameraRef?] {
+        store.isCustomLive ? Array(store.slots.prefix(store.gridLayout)) : Array(repeating: nil, count: store.gridLayout)
     }
 }
 
@@ -139,8 +132,6 @@ struct LiveSlotView: View {
         // 單擊立即選取（若用 onTapGesture 會等雙擊判定逾時才觸發，感覺卡頓）
         .onTapGesture(count: 2) { if ref != nil { store.toggleEnlarge(slot) } }
         .simultaneousGesture(TapGesture().onEnded { if store.focusedSlot != slot { store.focusedSlot = slot } })
-        // 自訂畫面：把格子拖到另一格，兩格對調（拖到空格就是移過去）
-        .draggableIf(store.isCustomLive ? ref?.token : nil)
         .dropDestination(for: String.self) { items, _ in
             guard store.isCustomLive, let t = items.first, let r = CameraRef(token: t) else { return false }
             store.assign(r, to: slot)
@@ -168,6 +159,9 @@ struct LiveSlotView: View {
         Divider()
         Button("回放此頻道錄影") { store.mode = .playback; store.showInPlayback(ref) }
         if store.isCustomLive {
+            if store.enlargedSlot == nil, store.gridLayout > 1 {
+                Button("調整位置", systemImage: "hand.draw") { withAnimation(.snappy) { store.arrangingTiles = true } }
+            }
             Button("從畫面移除") { store.clear(slot: slot) }
                 .keyboardShortcut(.delete, modifiers: [])
         }

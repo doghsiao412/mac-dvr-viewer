@@ -55,6 +55,8 @@ final class AppStore: CloudSyncStore {
     }
     var focusedSlot: Int = 0
     var enlargedSlot: Int?
+    /// 右鍵「調整位置」：格子晃動、可以拖（見 `ArrangeableGrid`）
+    var arrangingTiles = false
 
     /// 選單列「加入 DVR…」（⌘N）：ContentView 收到後打開新增視窗
     var addDeviceRequested = 0

@@ -115,7 +115,7 @@ struct PlaybackView: View {
             // 玻璃控制列用「浮現」轉場出現與消失（淡入淡出會留下霧濛濛的殘影）
             .overlay(alignment: .top) {
                 GlassEffectContainer {
-                    if chrome.visible {
+                    if chrome.visible, !store.arrangingTiles {
                         header
                             .padding(.horizontal, 16).padding(.vertical, 8)
                             .glassEffect(.regular, in: .capsule)
@@ -127,7 +127,7 @@ struct PlaybackView: View {
             }
             .overlay(alignment: .bottom) {
                 GlassEffectContainer {
-                    if chrome.visible {
+                    if chrome.visible, !store.arrangingTiles {
                         controls
                             .glassEffect(.regular, in: .rect(cornerRadius: 24))
                             .glassEffectTransition(.materialize)
@@ -213,21 +213,23 @@ struct PlaybackView: View {
                 } isTargeted: { dropTarget = $0 ? 0 : (dropTarget == 0 ? nil : dropTarget) }
         } else {
             // 4 分割同步回放：點格子選取（時間軸、聲音、截圖以選取的格子為準）
-            GeometryReader { geo in
-                let w = (geo.size.width - 2) / 2, h = (geo.size.height - 2) / 2
-                Grid(horizontalSpacing: 2, verticalSpacing: 2) {
-                    ForEach(0..<2, id: \.self) { r in
-                        GridRow {
-                            ForEach(0..<2, id: \.self) { c in
-                                playbackTile(r * 2 + c).frame(width: w, height: h)
-                            }
-                        }
-                    }
-                }
-            }
+            ArrangeableGrid(columns: 2, refs: store.playbackSlots, onMove: movePlayback) { playbackTile($0) }
+            #if DEBUG
+            .background(UITestHarness.GridProbe())
+            #endif
             .background(Color.black)
             .overlay { videoStatus }
         }
+    }
+
+    private func movePlayback(_ from: Int, _ to: Int) {
+        guard let ref = store.playbackSlots[from] else { return }
+        let playing = lastStart?.grid == store.playbackGrid
+        controller.swap(from, to)   // 影像與聲音跟著格子走
+        store.assignPlayback(ref, to: to)
+        // 只是換位置：記成已開始播放的組合，不要停掉重新載入
+        if playing, let d = lastStart?.day { lastStart = StartKey(grid: store.playbackGrid, day: d) }
+        controller.setFocus(to)
     }
 
     private func playbackTile(_ i: Int) -> some View {
@@ -259,8 +261,7 @@ struct PlaybackView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { store.focusPlayback(i) }
-        // 拖曳左側頻道或其他格子到這一格（已在別格時對調）
-        .draggableIf(ref?.token)
+        // 從左側拖曳頻道到這一格（已在別格時對調）
         .dropDestination(for: String.self) { items, _ in
             guard let t = items.first, let r = CameraRef(token: t) else { return false }
             store.assignPlayback(r, to: i)
@@ -271,6 +272,7 @@ struct PlaybackView: View {
         .contextMenu {
             if ref != nil {
                 Button("截圖") { store.focusPlayback(i); snapshot() }
+                Button("調整位置", systemImage: "hand.draw") { withAnimation(.snappy) { store.arrangingTiles = true } }
                 Button("從畫面移除") { store.playbackSlots[i] = nil }
             }
         }
@@ -646,7 +648,7 @@ struct PlaybackView: View {
 
     private func startOrSeek(_ t: Date, reopen: Bool = false, snap: Bool = true) {
         #if DEBUG
-        if UITestHarness.enabled { return }   // 版面測試：不播放影像
+        if !UITestHarness.streams { return }   // 版面測試：不播放影像
         #endif
         // 點到沒有錄影的空白處：跳到下一段錄影的開頭
         var target = t
@@ -660,6 +662,9 @@ struct PlaybackView: View {
         }
         guard sources.contains(where: { $0 != nil }) else { return }
         lastStart = StartKey(grid: store.playbackGrid, day: day)
+        #if DEBUG
+        UITestHarness.playbackStarts += 1
+        #endif
         controller.open(sources, focus: store.playbackLayout == 1 ? 0 : store.playbackFocus, mainStream: mainStream, at: target)
     }
 
@@ -693,13 +698,6 @@ struct PlaybackView: View {
         guard let ref = store.playbackRef else { return }
         store.saveSnapshot(controller.renderer.lastPixelBuffer, name: store.name(of: ref) + "-回放",
                            time: controller.renderer.lastTime, timeZone: tz)
-    }
-}
-
-extension View {
-    /// 有內容時才可拖曳（空格不能拖）
-    @ViewBuilder func draggableIf(_ token: String?) -> some View {
-        if let token { draggable(token) } else { self }
     }
 }
 

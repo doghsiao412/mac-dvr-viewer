@@ -60,6 +60,14 @@ enum KeychainStore {
 
     // MARK: - 內部（呼叫前須持有 lock）
 
+    #if DEBUG
+    /// 自動測試（DVRVIEWER_UITEST_PASSWORDS＝JSON 檔，設備 UUID → 密碼）：只用記憶體，完全不碰鑰匙圈。
+    /// 測試版換了 Bundle ID 仍共用同一筆鑰匙圈項目，不隔開會改到使用者真正的密碼
+    private static let testPasswords: [String: String]? = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_PASSWORDS"]
+        .flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
+        .flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }
+    #endif
+
     private static func query(account: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword,
          kSecAttrService: service,
@@ -68,6 +76,9 @@ enum KeychainStore {
 
     private static func loadLocked() throws -> [String: String] {
         if let c = cache { return c }
+        #if DEBUG
+        if let t = testPasswords { cache = t; return t }
+        #endif
         var q = query(account: vaultAccount)
         q[kSecReturnData] = true
         q[kSecMatchLimit] = kSecMatchLimitOne
@@ -120,6 +131,9 @@ enum KeychainStore {
     }
 
     private static func saveLocked(_ all: [String: String]) throws {
+        #if DEBUG
+        if testPasswords != nil { cache = all; return }
+        #endif
         let data = try JSONEncoder().encode(all)
         let q = query(account: vaultAccount)
         var st = SecItemUpdate(q as CFDictionary, [kSecValueData: data] as CFDictionary)
