@@ -136,7 +136,7 @@ struct ChannelGridView: View {
         .toolbarVisibility(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .statusBarHidden(fullScreen)
         .fullScreenSystemGestures(fullScreen)
-        .fullScreenExitButton(visible: fullScreen) {
+        .fullScreenExitButton(visible: fullScreen, onDone: arranging ? { stopArranging() } : nil) {
             withAnimation(.snappy) { nav?.fullScreen = false }
         }
         .toolbar {
@@ -271,7 +271,7 @@ struct ChannelGridView: View {
     private var canArrange: Bool { if case .custom = source { cameras.count > 1 } else { false } }
 
     private func startArranging() {
-        nav?.fullScreen = false   // 需要工具列上的「完成」
+        // 留在原本的畫面：全畫面時版面不同，退出來排就不是使用者看到的樣子（「完成」改放在右上角）
         withAnimation(.snappy) { order = cameras }
     }
 

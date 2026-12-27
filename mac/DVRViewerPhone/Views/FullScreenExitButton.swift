@@ -5,6 +5,8 @@ import SwiftUI
 /// iPhone Duo 外螢幕：狀態列與導覽按鈕在畫面右側那一欄（右側安全區域），按鈕放進去，不蓋住影像；沒有這一欄時放在右上角。
 struct FullScreenExitButton: ViewModifier {
     let visible: Bool
+    /// 調整順序時同一個位置改成「完成」，按了仍留在全畫面
+    let onDone: (() -> Void)?
     let action: () -> Void
     @State private var insets = EdgeInsets()
     @Environment(\.horizontalSizeClass) private var hSize
@@ -20,7 +22,9 @@ struct FullScreenExitButton: ViewModifier {
             .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
             .overlay(alignment: large && !isPhone ? .topLeading : .topTrailing) {
                 if visible {
-                    if large {
+                    if let onDone {
+                        doneButton(onDone)
+                    } else if large {
                         Button(action: action) {
                             CinemaButtonLabel(title: "結束全畫面", systemImage: "arrow.down.right.and.arrow.up.left")
                         }
@@ -41,6 +45,28 @@ struct FullScreenExitButton: ViewModifier {
                     }
                 }
             }
+    }
+
+    @ViewBuilder private func doneButton(_ onDone: @escaping () -> Void) -> some View {
+        let button = Button("完成", action: onDone)
+            .font(.body.weight(.semibold))
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .fixedSize()
+            .keyboardShortcut(.cancelAction)
+        if large {
+            button.controlSize(.large)
+                .padding(isPhone ? .trailing : .leading, 20)
+                .padding(.top, max(14 - insets.top, 0))
+                .offset(x: isPhone ? insets.trailing : 0)
+        } else if insets.trailing >= Self.columnWidth {
+            button.controlSize(.small)
+                .frame(width: insets.trailing)
+                .padding(.top, vSize == .compact ? max(14 - insets.top, 0) : 180 - insets.top)
+                .offset(x: insets.trailing)
+        } else {
+            button.padding(8)
+        }
     }
 
     private var button: some View {
@@ -68,7 +94,7 @@ extension View {
         }
     }
 
-    func fullScreenExitButton(visible: Bool, action: @escaping () -> Void) -> some View {
-        modifier(FullScreenExitButton(visible: visible, action: action))
+    func fullScreenExitButton(visible: Bool, onDone: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+        modifier(FullScreenExitButton(visible: visible, onDone: onDone, action: action))
     }
 }
