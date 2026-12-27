@@ -4,12 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 2.1.4</title>
-      <pubDate>Sun, 27 Dec 2026 06:11:25 GMT</pubDate>
-      <sparkle:version>84</sparkle:version>
-      <sparkle:shortVersionString>2.1.4</sparkle:shortVersionString>
+      <title>DVR Viewer 2.1.5</title>
+      <pubDate>Sun, 27 Dec 2026 07:04:31 GMT</pubDate>
+      <sparkle:version>85</sparkle:version>
+      <sparkle:shortVersionString>2.1.5</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v2.1.4
+      <description sparkle:format="markdown"><![CDATA[v2.1.5
+
+- **換位置改成右鍵「調整位置」**：格子開始晃動後按住就能拖，拿起來的畫面會放大並跟著滑鼠，要放的位置有虛線框；按「完成」或 Esc 結束。自訂畫面與 4 分割回放都一樣。
+- 修正拖曳畫面時 App 可能當掉的問題。
+- 4 分割回放換位置時，影像不再重新載入。
+
+v2.1.4
 
 - **自訂畫面可以拖曳換位置**：直接把一格拖到另一格，兩格就會對調；拖到空格則是移過去。
 - 開啟 iCloud 同步時，新的排列也會同步到其他裝置。
@@ -335,11 +341,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.4/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.4/DVR-Viewer-2.1.4.dmg" sparkle:edSignature="a4OrnADctl/rvah2FpbklF9zKGQ02cDZT/mwA0BJz4+6pN+o7xAn7quIyQgST72l6rGvNQfoiN2OYVp0uui+Dg==" length="4389747" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.5/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.5/DVR-Viewer-2.1.5.dmg" sparkle:edSignature="2VOxsqLznOyV/78TmGPGeqBlOWBMMvMjX0rDUBNUs1vr4TZTqJh/4iKL8N5ELrM29M/PHH2H9wtlG1NZdZqjAg==" length="4449721" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: L+yJmGzap2+3WKojKu/dtW0ijtu8bgH5kWAmLBXvRJ1gU3v9SjnHdpVeznjzsUKWAoW6KbHS1dNSTr5Xuxt0Bw==
-length: 24056
+edSignature: 7rKDMUe2k9PxCPiBxBQ8pvl0ZZpSUJVObVUxjZPUGOS1r2ZuYs9eJ5ZJBC5vKs3RZ9Z1Nykgv5CYFZ5bjaNwBg==
+length: 24414
 -->
