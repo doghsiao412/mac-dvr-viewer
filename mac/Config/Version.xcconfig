@@ -5,6 +5,6 @@
 // 由 tools/release.sh 與 tools/testflight.sh 更新。
 
 MAC_VERSION = 2.1.5
-PHONE_VERSION = 2.1.1
+PHONE_VERSION = 2.1.2
 TV_VERSION = 2.1
-BUILD_NUMBER = 90
+BUILD_NUMBER = 91
