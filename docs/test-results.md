@@ -841,3 +841,11 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | 2.1（86）實機，從 TestFlight 更新：全畫面裡直接調整順序 | ✅ 使用者回報「正常」（2026-12-28；沒有逐項說明機型與項目） |
 | 全畫面裡直接調整順序：一般（非 Duo）iPhone | ⏳ 沒有個別確認 |
 | iPad 實機、旁白、減少動態效果、換位置後經 iCloud 同步 | ⏳ 未測 |
+
+### App 不再提到 VPN（2026-12-28，iPhone／iPad 2.1 build 87、Apple TV 2.1 build 88）
+
+| 項目 | 方式 | 結果 |
+|---|---|---|
+| `swift test` 97 項 | 自動測試 | ✅ 通過 |
+| iPhone／iPad、Apple TV Release 編譯，成品搜尋「VPN」「NetworkExtension」 | 建置 | ✅ 都沒有 |
+| iPhone／iPad 2.1（87）、Apple TV 2.1（88）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果、TestFlight 安裝與實機畫面未測 |

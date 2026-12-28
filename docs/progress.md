@@ -9,6 +9,10 @@
 
 ## 下一版待辦
 
+* **App 不再提到 VPN，準備改送 2.1（2026-12-28，使用者要求；iPhone／iPad 2.1 build 87、Apple TV 2.1 build 88 已上傳 TestFlight，未送審）**：
+  * App Store 自動分析曾因「建議使用 VPN」的文字判定 App 含 VPN 功能。「加入 DVR」頁改成「從外面連線時可能被他人攔截」（iPhone／iPad、Apple TV）；編好的 App 裡沒有 VPN 字樣，也沒有 Network Extension。Mac 版不上 App Store，文字保留。
+  * App Store Connect（2026-12-28 查看）：iOS 2.0（62）仍是「正在等待審查」，2026-12-21 回覆後沒有新訊息。要換版本必須先把 2.0 從審查移除。
+  * 送 2.1 前還要改：商店描述「建議搭配 VPN」、審查備註（加入 DVR 頁的說明、NO VPN 段落、麥克風用途）、隱私權政策與技術支援頁（中、英）。
 * **Mac 換位置改成右鍵「調整位置」、修正拖曳當機（2026-12-27，使用者要求；✅ 測試版＋模擬 DVR；Mac 2.1.5 build 85 已發佈；⏳ 實體 DVR 未測）**：使用者回報 2.1.4 拖曳看不出有沒有在拖，而且拖到一半 App 當掉。
   * **當機**：SIGSEGV，主執行緒停在 `CoreDragStartDraggingAsync` → SwiftUI `DisplayList.renderedNSImage` → RenderBox `apply_custom_blend`。2.1.4 的格子用 `.draggable` 且沒有自訂預覽，系統開始拖曳時要把整格（影像、玻璃按鈕、名稱）重畫成縮圖，在 Apple 的繪圖程式裡存取無效記憶體。堆疊裡沒有我們的程式；沒有重現，「玻璃按鈕是誘因」是推測。
   * **作法**：即時自訂畫面與 4 分割回放都不再對格子用系統拖放，改由 `ArrangeableGrid` 自己處理。右鍵「調整位置」→ 格子晃動（共用 `Shared/Jiggle.swift`）→ 按住拖，拿起的格子放大加藍框與陰影、目標格虛線框、原本的畫面先讓到原位 → 放開儲存；「完成」或 Esc 結束。旁白可用「往左／右／上／下移」。
