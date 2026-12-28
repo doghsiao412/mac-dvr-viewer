@@ -849,3 +849,4 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | `swift test` 97 項 | 自動測試 | ✅ 通過 |
 | iPhone／iPad、Apple TV Release 編譯，成品搜尋「VPN」「NetworkExtension」 | 建置 | ✅ 都沒有 |
 | iPhone／iPad 2.1（87）、Apple TV 2.1（88）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果、TestFlight 安裝與實機畫面未測 |
+| Apple TV 版（目前程式碼的 Debug 版）連模擬 DVR：主畫面、6 分割監控牆、放大、控制列、回看 | tvOS 27.3 模擬器＋模擬 DVR | ✅ 畫面正常（拍商店截圖時看過）。上傳的 2.1（88）本身與實體 Apple TV 未測 |
