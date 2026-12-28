@@ -876,7 +876,7 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | iPhone／iPad 2.1.1（90）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果與 TestFlight 安裝未確認 |
 | 實機、實體 DVR、旁白 | — | ⏳ 未測 |
 
-全畫面時間軸與左右圖示對齊（2026-12-28，尚未上傳 TestFlight）：
+全畫面時間軸與左右圖示對齊（2026-12-28，2.1.2 build 91）：
 
 | 項目 | 方式 | 結果 |
 |---|---|---|
@@ -884,4 +884,5 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | 標示段落打開時，時刻數字不碰到上面的按鈕 | iPhone 17e、Duo 外螢幕模擬器 | ✅ |
 | 點一下、拖曳時間軸跳到該時間 | iPhone 17e（點）、Duo 外螢幕（拖曳）模擬器＋模擬 DVR | ✅ |
 | `swift test` 97 項；iPhone、Mac、Apple TV 編譯 | 自動測試、建置 | ✅（Mac 與 Apple TV 只編譯，時間軸外觀沒有更動） |
+| iPhone／iPad 2.1.2（91）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果與 TestFlight 安裝未確認 |
 | 實機 | — | ⏳ 未測 |
