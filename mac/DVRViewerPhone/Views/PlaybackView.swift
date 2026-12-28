@@ -116,7 +116,7 @@ struct PlaybackView: View {
         Group {
             if landscape {
                 CinemaLayout(showButtons: showControls || voiceOver, showBar: barVisible || voiceOver,
-                             barExtra: marking ? 48 : 0,
+                             barExtra: marking ? 52 : 0,
                              title: cinemaTitle, sideSpace: $sideSpaceForButtons) {
                     let show = !barVisible
                     withAnimation(.snappy) { showControls = show; barVisible = show }
@@ -140,7 +140,7 @@ struct PlaybackView: View {
                                           systemImage: controller.audioOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
                     }
                 } bar: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 8) {   // 時間軸的時刻數字會往上超出 8 pt
                         if marking { markBar.disabled(ranges.isEmpty) }
                         HStack(spacing: 2) {
                             Group {

@@ -60,7 +60,9 @@ struct PhoneTimeline: View {
                         .allowsHitTesting(false)
                 }
             }
-            .contentShape(.rect)
+            // 矮版和左右的圖示、時間排在同一列：往上移半個數字高，讓時間條本身（不含上面的時刻數字）對齊中線
+            .offset(y: compact ? -TimelineStyle.barTop / 2 : 0)
+            .contentShape(.rect)   // 觸控範圍留在原本的高度
             .gesture(
                 DragGesture(minimumDistance: 4)
                     .onChanged { v in

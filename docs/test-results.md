@@ -875,3 +875,13 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | `swift test` 97 項 | 自動測試 | ✅ 通過 |
 | iPhone／iPad 2.1.1（90）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果與 TestFlight 安裝未確認 |
 | 實機、實體 DVR、旁白 | — | ⏳ 未測 |
+
+全畫面時間軸與左右圖示對齊（2026-12-28，尚未上傳 TestFlight）：
+
+| 項目 | 方式 | 結果 |
+|---|---|---|
+| 藍色條與圖示、時間文字同一條中線：iPhone 17e 橫放、iPhone Duo 展開與外螢幕、iPad mini 直放 | 模擬器截圖量測 | 修正前 ❌ 低約 8 pt；修正後 ✅ 誤差 1 像素內 |
+| 標示段落打開時，時刻數字不碰到上面的按鈕 | iPhone 17e、Duo 外螢幕模擬器 | ✅ |
+| 點一下、拖曳時間軸跳到該時間 | iPhone 17e（點）、Duo 外螢幕（拖曳）模擬器＋模擬 DVR | ✅ |
+| `swift test` 97 項；iPhone、Mac、Apple TV 編譯 | 自動測試、建置 | ✅（Mac 與 Apple TV 只編譯，時間軸外觀沒有更動） |
+| 實機 | — | ⏳ 未測 |

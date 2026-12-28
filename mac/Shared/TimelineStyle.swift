@@ -7,6 +7,8 @@ enum TimelineStyle {
     static let playhead = Color(red: 0.78, green: 0.08, blue: 0.10)
     /// 下載範圍標記的顏色（避開排程藍、移動橘、播放紅）
     static let markColor = Color(red: 0.98, green: 0.78, blue: 0.10)
+    /// 時間條上方留給時刻數字的高度
+    static let barTop: CGFloat = 16
     /// 1 = 顯示 24 小時；1440 = 顯示 1 分鐘
     static let zoomRange: ClosedRange<Double> = 1...1440
 
@@ -37,7 +39,6 @@ enum TimelineStyle {
                      ranges: [DVRConnection.RecordRange], markers: [Date] = [], markIn: Date? = nil, markOut: Date? = nil) {
         let w = size.width, h = size.height
         let x: (Date) -> CGFloat = { CGFloat($0.timeIntervalSince(start) / span) * w }
-        let barTop: CGFloat = 16
 
         // 當日範圍背景；範圍外較暗
         let dayA = max(x(day), 0), dayB = min(x(day.addingTimeInterval(86400)), w)
