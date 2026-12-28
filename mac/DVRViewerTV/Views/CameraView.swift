@@ -191,7 +191,9 @@ struct CameraView: View {
     }
 
     private func step(_ n: Int) {
-        guard siblings.count > 1, let i = siblings.firstIndex(of: ref) else { return }
+        guard siblings.count > 1 else { return }
+        // 從書籤來的攝影機可能不在這面監控牆上：換到牆上的第一支
+        guard let i = siblings.firstIndex(of: ref) else { onSwitch(siblings[0]); return }
         onSwitch(siblings[(i + n + siblings.count) % siblings.count])
     }
 }

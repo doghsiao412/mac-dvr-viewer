@@ -7,7 +7,7 @@ import SwiftUI
 struct MonitorView: View {
     let source: WallSource
 
-    private enum Screen: Equatable { case wall, camera(CameraRef), lookback(CameraRef) }
+    private enum Screen: Equatable { case wall, camera(CameraRef), lookback(CameraRef, Bookmark? = nil) }
 
     @Environment(TVStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
@@ -58,10 +58,11 @@ struct MonitorView: View {
                            onLookback: { screen = .lookback(ref) },
                            onInput: { lastInput = Date() },
                            onClose: { close(ref, pages: pages) })
-            case .lookback(let ref):
-                LookbackView(ref: ref, onInput: { lastInput = Date() },
+            case .lookback(let ref, let mark):
+                LookbackView(ref: ref, bookmark: mark, onOpen: { screen = .lookback($0.camera, $0) }, onInput: { lastInput = Date() },
                              onIdleReturn: { if autoReturn > 0 { close(ref, pages: pages) } },
                              onClose: { screen = .camera(ref) })
+                    .id(ref)   // 從書籤跳到另一支攝影機：重新開始
             }
             // 夜間調暗：操作時恢復原本亮度
             Color.black.opacity(dimming).allowsHitTesting(false)

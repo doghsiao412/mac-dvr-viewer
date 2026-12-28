@@ -123,8 +123,8 @@ struct DeviceListView: View {
         .confirmationDialog("刪除這台 DVR？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             presenting: removing) { dev in
             Button("刪除「\(dev.config.name)」", role: .destructive) { store.delete(dev) }
-        } message: { _ in
-            Text(store.sync.enabled ? "會從所有開啟 iCloud 同步的裝置刪除這台的設定與密碼，不會影響 DVR 或錄影。" : "只會刪除本 App 中的設定與密碼，不會影響 DVR 或錄影。")
+        } message: { dev in
+            Text((store.bookmarks.contains(device: dev.id) ? "這台 DVR 的錄影書籤也會一起刪除。" : "") + (store.sync.enabled ? "會從所有開啟 iCloud 同步的裝置刪除這台的設定與密碼，不會影響 DVR 或錄影。" : "只會刪除本 App 中的設定與密碼，不會影響 DVR 或錄影。"))
         }
     }
 

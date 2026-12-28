@@ -6,6 +6,7 @@ struct PlaybackView: View {
     /// 目前回放的攝影機（左右滑影像可切換，從同一個時間接著播）。自訂畫面會換到別台 DVR，頻道 ID 可能相同，比對整個 `CameraRef`
     @State private var camera: CameraRef
     private let initialDevice: DeviceModel
+    private let origin: CameraRef
     @Environment(PhoneStore.self) private var store
     private var device: DeviceModel { store.device(camera.deviceID) ?? initialDevice }
     private var channelID: String { camera.channelID }
@@ -14,6 +15,7 @@ struct PlaybackView: View {
 
     init(device: DeviceModel, channelID: String) {
         initialDevice = device
+        origin = CameraRef(deviceID: device.id, channelID: channelID)
         _camera = State(initialValue: CameraRef(deviceID: device.id, channelID: channelID))
     }
 
@@ -30,6 +32,15 @@ struct PlaybackView: View {
     @State private var loadingEvents = false
     @State private var sheet: SheetKind?
     @State private var showStarted = false
+    @State private var bookmarkNotice: BookmarkNotice?
+    /// iPad、iPhone Duo 展開：書籤面板
+    @State private var showBookmarks = false
+    /// 正在輸入備註的書籤
+    @State private var editingNote: Bookmark?
+    /// 點了書籤、等那一天的錄影範圍載入後要跳過去
+    @State private var pendingBookmark: Bookmark?
+    /// 加一就重新載入錄影範圍（攝影機、日期都沒變時）
+    @State private var reload = 0
     /// 標示的下載段落（起點、終點）；有起點就是標示中
     @State private var markIn: Date?
     @State private var markOut: Date?
@@ -108,7 +119,7 @@ struct PlaybackView: View {
     }
 
     enum SheetKind: String, Identifiable {
-        case events, export, voice
+        case events, export, voice, bookmarks
         var id: String { rawValue }
     }
 
@@ -135,6 +146,7 @@ struct PlaybackView: View {
                     Button { sheet = .export } label: { CinemaButtonLabel(title: "下載", systemImage: "square.and.arrow.down") }
                         .disabled(ranges.isEmpty)
                 } trailingBottom: {
+                    bookmarkButton.foregroundStyle(.white).cinemaButton()
                     Button { controller.setAudio(!controller.audioOn) } label: {
                         CinemaButtonLabel(title: controller.audioOn ? "關閉聲音" : "開啟聲音",
                                           systemImage: controller.audioOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -153,6 +165,7 @@ struct PlaybackView: View {
                                 skipForward
                                 PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
                                               markers: events.filter { $0.source == .log }.map(\.start),
+                                              bookmarks: store.bookmarks.times(of: camera),
                                               markIn: markIn, markOut: markOut, zoom: $zoom, compact: true,
                                               onInteracting: { scrubbing = $0 }) { startOrSeek($0) }
                                     .padding(.horizontal, 6)
@@ -167,8 +180,8 @@ struct PlaybackView: View {
                 .buttonStyle(.plain)
                 // 播放中 4 秒沒有操作：收起蓋在影像上的時間軸（兩側按鈕不擋畫面，留著）
                 .task(id: AutoHide(visible: barVisible, playing: controller.phase == .playing, scrubbing: scrubbing,
-                                   sheet: sheet != nil || showCalendar, marking: marking, action: controller.speed, seek: seekCount)) {
-                    guard barVisible, controller.phase == .playing, !scrubbing, !marking, sheet == nil, !showCalendar, !voiceOver else { return }
+                                   sheet: sheet != nil || showCalendar || showBookmarks || editingNote != nil, marking: marking, action: controller.speed, seek: seekCount)) {
+                    guard barVisible, controller.phase == .playing, !scrubbing, !marking, sheet == nil, !showCalendar, !showBookmarks, editingNote == nil, !voiceOver else { return }
                     try? await Task.sleep(for: .seconds(4))
                     guard !Task.isCancelled else { return }
                     withAnimation(.snappy) {
@@ -185,21 +198,15 @@ struct PlaybackView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     timeline
                     if marking { markBar.frame(maxWidth: 600) }
-                    HStack(spacing: 8) {
-                        dayBar.frame(maxWidth: 300)
-                        Spacer()
-                        skipBack
-                        playButton
-                        skipForward
-                        Spacer()
-                        HStack(spacing: 4) {
-                            timeText.font(.headline.monospacedDigit())
-                            speedMenu
-                            audioButton
+                    // 放不下時改用精簡的日期，再不行就分兩列（例如 iPhone Duo 展開又開著側邊欄）
+                    ViewThatFits(in: .horizontal) {
+                        wideControls { dayBar }
+                        wideControls { dayControls }
+                        VStack(spacing: 4) {
+                            transport
+                            dayAndTime
                         }
-                        .frame(maxWidth: 300, alignment: .trailing)
                     }
-                    .disabled(ranges.isEmpty)
                     zoneNotice
                 }
                 .padding(.horizontal)
@@ -215,14 +222,7 @@ struct PlaybackView: View {
                     timeline.padding(.horizontal)
                     if marking { markBar.padding(.horizontal) }
                     transport.padding(.horizontal)
-                    HStack(spacing: 0) {
-                        dayControls
-                        Spacer()
-                        timeText.font(.headline.monospacedDigit())
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .padding(.horizontal)
+                    dayAndTime.padding(.horizontal)
                     zoneNotice.padding(.horizontal)
                     if inlineEvents {
                         eventList
@@ -232,7 +232,9 @@ struct PlaybackView: View {
                 }
             }
         }
+        .ignoresSafeArea(.keyboard)   // 輸入書籤備註時，後面的影像不要縮小重排
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+        .onChange(of: bookmarkPanel) { showBookmarks = false }
         .onChange(of: roomyFullScreen) { showControls = true; barVisible = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
         .navigationTitle(device.displayName(channelID))
         .navigationSubtitle(dvrName ?? "")
@@ -274,6 +276,8 @@ struct PlaybackView: View {
                     withAnimation(.snappy) { showStarted = true }
                     clearMarksOnDismiss = true
                 }
+            case .bookmarks:
+                BookmarksSheet(ref: camera) { pickBookmark($0) }.equatable()
             case .voice:
                 // 取整秒：不然「剛剛那三十秒」會標成 31 秒
                 VoiceRangeSheet(now: Date(timeIntervalSince1970: (controller.currentTime ?? day).timeIntervalSince1970.rounded(.down)), timeZone: tz, hasRecording: hasRecording) { m in
@@ -285,9 +289,16 @@ struct PlaybackView: View {
             }
         }
         .overlay(alignment: landscape ? .top : .bottom) {   // 全畫面時控制列在下方，提示放上面
-            if showStarted { startedNotice }
+            if let bookmarkNotice { notice(bookmarkNotice) } else if showStarted { startedNotice }
         }
-        .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online)) {
+        .bookmarkNoteEditor($editingNote)
+        .background {   // iPad 接鍵盤：與 Mac 版相同
+            Button("加入書籤") { addBookmark() }
+                .keyboardShortcut("b", modifiers: [])
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online, reload: reload)) {
             await loadRanges()
         }
         .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online)) {
@@ -303,7 +314,7 @@ struct PlaybackView: View {
         .onAppear {
             ScreenAwake.set(awake, true)
             // 摺疊／展開後畫面被重建：同一支攝影機、同一天，從原本的時間接著播
-            if let nav, nav.justChangedLayout, let c = nav.playbackChannel, nav.follows(c, from: camera) {
+            if let nav, nav.justChangedLayout, let c = nav.playbackChannel, nav.followsPlayback(c, from: camera) {
                 camera = c
                 if let t = nav.playbackTime {
                     initialResume = t
@@ -376,6 +387,34 @@ struct PlaybackView: View {
             AccessibilityNotification.Announcement("已開始下載").post()
             try? await Task.sleep(for: .seconds(voiceOver ? 15 : 6))
             if !Task.isCancelled { withAnimation { showStarted = false } }
+        }
+    }
+
+    private struct BookmarkNotice: Equatable {
+        let id = UUID()
+        let text: String
+        var bookmark: Bookmark?
+    }
+
+    /// 加入書籤（可接著加備註）、書籤的錄影已不在時的提示
+    private func notice(_ n: BookmarkNotice) -> some View {
+        HStack(spacing: 12) {
+            Label(n.text, systemImage: n.bookmark == nil ? "exclamationmark.circle" : "bookmark.fill")
+            if let b = n.bookmark {
+                Button("加備註") { bookmarkNotice = nil; editingNote = b }.fontWeight(.semibold)
+            }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(.regularMaterial, in: .capsule)
+        .contentShape(.capsule)
+        .padding()
+        .transition(.opacity)
+        .sensoryFeedback(.success, trigger: n.id) { _, _ in n.bookmark != nil }
+        .task(id: n.id) {
+            AccessibilityNotification.Announcement(n.text).post()
+            try? await Task.sleep(for: .seconds(voiceOver ? 15 : 5))
+            if !Task.isCancelled { withAnimation { bookmarkNotice = nil } }
         }
     }
 
@@ -491,24 +530,32 @@ struct PlaybackView: View {
     private var timeline: some View {
         PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
                       markers: events.filter { $0.source == .log }.map(\.start),
+                      bookmarks: store.bookmarks.times(of: camera),
                       markIn: markIn, markOut: markOut, zoom: $zoom) { t in
             startOrSeek(t)
         }
     }
 
     private var transport: some View {
-        HStack {
-            speedMenu
-            Spacer()
-            skipBack
-            Spacer()
-            playButton
-            Spacer()
-            skipForward
-            Spacer()
-            audioButton
+        // 書籤放在這裡：導覽列再多一個按鈕，標題會被擠掉。左右同寬，播放鍵才會在正中間
+        HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                speedMenu.disabled(ranges.isEmpty)
+                bookmarkButton
+            }
+            .frame(width: 92, alignment: .leading)
+            Group {
+                Spacer(minLength: 0)
+                skipBack
+                Spacer(minLength: 0)
+                playButton
+                Spacer(minLength: 0)
+                skipForward
+                Spacer(minLength: 0)
+                audioButton.frame(width: 92, alignment: .trailing)
+            }
+            .disabled(ranges.isEmpty)
         }
-        .disabled(ranges.isEmpty)
     }
 
     private var speedMenu: some View {
@@ -559,6 +606,41 @@ struct PlaybackView: View {
                 .frame(minWidth: 44, minHeight: 44)
         }
         .accessibilityLabel(controller.audioOn ? "關閉聲音" : "開啟聲音")
+    }
+
+    /// 寬螢幕的控制列：日期、播放、時間與其他按鈕排成一列
+    private func wideControls(@ViewBuilder day: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            day().frame(maxWidth: 300, alignment: .leading)
+            Spacer(minLength: 0)
+            Group {
+                skipBack
+                playButton
+                skipForward
+            }
+            .disabled(ranges.isEmpty)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                timeText.font(.headline.monospacedDigit()).lineLimit(1)
+                bookmarkButton
+                Group {
+                    speedMenu
+                    audioButton
+                }
+                .disabled(ranges.isEmpty)
+            }
+            .frame(maxWidth: 300, alignment: .trailing)
+        }
+    }
+
+    private var dayAndTime: some View {
+        HStack(spacing: 0) {
+            dayControls
+            Spacer()
+            timeText.font(.headline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
     }
 
     private var dayBar: some View {
@@ -652,6 +734,56 @@ struct PlaybackView: View {
         .disabled(ranges.isEmpty || controller.currentTime == nil)
     }
 
+    /// 寬高都充裕（iPad、iPhone Duo 展開）：和 Mac 版一樣彈出面板；其他是小選單
+    private var bookmarkPanel: Bool { hSize == .regular && vSize != .compact }
+
+    @ViewBuilder private var bookmarkButton: some View {
+        if bookmarkPanel {
+            Button { showBookmarks.toggle() } label: { BookmarkMenu.label }
+                .popover(isPresented: $showBookmarks) {
+                    // iPhone Duo 展開時按鈕上方約 460 pt，面板太高會被切掉
+                    BookmarksSheet(ref: camera, panel: true, panelHeight: size.height < 700 ? 410 : 500,
+                                   canAdd: bookmarkTime != nil, onAdd: { addBookmark() }) { pickBookmark($0) }
+                        .equatable()
+                        .environment(store)
+                        .preferredColorScheme(landscape ? .dark : nil)   // 滿版影像的控制項是深色，面板會沿用白字
+                }
+        } else {
+            BookmarkMenu(canAdd: bookmarkTime != nil, onAdd: { addBookmark() }, onList: { sheet = .bookmarks }).equatable()
+        }
+    }
+
+    /// 可以加書籤的播放時間（換到別的日期、還沒開始播放時沒有）
+    private var bookmarkTime: Date? {
+        guard !ranges.isEmpty, let t = controller.currentTime, zone.isSameDay(t, day) else { return nil }
+        return t
+    }
+
+    /// 在目前播放的時間加入書籤
+    private func addBookmark() {
+        guard let t = bookmarkTime else { return }
+        let r = store.bookmarks.add(camera, at: t)
+        withAnimation { bookmarkNotice = BookmarkNotice(text: store.message(r), bookmark: r.bookmark) }
+    }
+
+    /// 點書籤：換到那支攝影機、那一天，再跳到書籤的時間
+    private func pickBookmark(_ b: Bookmark) {
+        guard let z = store.device(b.camera.deviceID)?.timeZone else { return }
+        let d = z.startOfDay(for: b.time)
+        // 已載入的範圍裡沒有：可能是打開之後才錄的，重新載入再判斷
+        if b.camera == camera, d == day, loadedDay == day, !loadingRanges, b.isCovered(by: ranges) {
+            startOrSeek(b.time, snap: false)
+            return
+        }
+        if b.camera.deviceID != origin.deviceID { nav?.playbackJumpOrigin = origin }
+        followedDay = nil
+        pendingBookmark = b
+        camera = b.camera
+        dayZone = z
+        day = d
+        reload += 1
+    }
+
     private var voiceButton: some View {
         Button { beginVoice() } label: {
             Label("用說的選時段", systemImage: "mic")
@@ -708,7 +840,7 @@ struct PlaybackView: View {
 
     private func loadRanges() async {
         // 播放跨日、日期自動換過去：只更新錄影範圍，影像繼續播
-        if followedDay == day {
+        if followedDay == day, pendingBookmark == nil {
             followedDay = nil
             guard device.status == .online,
                   let r = try? await device.connection.recordRanges(channelId: channelID, day: day),
@@ -733,6 +865,15 @@ struct PlaybackView: View {
             let channelChanged = loadedChannel != nil && loadedChannel != camera
             loadedDay = day
             loadedChannel = camera
+            // 點書籤換過來的：直接跳到書籤的時間（中途又換了攝影機或日期就作廢）
+            if let b = pendingBookmark {
+                pendingBookmark = nil
+                if b.camera == camera, zone.startOfDay(for: b.time) == day {
+                    let covered = b.isCovered(by: r)
+                    if !covered { withAnimation { bookmarkNotice = BookmarkNotice(text: Bookmark.missingText) } }
+                    if !r.isEmpty { startOrSeek(b.time, snap: !covered); return }
+                }
+            }
             if let resumeAt, !r.isEmpty {
                 // 換頻道：新頻道在這個時間可能沒有錄影，沒有就跳到下一段
                 startOrSeek(resumeAt, snap: channelChanged)
@@ -811,6 +952,32 @@ struct PlaybackView: View {
         let day: Date
         let conn: ObjectIdentifier
         let online: Bool
+        var reload = 0
+    }
+}
+
+/// 書籤按鈕的選單。獨立成一個 View：理由同 `DayCalendar`，播放時跟著更新會讓點選單沒反應
+private struct BookmarkMenu: View, Equatable {
+    let canAdd: Bool
+    let onAdd: () -> Void
+    let onList: () -> Void
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.canAdd == b.canAdd }
+
+    var body: some View {
+        Menu {
+            Button(action: onAdd) { Label("加入書籤", systemImage: "plus") }.disabled(!canAdd)
+            Button(action: onList) { Label("書籤清單", systemImage: "list.bullet") }
+        } label: {
+            Self.label
+        }
+    }
+
+    static var label: some View {
+        Label("書籤", systemImage: "bookmark")
+            .labelStyle(.iconOnly)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
     }
 }
 

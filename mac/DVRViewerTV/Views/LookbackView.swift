@@ -4,12 +4,16 @@ import SwiftUI
 /// 回看：從幾分鐘前開始播錄影，用按鈕、時間軸或月曆選時間。時間以 DVR 的時區顯示。
 struct LookbackView: View {
     let ref: CameraRef
+    /// 從書籤來的：開始播放的時間
+    var bookmark: Bookmark?
+    /// 選了另一支攝影機的書籤
+    var onOpen: (Bookmark) -> Void
     var onInput: () -> Void
     /// 播完、暫停或失敗後很久沒有操作
     var onIdleReturn: () -> Void
     var onClose: () -> Void
 
-    private enum Item: Hashable { case stage, play, timeline, date }
+    private enum Item: Hashable { case stage, play, timeline, date, bookmark }
 
     @Environment(TVStore.self) private var store
     @AppStorage(TVSettings.autoReturn) private var autoReturn = TVSettings.defaultAutoReturn
@@ -23,9 +27,13 @@ struct LookbackView: View {
     @State private var controls = true
     @State private var lastInput = Date()
     @State private var notice: String?
+    @State private var noticeAt = Date.distantPast
     /// 手指正在時間軸上滑動：放開後才跳
     @State private var scrubbing = false
     @State private var picking = false
+    @State private var listing = false
+    /// 等當天的錄影範圍載入後，確認這個書籤的錄影還在
+    @State private var checking: Bookmark?
     /// 時間軸放大倍數：1＝整天
     @State private var zoom: Double = 1
     /// 選到時間軸時按鈕全部停用，上下滑動才不會把選取框移走；按返回鍵離開時才放行
@@ -54,21 +62,24 @@ struct LookbackView: View {
                 .disabled(controls)
                 .onMoveCommand { _ in input(); show() }
                 .accessibilityLabel("回看，按一下顯示控制")
-            if controls { panel.disabled(picking) }
+            if controls { panel.disabled(picking || listing) }
             if picking { calendar }
+            if listing { bookmarkList }
         }
         .animation(.easeInOut(duration: 0.25), value: controls)
         .animation(.easeInOut(duration: 0.2), value: picking)
+        .animation(.easeInOut(duration: 0.2), value: listing)
         .onAppear {
             controller.setVolume(1)
             controller.setAudio(sound)
             if let device {
-                controller.open(connection: device.connection, channelID: ref.channelID, mainStream: true, at: Date().addingTimeInterval(-Self.startBack))
+                controller.open(connection: device.connection, channelID: ref.channelID, mainStream: true, at: bookmark?.time ?? Date().addingTimeInterval(-Self.startBack))
             }
+            checking = bookmark
             focus = .play
         }
         .onDisappear { controller.stop() }
-        .onExitCommand { input(); if picking { closeCalendar() } else if focus == .timeline { leaveTimeline() } else { onClose() } }
+        .onExitCommand { input(); if picking { closeCalendar() } else if listing { closeBookmarks() } else if focus == .timeline { leaveTimeline() } else { onClose() } }
         .onPlayPauseCommand { input(); playPause() }
         .onChange(of: sound) { _, on in controller.setAudio(on) }
         .onChange(of: focus) { _, _ in input(); leaving = false }
@@ -77,7 +88,7 @@ struct LookbackView: View {
             guard !Task.isCancelled else { return }
             while !Task.isCancelled {
                 // 載入可能超過 8 秒：等真的開始播放再收起
-                if controls, !picking, !scrubbing, controller.phase == .playing { controls = false; focus = .stage }
+                if controls, !picking, !listing, !scrubbing, controller.phase == .playing { controls = false; focus = .stage }
                 // 沒有在播放又沒人操作：回到監控牆。正在播放時不打斷
                 if autoReturn > 0, controller.phase != .playing, Date().timeIntervalSince(lastInput) > Double(autoReturn * 60) { onIdleReturn(); return }
                 try? await Task.sleep(for: .seconds(1))
@@ -90,6 +101,7 @@ struct LookbackView: View {
             seek(t)
         }
         .task(id: day) { await loadDay(day) }
+        .task { await check() }
     }
 
     // MARK: - 畫面
@@ -125,6 +137,9 @@ struct LookbackView: View {
                 Button { input(); picking = true } label: { Label("日期", systemImage: "calendar").fixedSize() }
                     .focused($focus, equals: .date)
                     .accessibilityLabel("選擇日期")
+                Button { input(); listing = true } label: { Image(systemName: "bookmark") }
+                    .focused($focus, equals: .bookmark)
+                    .accessibilityLabel("書籤")
                 key("上一個事件", "backward.end.fill") { jumpEvent(forward: false) }
                 key("−10 分") { skip(-600) }
                 key("−1 分") { skip(-60) }
@@ -142,10 +157,11 @@ struct LookbackView: View {
                 Button {
                     input()
                     sound.toggle()
-                    if sound, controller.speed != 1 { notice = "只有 1× 播放時有聲音" }
+                    if sound, controller.speed != 1 { tell("只有 1× 播放時有聲音") }
                 } label: {
-                    Label(sound ? "關閉聲音" : "開啟聲音", systemImage: sound ? "speaker.wave.2.fill" : "speaker.slash").fixedSize()
+                    Image(systemName: sound ? "speaker.wave.2.fill" : "speaker.slash")   // 只放圖示：整列比安全範圍寬時，整個畫面會被擠到一邊
                 }
+                .accessibilityLabel(sound ? "關閉聲音" : "開啟聲音")
             }
             .font(.system(size: 24))
             .disabled(focus == .timeline && !leaving)
@@ -174,7 +190,7 @@ struct LookbackView: View {
                 let s = CGSize(width: size.width / 2 - edge, height: size.height / 2)
                 // 放大後左緣外會多畫一小段刻度，要切掉；停在 00:00 時不切，時間才完整
                 if start > day { ctx.clip(to: Path(CGRect(x: 0, y: 0, width: s.width + edge / 2, height: s.height))) }
-                TimelineStyle.draw(ctx, size: s, start: start, span: span, day: day, ranges: ranges, markers: events)
+                TimelineStyle.draw(ctx, size: s, start: start, span: span, day: day, ranges: ranges, markers: events, bookmarks: store.bookmarks.times(of: ref))
                 let x = position * s.width
                 ctx.fill(Path(CGRect(x: x - (focused ? 1.5 : 1), y: 10, width: focused ? 3 : 2, height: s.height - 10)), with: .color(focused ? .white : TimelineStyle.playhead))
                 if focused { ctx.fill(Path(ellipseIn: CGRect(x: x - 5, y: 8, width: 10, height: 10)), with: .color(.white)) }
@@ -195,7 +211,7 @@ struct LookbackView: View {
                 }
             }
         }
-        .background(RemoteScrub(enabled: focused && !picking, span: span, onScrub: scrub, onZoom: adjustZoom) { input(); scrubbing = $0 })
+        .background(RemoteScrub(enabled: focused && !picking && !listing, span: span, onScrub: scrub, onZoom: adjustZoom) { input(); scrubbing = $0 })
         .animation(.easeOut(duration: 0.15), value: focused)
         .environment(\.colorScheme, .dark)
         .accessibilityLabel("時間軸")
@@ -226,6 +242,40 @@ struct LookbackView: View {
         .transition(.opacity)
     }
 
+    private var bookmarkList: some View {
+        BookmarkPanel(timeText: time.formatted(.dateTime.hour().minute().second().inZone(zone.timeZone(for: time))),
+                      onAdd: {
+                          let r = store.bookmarks.add(ref, at: time)
+                          closeBookmarks()
+                          input()
+                          tell(store.message(r))
+                      }, onSelect: { b in
+                          closeBookmarks()
+                          input()
+                          guard b.camera == ref else { onOpen(b); return }
+                          checking = b
+                          go(b.time)
+                          Task { await check() }
+                      }, onInput: input)
+            .transition(.opacity)
+    }
+
+    private func closeBookmarks() {
+        listing = false
+        Task { focus = .bookmark }
+    }
+
+    /// 書籤的錄影已被 DVR 覆寫：提示，並改播當天之後最近的一段
+    private func check() async {
+        guard let b = checking, let device else { return }
+        let r = try? await device.connection.recordRanges(channelId: ref.channelID, day: zone.startOfDay(for: b.time))
+        guard let r, checking?.id == b.id else { return }
+        checking = nil
+        guard !b.isCovered(by: r) else { return }
+        tell(Bookmark.missingText)
+        if let next = r.first(where: { $0.start > b.time }) { go(next.start) }
+    }
+
     private func closeCalendar() {
         picking = false
         Task { focus = .date }
@@ -233,7 +283,17 @@ struct LookbackView: View {
 
     // MARK: - 操作
 
-    private func input() { lastInput = Date(); notice = nil; onInput() }
+    private func input() {
+        lastInput = Date()
+        // 關閉面板後焦點會移回按鈕，也算一次操作：剛顯示的提示不要馬上被清掉
+        if Date().timeIntervalSince(noticeAt) > 1 { notice = nil }
+        onInput()
+    }
+
+    private func tell(_ text: String) {
+        notice = text
+        noticeAt = Date()
+    }
 
     private func show() {
         controls = true
@@ -259,7 +319,7 @@ struct LookbackView: View {
     private func jumpEvent(forward: Bool) {
         // 往前找時略過剛開始播的這個，才能連續往前跳
         let t = forward ? events.first { $0 > time.addingTimeInterval(1) } : events.last { $0 < time.addingTimeInterval(-5) }
-        if let t { go(t) } else { notice = forward ? "這天後面沒有事件了" : "這天前面沒有事件了" }
+        if let t { go(t) } else { tell(forward ? "這天後面沒有事件了" : "這天前面沒有事件了") }
     }
 
     /// 在時間軸上移動：只在當天之內，換日用月曆

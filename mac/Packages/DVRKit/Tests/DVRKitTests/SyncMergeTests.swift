@@ -95,4 +95,13 @@ struct SyncMergeTests {
                       e: SyncRecord(modified: t(0), created: t(1), value: "E")]
         #expect(SyncMerge.arranged(r, order: [b, c, b], current: [a, b]) == ["B", "A", "E", "D"])
     }
+
+    @Test func shardsKeepEveryRecordInAtMostSixteenGroups() {
+        let r: Map = Dictionary(uniqueKeysWithValues: (0..<500).map { (UUID(), SyncRecord(modified: t(0), created: t(0), value: "\($0)")) })
+        let s = SyncMerge.shards(r)
+        #expect(s.count <= 16)
+        #expect(s.values.reduce(into: Map()) { $0.merge($1) { x, _ in x } } == r)
+        #expect(SyncMerge.shards(r) == s)   // 分組固定：沒有改變就不用重寫
+        #expect(s.allSatisfy { k, g in g.keys.allSatisfy { $0.uuidString.lowercased().hasPrefix(k) } })
+    }
 }

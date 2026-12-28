@@ -105,6 +105,11 @@ public enum SyncMerge {
         return (known + rest).compactMap { live[$0]?.value }
     }
 
+    /// 數量多的項目（書籤）分成 16 組，每組存成一個鍵：iCloud 鍵值儲存最多 1024 個鍵，不能一筆占一個
+    public static func shards<V>(_ records: [UUID: SyncRecord<V>]) -> [String: [UUID: SyncRecord<V>]] {
+        records.reduce(into: [:]) { $0[String($1.key.uuidString.lowercased().prefix(1)), default: [:]][$1.key] = $1.value }
+    }
+
     /// 清掉很久以前的刪除紀錄（同步空間有限）
     public static func pruning<V>(_ records: [UUID: SyncRecord<V>], deletedBefore date: Date) -> [UUID: SyncRecord<V>] {
         records.filter { $0.value.value != nil || $0.value.modified >= date }

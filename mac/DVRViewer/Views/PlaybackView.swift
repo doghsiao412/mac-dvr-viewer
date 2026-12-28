@@ -364,7 +364,7 @@ struct PlaybackView: View {
             PlaybackTimeline(controller: controller, day: day, timeZone: tz, ranges: ranges, scale: timelineScale,
                            markIn: markIn, markOut: markOut,
                            markers: events.filter { $0.ref == store.playbackRef && $0.event.source == .log }.map(\.event.start),
-                           bookmarks: store.bookmarks.filter { $0.camera == store.playbackRef }.map(\.time),
+                           bookmarks: store.bookmarks.times(of: store.playbackRef),
                            onSelect: { a, b in markIn = a; markOut = b }) { t in
                 startOrSeek(t)
             }
@@ -601,11 +601,8 @@ struct PlaybackView: View {
     /// 在目前的播放時間加入書籤（4 分割以選取的格子為準）
     @discardableResult private func addBookmark(toast: Bool = true) -> Bookmark? {
         guard let ref = store.playbackRef, let t = bookmarkTime else { return nil }
-        let r = store.addBookmark(ref, at: t)
-        if toast {
-            let time = r.bookmark.time.formatted(.dateTime.hour().minute().second().inZone(tz))
-            store.showToast(r.isNew ? "已加入書籤：\(time)" : "這個時間已經有書籤：\(time)")
-        }
+        let r = store.bookmarks.add(ref, at: t)
+        if toast || r.bookmark == nil { store.showToast(store.message(r)) }
         return r.bookmark
     }
 
@@ -619,7 +616,7 @@ struct PlaybackView: View {
         // 時區一起換好，下面算的日期才不會再被「保留日曆日期」改掉
         dayZone = zone
         let d = zone.startOfDay(for: b.time)
-        if d == day, lastStart == StartKey(grid: store.playbackGrid, day: d), !loadingRanges, !ranges.isEmpty,
+        if d == day, lastStart == StartKey(grid: store.playbackGrid, day: d), !loadingRanges, b.isCovered(by: ranges),
            lastRangesRef == b.camera {
             playBookmark(b)
             return
@@ -631,8 +628,8 @@ struct PlaybackView: View {
 
     /// 錄影範圍已載入：跳到書籤。那段錄影已被 DVR 覆寫時提示，改播之後最近的一段
     private func playBookmark(_ b: Bookmark) {
-        let covered = ranges.contains { $0.start.addingTimeInterval(-5) <= b.time && b.time < $0.end.addingTimeInterval(5) }
-        if !covered { store.showToast("DVR 上已經沒有這個書籤的錄影") }
+        let covered = b.isCovered(by: ranges)
+        if !covered { store.showToast(Bookmark.missingText) }
         startOrSeek(b.time, snap: !covered)
     }
 

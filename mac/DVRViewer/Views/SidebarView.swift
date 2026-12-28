@@ -71,7 +71,7 @@ struct SidebarView: View {
                             presenting: removing) { dev in
             Button("移除「\(dev.config.name)」", role: .destructive) { store.remove(dev.id) }
         } message: { dev in
-            Text((store.bookmarks.contains { $0.camera.deviceID == dev.id } ? "這台 DVR 的錄影書籤也會一起刪除。" : "") + (store.cloud.enabled ? "會從所有開啟 iCloud 同步的裝置移除這台的設定與密碼，不會影響 DVR 或錄影。" : "只會移除本 App 中的設定與 Keychain 密碼，不會影響 DVR 或錄影。"))
+            Text((store.bookmarks.contains(device: dev.id) ? "這台 DVR 的錄影書籤也會一起刪除。" : "") + (store.cloud.enabled ? "會從所有開啟 iCloud 同步的裝置移除這台的設定與密碼，不會影響 DVR 或錄影。" : "只會移除本 App 中的設定與 Keychain 密碼，不會影響 DVR 或錄影。"))
         }
     }
 

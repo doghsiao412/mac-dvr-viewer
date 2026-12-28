@@ -31,6 +31,7 @@ final class PhoneStore: CloudSyncStore {
     private(set) var devices: [DeviceModel] = []
     /// 自訂畫面。攝影機的 DVR 可能還沒同步到這台裝置：資料保留，顯示時才略過
     private(set) var customViews: [CustomView] = []
+    let bookmarks = BookmarkStore()
     let sync = CloudSync()
     /// 下載項目（下載中與已下載的錄影）
     let library = DownloadLibrary()
@@ -39,6 +40,7 @@ final class PhoneStore: CloudSyncStore {
         devices = DevicePersistence.load().map { makeModel($0) }
         customViews = CustomViewPersistence.load()
         library.configFor = { [weak self] id in self?.devices.first { $0.id == id }?.config }
+        bookmarks.onChanged = { [weak self] in self?.sync.localChanged() }
         sync.attach(self)
     }
 
@@ -95,6 +97,7 @@ final class PhoneStore: CloudSyncStore {
         Task.detached { KeychainStore.deletePassword(for: id) }
         customViews = customViews.map { v in var v = v; v.remove(device: id); return v }
         CustomViewPersistence.save(customViews)
+        bookmarks.remove(device: id)
         persist()
     }
 

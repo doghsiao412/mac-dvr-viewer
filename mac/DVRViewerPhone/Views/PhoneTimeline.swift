@@ -6,7 +6,7 @@ import SwiftUI
 /// - 播放位置固定在正中央紅線，播放時時間條自動捲動
 /// - 手指左右拖曳：放開後跳到紅線所指時間
 /// - 雙指捏合：縮放（24 小時 → 1 分鐘）
-/// - 點一下：跳到點擊位置的時間
+/// - 點一下：跳到點擊位置的時間；點在書籤上就跳到書籤的時間
 struct PhoneTimeline: View {
     let day: Date
     /// 顯示時間用的時區（DVR 的時區）
@@ -14,6 +14,7 @@ struct PhoneTimeline: View {
     let ranges: [DVRConnection.RecordRange]
     let current: Date?
     var markers: [Date] = []
+    var bookmarks: [Date] = []
     /// 標示的下載段落；只有起點時，終點先跟著紅線
     var markIn: Date?
     var markOut: Date?
@@ -40,7 +41,7 @@ struct PhoneTimeline: View {
             ZStack(alignment: .top) {
                 Canvas { ctx, size in
                     TimelineStyle.draw(ctx, size: size, start: start, span: span, day: day, ranges: ranges, markers: markers,
-                                       markIn: markIn, markOut: markOut ?? (markIn == nil ? nil : c))
+                                       markIn: markIn, markOut: markOut ?? (markIn == nil ? nil : c), bookmarks: bookmarks)
                 }
                 VStack(spacing: 0) {
                     Image(systemName: "arrowtriangle.down.fill").font(.system(size: 10))
@@ -88,7 +89,8 @@ struct PhoneTimeline: View {
             .onTapGesture { p in
                 let t = clamp(start.addingTimeInterval(Double(p.x) * secPerPt))
                 interactiveCenter = nil
-                onSeek(t)
+                let near = bookmarks.min { abs($0.timeIntervalSince(t)) < abs($1.timeIntervalSince(t)) }
+                onSeek(near.flatMap { abs($0.timeIntervalSince(t)) <= 14 * secPerPt ? $0 : nil } ?? t)
             }
         }
         .frame(height: compact ? 44 : 64)

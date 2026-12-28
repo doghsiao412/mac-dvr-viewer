@@ -22,15 +22,16 @@ DVR Viewer lets you view your own DVR/NVR (security camera recorder). **The deve
 | The DVR name, IP address or host name, ports and user name you enter | To connect to your DVR | In this app's private storage on your device (an ordinary settings file that does not contain the password) |
 | Your DVR password | To sign in to your DVR | In the device Keychain |
 | Display settings (grid size, quality, sound, PTZ speed and so on), your custom views, and the list of channels with no video | To remember your choices | In this app's private storage on your device |
+| Bookmarks you add (the camera, the time and any note you type; no video) | To take you back to that recording | In this app's private storage on your device |
 | Live video, recordings, audio and event lists | To show them to you | Handled in memory during playback; the app does not save them automatically |
 | Recordings you choose to download | To watch them in Downloads (下載項目), save them or share them | In this app's private storage on your device, until you delete them in Downloads or delete the app. They are not included in device backups |
 | What you say after you tap the microphone button | To mark the time range to download | Converted to text on your device as you speak. The audio is not saved or uploaded |
 
 ## iCloud sync (off by default)
 
-You can turn on iCloud Sync in Settings so that iPhones, iPads and Macs signed in to the same Apple Account share the same DVR list and custom views. When it is on:
+You can turn on iCloud Sync in Settings so that iPhones, iPads and Macs signed in to the same Apple Account share the same DVR list, custom views and bookmarks. When it is on:
 
-- DVR names, IP addresses or host names, ports, user names, channel names and order, and custom views (their names and camera layouts) are stored in **your own iCloud**.
+- DVR names, IP addresses or host names, ports, user names, channel names and order, custom views (their names and camera layouts), and bookmarks (the camera, time and note) are stored in **your own iCloud**.
 - DVR passwords are stored in iCloud Keychain, end-to-end encrypted by Apple. If you have not turned on iCloud Keychain, passwords stay on the device.
 - Video, recordings and downloaded files are not synced.
 
@@ -62,7 +63,7 @@ If you have agreed in your device settings to share analytics with app developer
 
 Data stays on your device until you delete it:
 
-- Deleting a DVR in the app removes its settings and its password from the Keychain. If iCloud Sync is on, it is also removed from iCloud and from your other devices that have sync turned on. That DVR's list of channels with no video stays until you delete the app.
+- Deleting a DVR in the app removes its settings and bookmarks, and its password from the Keychain. If iCloud Sync is on, it is also removed from iCloud and from your other devices that have sync turned on. That DVR's list of channels with no video stays until you delete the app.
 - Deleting the app removes everything in its private storage. **iOS may keep the password in the Keychain**, so delete your DVRs in the app before deleting the app itself.
 - Deleting a recording in Downloads removes the video file from the app.
 - Videos you saved to Photos or Files, or shared, must be deleted by you.

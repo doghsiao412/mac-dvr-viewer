@@ -20,30 +20,7 @@ struct BookmarkListView: View {
     @State private var deleted: Bookmark?
     @FocusState private var noteFocused: Bool
 
-    private var shown: [Bookmark] {
-        store.visibleBookmarks
-            .filter { !onlyCurrent || $0.camera == ref }
-            .sorted { $0.time > $1.time }
-    }
-
-    private struct Day: Identifiable {
-        let id: String
-        var items: [Bookmark]
-    }
-
-    /// 依 DVR 當地的日期分組
-    private var days: [Day] {
-        var out: [Day] = []
-        for b in shown {
-            let title = b.time.formatted(.dateTime.year().month().day().weekday().inZone(zone(b)))
-            if let i = out.firstIndex(where: { $0.id == title }) { out[i].items.append(b) } else { out.append(Day(id: title, items: [b])) }
-        }
-        return out
-    }
-
-    private func zone(_ b: Bookmark) -> TimeZone {
-        (store.device(b.camera.deviceID)?.timeZone ?? .device).timeZone(for: b.time)
-    }
+    private var shown: [Bookmark] { store.visibleBookmarks(only: onlyCurrent ? ref : nil) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -72,7 +49,7 @@ struct BookmarkListView: View {
             } else {
                 ScrollViewReader { proxy in
                     List {
-                        ForEach(days) { day in
+                        ForEach(store.bookmarkDays(shown)) { day in
                             Section(day.id) {
                                 ForEach(day.items) { row($0).id($0.id) }
                             }
@@ -88,7 +65,7 @@ struct BookmarkListView: View {
                 HStack {
                     Text("已刪除書籤").foregroundStyle(.secondary)
                     Spacer()
-                    Button("復原") { store.restoreBookmark(d); deleted = nil }
+                    Button("復原") { store.bookmarks.restore(d); deleted = nil }
                 }
                 .font(.callout)
                 .padding(.horizontal, 12).padding(.vertical, 8)
@@ -138,17 +115,10 @@ struct BookmarkListView: View {
 
     private func summary(_ b: Bookmark) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            // 先轉成文字：Text(_:format:) 的時區取自環境（目前回放的 DVR），其他 DVR 的書籤會顯示錯
-            Text(b.time.formatted(.dateTime.hour().minute().second().inZone(zone(b))))
+            Text(store.timeText(b))
                 .font(.body.monospacedDigit().weight(.medium))
-            Text(cameraText(b)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(store.cameraText(b)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-    }
-
-    private func cameraText(_ b: Bookmark) -> String {
-        let camera = store.name(of: b.camera)
-        guard store.devices.count > 1, let dev = store.device(b.camera.deviceID) else { return camera }
-        return "\(camera)・\(dev.config.name)"
     }
 
     private var empty: some View {
@@ -172,13 +142,13 @@ struct BookmarkListView: View {
 
     private func commit() {
         guard let id = editing else { return }
-        store.setBookmarkNote(id, draft)
+        store.bookmarks.setNote(id, draft)
         editing = nil
     }
 
     private func delete(_ b: Bookmark) {
         commit()
-        deleted = store.bookmarks.first { $0.id == b.id }   // 含剛存下的備註
-        store.deleteBookmark(b.id)
+        deleted = store.bookmarks.list.first { $0.id == b.id }   // 含剛存下的備註
+        store.bookmarks.delete(b.id)
     }
 }

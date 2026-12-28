@@ -47,9 +47,14 @@ final class PhoneNav {
     /// 左右滑換過之後的攝影機，是不是仍屬於這個畫面（自訂畫面可以換到別台 DVR）
     func follows(_ c: CameraRef, from r: CameraRef) -> Bool { customID != nil || c.deviceID == r.deviceID }
 
+    /// 回放還可以從書籤跳到別台 DVR
+    func followsPlayback(_ c: CameraRef, from r: CameraRef) -> Bool { follows(c, from: r) || playbackJumpOrigin == r }
+
     // 單頻道、回放畫面回報目前的攝影機（左右滑換過也會更新）：左側清單據此標出正在看哪一支
     var liveChannel: CameraRef?
     var playbackChannel: CameraRef?
+    /// 從書籤跳到別台 DVR：開啟回放時的攝影機（路徑上仍是這一支）
+    @ObservationIgnored var playbackJumpOrigin: CameraRef?
     // 回放播到的時間：只在版面改變後重建畫面時讀取，不觸發畫面更新
     @ObservationIgnored var playbackTime: Date?
     @ObservationIgnored var playbackMarks: (start: Date?, end: Date?) = (nil, nil)
@@ -69,7 +74,7 @@ final class PhoneNav {
             if let c = liveChannel, follows(c, from: r) { return c }
             return r
         case .playback(let r):
-            if let c = playbackChannel, follows(c, from: r) { return c }
+            if let c = playbackChannel, followsPlayback(c, from: r) { return c }
             return r
         default:
             if case .camera(let r) = selection { return liveChannel?.deviceID == r.deviceID ? liveChannel : r }

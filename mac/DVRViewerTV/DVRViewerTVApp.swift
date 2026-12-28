@@ -37,11 +37,13 @@ enum WallSource: Hashable, Codable {
 final class TVStore: CloudSyncStore {
     private(set) var devices: [DeviceModel] = []
     private(set) var customViews: [CustomView] = []
+    let bookmarks = BookmarkStore()
     let sync = CloudSync()
 
     init() {
         devices = DevicePersistence.load().map { makeModel($0) }
         customViews = CustomViewPersistence.load()
+        bookmarks.onChanged = { [weak self] in self?.sync.localChanged() }
         sync.attach(self)
     }
 
@@ -91,6 +93,7 @@ final class TVStore: CloudSyncStore {
         KeychainStore.deletePassword(for: m.id)
         customViews = customViews.map { v in var v = v; v.remove(device: m.id); return v }
         CustomViewPersistence.save(customViews)
+        bookmarks.remove(device: m.id)
         persist()
     }
 

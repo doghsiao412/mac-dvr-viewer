@@ -88,7 +88,7 @@ struct DeviceEditorView: View {
                 dismiss()
             }
         } message: {
-            Text(store.sync.enabled ? "已開啟 iCloud 同步：其他裝置上的這台 DVR 也會一起移除。DVR 本身與錄影不受影響。" : "只會從這個 App 移除，DVR 本身與錄影不受影響。")
+            Text((id.map(store.bookmarks.contains(device:)) == true ? "這台 DVR 的錄影書籤也會一起刪除。" : "") + (store.sync.enabled ? "已開啟 iCloud 同步：其他裝置上的這台 DVR 也會一起移除。DVR 本身與錄影不受影響。" : "只會從這個 App 移除，DVR 本身與錄影不受影響。"))
         }
     }
 

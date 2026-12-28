@@ -15,6 +15,7 @@ protocol CloudSyncStore: AnyObject {
     var customViews: [CustomView] { get }
     /// 套用同步後的自訂畫面（已排好順序，包含這台還沒同步的空畫面）
     func applySynced(customViews: [CustomView])
+    var bookmarks: BookmarkStore { get }
 }
 
 extension CloudSyncStore {
@@ -29,17 +30,19 @@ extension CloudSyncStore {
     }
 }
 
-/// 用 iCloud 在自己的 iPhone、iPad、Mac 與 Apple TV 之間同步 DVR 清單與自訂畫面（預設關閉，在設定開啟）。
+/// 用 iCloud 在自己的 iPhone、iPad、Mac 與 Apple TV 之間同步 DVR 清單、自訂畫面與錄影書籤（預設關閉，在設定開啟）。
 ///
 /// - 設定（名稱、位址、Port、帳號、頻道名稱與順序、DVR 順序）：iCloud 鍵值儲存，每台 DVR 一筆，
 ///   以 `SyncMerge` 逐台合併，兩台裝置改不同的 DVR 不會互相蓋掉
 /// - 自訂畫面：同樣的做法，每個畫面一筆。攝影機指向還沒同步到的 DVR 時照樣保留，不可過濾後寫回去
+/// - 錄影書籤：逐筆合併，但依 ID 分成 16 組存放（`SyncMerge.shards`），不會用完 iCloud 的鍵數
 /// - 密碼：iCloud 鑰匙圈（`SyncedPasswords`），不放進鍵值儲存
 @Observable
 @MainActor
 final class CloudSync {
     typealias Records = [UUID: SyncRecord<DeviceConfig>]
     typealias ViewRecords = [UUID: SyncRecord<CustomView>]
+    typealias MarkRecords = [UUID: SyncRecord<Bookmark>]
 
     private(set) var enabled = UserDefaults.standard.bool(forKey: enabledKey)
     private(set) var lastReceived = UserDefaults.standard.object(forKey: receivedKey) as? Date
@@ -53,8 +56,9 @@ final class CloudSync {
     @ObservationIgnored private var order = Order(modified: .distantPast, ids: [])
     @ObservationIgnored private var viewRecords: ViewRecords = [:]
     @ObservationIgnored private var viewOrder = Order(modified: .distantPast, ids: [])
-    /// 併掉的重複 DVR：被取代的 ID → 保留的 ID。也放上 iCloud，晚到的自訂畫面才找得到正確的 DVR
-    @ObservationIgnored private(set) var aliases: [UUID: UUID] = [:]
+    @ObservationIgnored private var markRecords: MarkRecords = [:]
+    /// 併掉的重複 DVR：被取代的 ID → 保留的 ID。也放上 iCloud，晚到的自訂畫面與書籤才找得到正確的 DVR
+    @ObservationIgnored private var aliases: [UUID: UUID] = [:]
     @ObservationIgnored private var applying = false
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var activeObserver: NSObjectProtocol?
@@ -68,11 +72,13 @@ final class CloudSync {
         var viewRecords: ViewRecords?
         var viewOrder: Order?
         var aliases: [UUID: UUID]?
+        // 書籤：2.2 才加入
+        var markRecords: MarkRecords?
     }
 
     private static let enabledKey = "cloudSync.enabled", enabledAtKey = "cloudSync.enabledAt", receivedKey = "cloudSync.lastReceived"
     private static let devicePrefix = "device.", orderKey = "order", clearedKey = "clearedAt", pingKey = "ping"
-    private static let viewPrefix = "view.", viewOrderKey = "viewOrder", aliasPrefix = "alias."
+    private static let viewPrefix = "view.", viewOrderKey = "viewOrder", aliasPrefix = "alias.", markPrefix = "marks."
     private static let file = "cloud-sync.json"
 
     /// 這個 App 有沒有 iCloud 權限。Mac 的除錯版、自行編譯的版本沒有；iPhone 正式簽章都有
@@ -95,6 +101,7 @@ final class CloudSync {
             order = s.order
             aliases = s.aliases ?? [:]
             if let v = s.viewRecords, let o = s.viewOrder { viewRecords = v; viewOrder = o } else { seedViews() }
+            if let m = s.markRecords { markRecords = m } else { seedMarks() }
         } else {
             seed()
         }
@@ -111,6 +118,7 @@ final class CloudSync {
         order = Order(modified: .distantPast, ids: store?.devices.map(\.id) ?? [])
         aliases = [:]
         seedViews()
+        seedMarks()
     }
 
     private func seedViews() {
@@ -119,6 +127,16 @@ final class CloudSync {
         viewRecords = SyncMerge.update([:], with: Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), now: SyncMerge.initialStamp)
             .mapValues { SyncRecord(modified: $0.modified, created: now, value: $0.value) }
         viewOrder = Order(modified: .distantPast, ids: items.map(\.id))
+    }
+
+    private func seedMarks() {
+        let now = Date()
+        markRecords = SyncMerge.update([:], with: marksByID, now: SyncMerge.initialStamp)
+            .mapValues { SyncRecord(modified: $0.modified, created: now, value: $0.value) }
+    }
+
+    private var marksByID: [UUID: Bookmark] {
+        Dictionary((store?.bookmarks.list ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
     private func begin() {
@@ -151,6 +169,7 @@ final class CloudSync {
         KeychainStore.setFallback(nil)
         records = [:]
         viewRecords = [:]
+        markRecords = [:]
         aliases = [:]
         requested = nil
         LocalStore.remove(Self.file)
@@ -200,7 +219,7 @@ final class CloudSync {
 
     // MARK: - 本機變更
 
-    /// DVR 清單或自訂畫面有任何變更時由 App 的 store 呼叫
+    /// DVR 清單、自訂畫面或書籤有任何變更時由 App 的 store 呼叫
     func localChanged() {
         guard enabled, !applying, let store else { return }
         let now = Date()
@@ -211,6 +230,7 @@ final class CloudSync {
         let views = store.customViews.filter { !$0.isEmpty || viewRecords[$0.id]?.value != nil }
         viewRecords = SyncMerge.update(viewRecords, with: Dictionary(views.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), now: now)
         if views.map(\.id) != viewOrder.ids { viewOrder = Order(modified: now, ids: views.map(\.id)) }
+        markRecords = SyncMerge.update(markRecords, with: marksByID, now: now)
         reconcile()
     }
 
@@ -292,13 +312,34 @@ final class CloudSync {
         let remoteViewOrder = decode(Order.self, cloud.data(forKey: Self.viewOrderKey))
         if let r = remoteViewOrder, r.modified > viewOrder.modified { viewOrder = r }
 
+        // 書籤
+        let remoteMarks = readMarks()
+        var marks = SyncMerge.merge(markRecords, remoteMarks)
+        if !map.isEmpty {
+            marks = SyncMerge.rewriting(marks, now: now) { b in
+                guard let id = map[b.camera.deviceID] else { return b }
+                var b = b
+                b.camera.deviceID = id
+                return b
+            }
+        }
+        marks = SyncMerge.pruning(marks, deletedBefore: now.addingTimeInterval(-180 * 86400))
+
         records = merged
         viewRecords = views
+        markRecords = marks
         applying = true
         let localOnly = store.customViews.filter { views[$0.id] == nil }   // 還沒送出去的空畫面
         store.applySynced(merged.compactMapValues(\.value), order: order.ids)
         store.applySynced(customViews: SyncMerge.arranged(views, order: viewOrder.ids, current: store.customViews.map(\.id)).map { $0.normalized() } + localOnly)
+        store.bookmarks.applySynced(marks.values.compactMap(\.value))
         applying = false
+
+        let shards = SyncMerge.shards(marks), remoteShards = SyncMerge.shards(remoteMarks)
+        for (k, s) in shards where remoteShards[k] != s {
+            cloud.set(encode(Dictionary(uniqueKeysWithValues: s.map { ($0.key.uuidString, $0.value) })), forKey: Self.markPrefix + k)
+        }
+        for k in remoteShards.keys where shards[k] == nil { cloud.removeObject(forKey: Self.markPrefix + k) }
 
         for (id, r) in views where remoteViews[id] != r { cloud.set(encode(r), forKey: Self.viewPrefix + id.uuidString) }
         for id in remoteViews.keys where views[id] == nil { cloud.removeObject(forKey: Self.viewPrefix + id.uuidString) }
@@ -307,7 +348,7 @@ final class CloudSync {
         for (id, r) in merged where remote[id] != r { cloud.set(encode(r), forKey: Self.devicePrefix + id.uuidString) }
         for id in remote.keys where merged[id] == nil { cloud.removeObject(forKey: Self.devicePrefix + id.uuidString) }
         if remoteOrder == nil || order.modified > remoteOrder!.modified { cloud.set(encode(order), forKey: Self.orderKey) }
-        if let data = encode(Saved(records: records, order: order, viewRecords: viewRecords, viewOrder: viewOrder, aliases: aliases)) {
+        if let data = encode(Saved(records: records, order: order, viewRecords: viewRecords, viewOrder: viewOrder, aliases: aliases, markRecords: markRecords)) {
             LocalStore.write(data, Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
@@ -330,6 +371,17 @@ final class CloudSync {
                   let r = decode(SyncRecord<V>.self, v as? Data) else { continue }
             if let c = r.value, key(c) != id { continue }   // 內容與鍵不符：忽略
             out[id] = r
+        }
+        return out
+    }
+
+    private func readMarks() -> MarkRecords {
+        var out: MarkRecords = [:]
+        for (k, v) in cloud.dictionaryRepresentation where k.hasPrefix(Self.markPrefix) {
+            for (key, r) in decode([String: SyncRecord<Bookmark>].self, v as? Data) ?? [:] {
+                guard let id = UUID(uuidString: key), r.value == nil || r.value?.id == id else { continue }
+                out[id] = r
+            }
         }
         return out
     }

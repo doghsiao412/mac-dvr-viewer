@@ -175,37 +175,7 @@ final class AppStore: CloudSyncStore {
         if let r = playbackSlots[i] { playbackRef = r }
     }
 
-    // MARK: - 書籤
-
-    /// 錄影書籤，只存在這台 Mac（不經 iCloud 同步）
-    private(set) var bookmarks: [Bookmark] = BookmarkPersistence.load() { didSet { BookmarkPersistence.save(bookmarks) } }
-
-    /// 看得到的書籤：其他裝置移除 DVR 時書籤先留著，同一台 DVR 加回來又會出現
-    var visibleBookmarks: [Bookmark] {
-        let ids = Set(devices.map(\.id))
-        return bookmarks.filter { ids.contains($0.camera.deviceID) }
-    }
-
-    /// 加入書籤；同一支攝影機 1 秒內已經有書籤時不重複加，回傳原本那個
-    func addBookmark(_ ref: CameraRef, at time: Date) -> (bookmark: Bookmark, isNew: Bool) {
-        if let b = bookmarks.first(where: { $0.camera == ref && abs($0.time.timeIntervalSince(time)) < 1 }) { return (b, false) }
-        let b = Bookmark(camera: ref, time: time)
-        bookmarks.append(b)
-        return (b, true)
-    }
-
-    func setBookmarkNote(_ id: UUID, _ note: String) {
-        let n = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let i = bookmarks.firstIndex(where: { $0.id == id }), bookmarks[i].note != n else { return }
-        bookmarks[i].note = n
-    }
-
-    func deleteBookmark(_ id: UUID) { bookmarks.removeAll { $0.id == id } }
-
-    func restoreBookmark(_ b: Bookmark) {
-        guard !bookmarks.contains(where: { $0.id == b.id }) else { return }
-        bookmarks.append(b)
-    }
+    let bookmarks = BookmarkStore()
 
     // 偏好設定
     /// 放大單一畫面時改用主串流（預設開啟；未曾設定過的使用者也套用預設）
@@ -282,6 +252,7 @@ final class AppStore: CloudSyncStore {
     init() {
         Notifier.shared.activate()
         defer { cloud.attach(self) }
+        bookmarks.onChanged = { [weak self] in self?.cloud.localChanged() }
         devices = DevicePersistence.load().map { makeModel($0) }
         loadUI()
         devices.forEach { $0.start() }
@@ -329,7 +300,7 @@ final class AppStore: CloudSyncStore {
         if !keepPassword {
             cloud.deviceDeleted(id)
             Task.detached { KeychainStore.deletePassword(for: id) }
-            if bookmarks.contains(where: { $0.camera.deviceID == id }) { bookmarks.removeAll { $0.camera.deviceID == id } }
+            bookmarks.remove(device: id)
         }
         customViews = customViews.map { v in var v = v; v.remove(device: id); return v }
         slots = slots.map { $0?.deviceID == id ? nil : $0 }
@@ -360,15 +331,6 @@ final class AppStore: CloudSyncStore {
 
     /// 套用 iCloud 同步的 DVR 清單
     func applySynced(_ configs: [UUID: DeviceConfig], order: [UUID]) {
-        // 兩台裝置各自加入的同一台 DVR 併成一台：書籤改指向保留的那台
-        let map = cloud.aliases
-        if bookmarks.contains(where: { map[$0.camera.deviceID] != nil }) {
-            bookmarks = bookmarks.map { b in
-                var b = b
-                if let id = map[b.camera.deviceID] { b.camera.deviceID = id }
-                return b
-            }
-        }
         let cfgs = Self.ordered(configs, order: order, current: devices.map(\.id))
         guard cfgs != devices.map(\.config) else { return }
         for m in devices where configs[m.id] == nil { remove(m.id, keepPassword: true) }   // 其他裝置移除的 DVR（保留這台的密碼）
