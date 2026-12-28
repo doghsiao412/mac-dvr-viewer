@@ -933,4 +933,5 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | iPhone Duo：清單；回放中展開、摺回，停在同一個畫面接著播 | 模擬器＋模擬 DVR | ✅ |
 | Mac、Apple TV 版編譯；DVRKit 98 項測試 | 本機 | ✅ |
 | iPhone／iPad 2.2（95）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded` |
-| 實機、iPad 橫向、連線前就點書籤、DVR 時區與手機不同 | — | ⏳ 未測 |
+| iPhone 更新到 2.2（95）後的「書籤」分頁 | 使用者回報 | ✅ 「書籤分頁正常」（沒有逐項列出） |
+| iPad 實機、iPad 橫向、連線前就點書籤、DVR 時區與手機不同 | — | ⏳ 未測 |
