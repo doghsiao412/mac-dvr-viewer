@@ -851,7 +851,7 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | iPhone／iPad 2.1（87）、Apple TV 2.1（88）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果、TestFlight 安裝與實機畫面未測 |
 | Apple TV 版（目前程式碼的 Debug 版）連模擬 DVR：主畫面、6 分割監控牆、放大、控制列、回看 | tvOS 27.3 模擬器＋模擬 DVR | ✅ 畫面正常（拍商店截圖時看過）。上傳的 2.1（88）本身與實體 Apple TV 未測 |
 
-### 回放全畫面選日期（2026-12-28，尚未上傳 TestFlight）
+### 回放全畫面選日期（2026-12-28，iPhone／iPad 2.1 build 89）
 
 | 項目 | 方式 | 結果 |
 |---|---|---|
@@ -860,4 +860,5 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | iPhone 17e 橫放：六週的月份（2026 年 8 月）完整顯示、點日期換日 | 模擬器＋模擬 DVR | ✅ |
 | iPad mini 橫放：按鈕位置與月曆 | 模擬器＋模擬 DVR | ✅ 只看版面，沒有點日期 |
 | 沒有錄影的日期：黑色背景與提示、左右滑仍可換攝影機、按提示跳到有錄影的日期 | iPhone Duo 模擬器＋模擬 DVR | 修正前 ❌ 留著前一天的畫面；修正後 ✅ |
+| `swift test` 97 項；iPhone／iPad 2.1（89）上傳 App Store Connect | 自動測試、上傳 | ✅ 通過；✅ `Upload succeeded`。⏳ Apple 處理結果與 TestFlight 安裝未確認 |
 | 實機、實體 DVR、旁白 | — | ⏳ 未測 |
