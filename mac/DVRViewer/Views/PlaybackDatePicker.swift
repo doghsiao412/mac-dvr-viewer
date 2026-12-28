@@ -1,4 +1,5 @@
 import AppKit
+import DVRKit
 import QuartzCore
 import SwiftUI
 
@@ -6,8 +7,11 @@ import SwiftUI
 struct PlaybackDatePicker: View {
     @Binding var selection: Date
     @Binding var isPresented: Bool
-    /// 日期以這個時區計算（DVR 的時區）
-    var timeZone: TimeZone = .current
+    /// 日期與輸入的時間以 DVR 的時區計算
+    let zone: DVRTimeZone
+    /// 手動輸入時間後跳過去
+    let onTime: (Date) -> Void
+    private var timeZone: TimeZone { zone.timeZone(for: selection) }
 
     var body: some View {
         Button { isPresented.toggle() } label: {
@@ -20,13 +24,72 @@ struct PlaybackDatePicker: View {
             .padding(.horizontal, 5).padding(.vertical, 3)
         }
         .buttonStyle(.borderless)
-        .help("選擇回放日期")
+        .help("選擇回放日期，或輸入時間跳到那一秒（⌘J）")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-            PlaybackCalendarPopover(selection: selection, timeZone: timeZone) { date in
-                selection = PlaybackCalendarMonth.calendar(timeZone).startOfDay(for: date)
-                isPresented = false
+            VStack(spacing: 0) {
+                PlaybackCalendarPopover(selection: selection, timeZone: timeZone) { date in
+                    selection = PlaybackCalendarMonth.calendar(timeZone).startOfDay(for: date)
+                    isPresented = false
+                }
+                Divider().padding(.horizontal, 16)
+                TimeField(day: selection, zone: zone) { t in
+                    isPresented = false
+                    onTime(t)
+                }
+            }
+            .frame(width: 336)
+        }
+    }
+}
+
+/// 月曆下方的手動輸入：打時間（或連日期一起打）跳到那一秒
+private struct TimeField: View {
+    let day: Date
+    let zone: DVRTimeZone
+    let onGo: (Date) -> Void
+    @State private var text = ""
+    @State private var rejected = false
+    @FocusState private var focused: Bool
+
+    private var result: Result<Date, TypedTime.Failure> {
+        Result { () throws(TypedTime.Failure) in try TypedTime.parse(text, day: day, zone: zone) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("輸入時間，例如 14:05:30", text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .monospacedDigit()
+                    .focused($focused)
+                    .onSubmit(go)
+                    .onChange(of: text) { rejected = false }
+                    .accessibilityLabel("輸入時間")
+                Button("前往", action: go).disabled(text.isEmpty)
+            }
+            hint.font(.caption).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .onAppear { focused = true }
+    }
+
+    /// 打字時先說明會跳到哪裡；看不懂時按了「前往」才顯示成錯誤
+    @ViewBuilder private var hint: some View {
+        if text.isEmpty {
+            Text("可以連日期一起輸入，例如 12/25 14:05:30").foregroundStyle(.secondary)
+        } else {
+            switch result {
+            case .success(let t):
+                Text("前往 \(t.formatted(.dateTime.year().month().day().weekday().inZone(zone.timeZone(for: t)))) \(String(zone.localString(from: t).suffix(8)))")
+                    .foregroundStyle(.secondary).monospacedDigit()
+            case .failure(let e):
+                Text(e.description).foregroundStyle(rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
         }
+    }
+
+    private func go() {
+        if case .success(let t) = result { onGo(t) } else { rejected = true }
     }
 }
 

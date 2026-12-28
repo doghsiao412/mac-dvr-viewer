@@ -25,10 +25,12 @@ struct LiveGridView: View {
                     }
             } else {
                 // DVR 畫面的格子以序號為身分（refs 全是 nil）：切換分割數或換頁時同一格的畫面不會重開
-                ArrangeableGrid(columns: Int(Double(store.gridLayout).squareRoot()), refs: movableRefs, inset: 2,
+                ArrangeableGrid(columns: store.isAutoGrid ? 0 : Int(Double(store.gridLayout).squareRoot()),
+                                slots: store.visibleSlots, refs: movableRefs, inset: 2,
                                 onMove: { from, to in
                                     if let ref = store.slots[from] { store.assign(ref, to: to) }
                                 }) { LiveSlotView(slot: $0) }
+                    .overlay { if store.visibleSlots.isEmpty { AutoGridEmpty() } }
             }
         }
         .background(Color.black)
@@ -51,7 +53,7 @@ struct LiveGridView: View {
         .simultaneousGesture(TapGesture().onEnded { gridFocused = true })
         // 方向鍵移動選取的格子（⌘↩ 放大、⌥⌘A 聲音、⌥⌘S 截圖）
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
-            guard store.enlargedSlot == nil, store.gridLayout > 1 else { return .ignored }
+            guard store.enlargedSlot == nil, store.visibleSlots.count > 1 else { return .ignored }
             switch press.key {
             case .leftArrow: store.moveFocus(dx: -1, dy: 0)
             case .rightArrow: store.moveFocus(dx: 1, dy: 0)
@@ -61,7 +63,7 @@ struct LiveGridView: View {
             return .handled
         }
         .onKeyPress(keys: [.delete, .deleteForward]) { _ in
-            let slot = store.enlargedSlot ?? store.focusedSlot
+            let slot = store.selectedLiveSlot
             guard store.isCustomLive, store.slots.indices.contains(slot), store.slots[slot] != nil else { return .ignored }
             store.clear(slot: slot)
             return .handled
@@ -73,6 +75,32 @@ struct LiveGridView: View {
     /// 只有自訂畫面能搬動格子
     private var movableRefs: [CameraRef?] {
         store.isCustomLive ? Array(store.slots.prefix(store.gridLayout)) : Array(repeating: nil, count: store.gridLayout)
+    }
+}
+
+/// 自動分割但沒有攝影機可以排：自訂畫面還是空的，或 DVR 還沒連上
+private struct AutoGridEmpty: View {
+    @Environment(AppStore.self) private var store
+    @State private var dropTargeted = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if store.isCustomLive {
+                Image(systemName: "plus.viewfinder").font(.title2)
+                Text("點選左側頻道或拖曳到這裡").font(.caption)
+            } else if let id = store.liveDeviceID, let d = store.device(id) {
+                Text(d.status == .online ? "沒有攝影機" : d.status.text).font(.caption)
+            }
+        }
+        .foregroundStyle(.white.opacity(0.6))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay { Rectangle().strokeBorder(dropTargeted ? Color.accentColor : .clear, lineWidth: 2) }
+        .contentShape(.rect)
+        .dropDestination(for: String.self) { items, _ in
+            guard store.isCustomLive, let t = items.first, let r = CameraRef(token: t) else { return false }
+            store.drop(r, on: 0)
+            return true
+        } isTargeted: { dropTargeted = $0 && store.isCustomLive }
     }
 }
 
@@ -125,7 +153,7 @@ struct LiveSlotView: View {
         }
         .overlay {
             Rectangle()
-                .strokeBorder(dropTargeted ? Color.accentColor : (store.focusedSlot == slot && store.gridLayout > 1 ? Color.accentColor.opacity(0.8) : .clear),
+                .strokeBorder(dropTargeted ? Color.accentColor : (store.selectedLiveSlot == slot && store.visibleSlots.count > 1 ? Color.accentColor.opacity(0.8) : .clear),
                               lineWidth: 2)
         }
         .contentShape(Rectangle())
@@ -134,7 +162,7 @@ struct LiveSlotView: View {
         .simultaneousGesture(TapGesture().onEnded { if store.focusedSlot != slot { store.focusedSlot = slot } })
         .dropDestination(for: String.self) { items, _ in
             guard store.isCustomLive, let t = items.first, let r = CameraRef(token: t) else { return false }
-            store.assign(r, to: slot)
+            store.drop(r, on: slot)
             return true
         } isTargeted: { dropTargeted = $0 && store.isCustomLive }
     }
@@ -157,9 +185,9 @@ struct LiveSlotView: View {
             ForEach(VideoAspect.allCases) { Text($0.title).tag($0) }
         }
         Divider()
-        Button("回放此頻道錄影") { store.mode = .playback; store.showInPlayback(ref) }
+        Button("回放此頻道錄影") { store.mode = .playback; store.showInPlayback(ref, replacing: true) }
         if store.isCustomLive {
-            if store.enlargedSlot == nil, store.gridLayout > 1 {
+            if store.enlargedSlot == nil, store.visibleSlots.count > 1 {
                 Button("調整位置", systemImage: "hand.draw") { withAnimation(.snappy) { store.arrangingTiles = true } }
             }
             Button("從畫面移除") { store.clear(slot: slot) }

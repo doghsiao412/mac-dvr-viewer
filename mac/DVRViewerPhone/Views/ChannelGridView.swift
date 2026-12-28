@@ -208,23 +208,7 @@ struct ChannelGridView: View {
         let rows = mosaic ?? Array(repeating: g.cols, count: g.rows)
         return Grid(mixed: Set(chs.map(\.deviceID)).count > 1,   // 混放多台 DVR：名稱前加上 DVR
                     per: per, pages: (chs.count + per - 1) / per,
-                    frames: Self.frames(rows: rows, in: area).map { $0.offsetBy(dx: 4, dy: 0) })
-    }
-
-    /// 一頁裡每一格的位置：rows 為每列的格數，各列都用滿寬度（16:9），超出高度時整體等比縮小並置中
-    static func frames(rows: [Int], in size: CGSize) -> [CGRect] {
-        let natural = rows.map { (size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }
-        let gaps = spacing * CGFloat(rows.count - 1)
-        let scale = min(1, (size.height - gaps) / max(natural.reduce(0, +) * 9 / 16, 1))
-        let widths = natural.map { max($0 * scale, 0) }
-        var y = (size.height - widths.reduce(0, +) * 9 / 16 - gaps) / 2
-        var out: [CGRect] = []
-        for (n, w) in zip(rows, widths) {
-            let x = (size.width - w * CGFloat(n) - spacing * CGFloat(n - 1)) / 2
-            for c in 0..<n { out.append(CGRect(x: x + CGFloat(c) * (w + spacing), y: y, width: w, height: w * 9 / 16)) }
-            y += w * 9 / 16 + spacing
-        }
-        return out
+                    frames: AutoGrid.frames(rows: rows, in: area, spacing: Self.spacing).map { $0.offsetBy(dx: 4, dy: 0) })
     }
 
     /// 所有頁的格子。以攝影機識別：換位置、版面改變（例如摺疊／展開）時跟著移動，影像不會重新連線，
@@ -390,7 +374,7 @@ struct ChannelGridView: View {
     /// 最小的那格不比平均分割小才採用，否則回傳 nil
     static func uneven(for size: CGSize, count n: Int, than g: (cols: Int, rows: Int)) -> [Int]? {
         guard n > 2, size.width > 0, size.height > 0 else { return nil }
-        // 最多格的那一列決定最小格的寬度（與 frames 的縮放相同）
+        // 最多格的那一列決定最小格的寬度（與 AutoGrid.frames 的縮放相同）
         func smallest(_ rows: [Int]) -> CGFloat {
             let widths = rows.map { (size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }
             let scale = min(1, (size.height - spacing * CGFloat(rows.count - 1)) / (widths.reduce(0, +) * 9 / 16))

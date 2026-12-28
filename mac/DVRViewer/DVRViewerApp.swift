@@ -63,8 +63,9 @@ struct DVRCommands: Commands {
             Button("4 分割") { store.setLayout(4) }.keyboardShortcut("2")
             Button("9 分割") { store.setLayout(9) }.keyboardShortcut("3")
             Button("16 分割") { store.setLayout(16) }.keyboardShortcut("4")
+            Button("自動分割") { if store.mode == .playback { store.setPlaybackLayout(0) } else { store.setLayout(0) } }.keyboardShortcut("5")
             Divider()
-            Button("放大／還原選取的畫面") { store.toggleEnlarge(store.focusedSlot) }
+            Button("放大／還原選取的畫面") { store.toggleEnlarge(store.selectedLiveSlot) }
                 .keyboardShortcut(.return, modifiers: [.command])
             Group {
                 Button(store.audioRef != nil && store.audioRef == store.selectedLiveRef ? "關閉選取畫面的聲音" : "開啟選取畫面的聲音") {
@@ -136,6 +137,7 @@ struct PlaybackActions {
     var toggleTranscript: () -> Void
     var addBookmark: () -> Void
     var toggleBookmarks: () -> Void
+    var jumpToTime: () -> Void
     var markIn: () -> Void
     var markOut: () -> Void
     var clearMarks: () -> Void
@@ -159,6 +161,8 @@ struct PlaybackCommands: Commands {
             Button("倒退 10 秒（←）") { actions?.skip(-10) }
             Button("前進 10 秒（→）") { actions?.skip(10) }
             Button("逐格（.）") { actions?.step() }
+            Button("跳到指定時間…") { actions?.jumpToTime() }
+                .keyboardShortcut("j")
             Menu("播放速度") {
                 ForEach(actions?.speeds ?? [], id: \.self) { s in
                     Toggle(s == 0.5 ? "0.5×" : "\(Int(s))×", isOn: Binding(get: { actions?.speed == s }, set: { _ in actions?.setSpeed(s) }))

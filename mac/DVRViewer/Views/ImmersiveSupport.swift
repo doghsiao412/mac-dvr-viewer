@@ -76,8 +76,8 @@ enum UITestHarness {
     static var enabled: Bool { outputDir != nil }
     /// 回放重新開始的次數（換位置不應增加）
     static var playbackStarts = 0
-    /// arrange 情境連模擬 DVR 播放影像，其他情境不開串流
-    static var streams: Bool { !enabled || scene == "arrange" }
+    /// arrange、auto、jump 情境連模擬 DVR 播放影像，其他情境不開串流
+    static var streams: Bool { !enabled || ["arrange", "auto", "jump"].contains(scene) }
     /// 分割畫面目前的實際位置（截圖當下直接讀；用 GeometryReader 回報會停在全螢幕動畫途中的舊座標）
     static var gridFrame: CGRect {
         guard let v = probe, let c = v.window?.contentView else { return .zero }
@@ -91,7 +91,7 @@ enum UITestHarness {
         func updateNSView(_ v: NSView, context: Context) {}
     }
 
-    /// DVRVIEWER_UITEST_SCENE=transcript：回放頁並開啟逐字稿面板（只截圖，不進全螢幕）；discover：新增 DVR 視窗自動搜尋區網；sheet：開啟時的提醒；arrange：右鍵「調整位置」後拖曳（要先有模擬 DVR）
+    /// DVRVIEWER_UITEST_SCENE=transcript：回放頁並開啟逐字稿面板（只截圖，不進全螢幕）；discover：新增 DVR 視窗自動搜尋區網；sheet：開啟時的提醒；arrange：右鍵「調整位置」後拖曳、auto：自動分割、jump：輸入時間跳轉（要先有模擬 DVR）
     static let scene = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_SCENE"]
     private static var started = false
 
@@ -164,7 +164,7 @@ enum UITestHarness {
         func names(_ s: [CameraRef?]) -> String { s.map { $0.map { store.name(of: $0) } ?? "－" }.joined(separator: "｜") }
         // 對格子按右鍵，從真正的選單點「調整位置」
         func menu(_ i: Int) async {
-            var titles: [String] = []
+            var titles: [String] = [], seen: [String] = []
             let token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { n in
                 MainActor.assumeIsolated {
                     guard let m = n.object as? NSMenu, titles.isEmpty else { return }
@@ -176,6 +176,7 @@ enum UITestHarness {
                             tick += 1
                             if tick == 1 { mouse(.rightMouseUp, window, center(i)); return }
                             if tick < 4 { return }
+                            seen.append(m.highlightedItem?.title ?? "無")
                             if m.highlightedItem?.title == "調整位置" { key(window, 36); t.invalidate() }
                             else if tick > 22 { key(window, 53); t.invalidate() }
                             else if tick % 2 == 0 { key(window, 126) }
@@ -187,7 +188,7 @@ enum UITestHarness {
             mouse(.rightMouseDown, window, center(i))
             await pause(2600)
             NotificationCenter.default.removeObserver(token)
-            log("  右鍵選單：\(titles.joined(separator: "、")) → 調整中=\(store.arrangingTiles)")
+            log("  右鍵選單：\(titles.joined(separator: "、")) → 選到 \(seen.joined(separator: ">"))，調整中=\(store.arrangingTiles)")
         }
         func drag(_ a: Int, _ b: Int, shot: String) async {
             let p = center(a), q = center(b)
@@ -237,8 +238,9 @@ enum UITestHarness {
         log("  Esc → 調整中=\(store.arrangingTiles)")
         await drag(0, 1, shot: "5-沒在調整時拖曳")
         log("  結束後拖曳不應移動：\(names(Array(store.slots.prefix(4))))")
+        store.playbackLayout = 4
         store.playbackSlots = refs.map { $0 } + [nil]
-        store.playbackFocus = 0; store.playbackRef = refs[0]; store.playbackLayout = 4
+        store.playbackFocus = 0; store.playbackRef = refs[0]
         store.mode = .playback
         await pause(5000)
         log("== 回放：\(names(store.playbackSlots))")
@@ -257,6 +259,120 @@ enum UITestHarness {
         log("  全螢幕第一次 Esc：調整中=\(store.arrangingTiles) 全螢幕=\(store.immersive)")
         escape(window); await pause(2000)
         log("  第二次 Esc：全螢幕=\(store.immersive)")
+    }
+
+    /// 自動分割（即時、回放）
+    private static func auto(_ window: NSWindow, _ store: AppStore, log: @escaping (String) -> Void) async {
+        func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        func rows(_ f: [Int: CGRect]) -> String {
+            Dictionary(grouping: f.values, by: { Int($0.minY) }).sorted { $0.key < $1.key }.map { "\($0.value.count)" }.joined(separator: "＋")
+        }
+        guard let dev = store.devices.first else { return log("沒有設備") }
+        for _ in 0..<40 where dev.webStreaming == nil || dev.channels.isEmpty { await pause(250) }
+        let refs = dev.videoChannels.map { CameraRef(deviceID: dev.id, channelID: $0.id) }
+        guard refs.count >= 6 else { return log("模擬 DVR 沒連上：\(dev.status.text)") }
+        store.mode = .live
+        store.switchTo(dev.id)
+        store.setLayout(0)
+        await pause(4000)
+        log("DVR 畫面：選單=\(store.gridChoice) 格子=\(store.visibleSlots.count) 排列=\(rows(store.autoFrames))")
+        capture(window, "1-DVR自動")
+        store.focusedSlot = 0
+        store.moveFocus(dx: 0, dy: 1); log("  第 1 格往下：第 \(store.focusedSlot + 1) 格")
+        store.moveFocus(dx: 1, dy: 0); log("  再往右：第 \(store.focusedSlot + 1) 格")
+        store.switchToCustom()
+        store.setLayout(4)
+        for i in 0..<4 { store.clear(slot: i) }
+        store.setLayout(0)
+        await pause(1200)
+        capture(window, "2-自訂空的")
+        for (i, r) in refs.prefix(5).enumerated() {
+            store.showInLive(r)
+            await pause(700)
+            log("  加入第 \(i + 1) 支：分割=\(store.layout) 選單=\(store.gridChoice) 排列=\(rows(store.autoFrames)) 選取第 \(store.focusedSlot + 1) 格")
+        }
+        await pause(2500)
+        capture(window, "3-自訂5支")
+        store.clear(slot: 1); await pause(900)
+        log("  移除第 2 格：排列=\(rows(store.autoFrames))")
+        capture(window, "4-自訂移除後")
+        // 回放
+        store.playbackRef = refs[0]
+        store.mode = .playback
+        store.setPlaybackLayout(1)
+        await pause(3500)
+        store.setPlaybackLayout(0)
+        for i in store.playbackSlots.indices.reversed() where i > 0 { store.removeFromPlayback(i) }
+        await pause(4000)
+        capture(window, "5-回放1支")
+        store.showInPlayback(refs[1]); await pause(5000)
+        capture(window, "6-回放2支")
+        var starts = playbackStarts
+        for r in refs.dropFirst(2) { store.showInPlayback(r); await pause(2500) }
+        log("回放：\(store.visiblePlaybackSlots.count) 支，排列=\(rows(store.autoFrames))，加第 3 支起重新載入 \(playbackStarts - starts) 次，選取第 \(store.playbackFocus + 1) 格")
+        await pause(2500)
+        capture(window, "7-回放滿")
+        store.showInPlayback(CameraRef(deviceID: dev.id, channelID: "none")); await pause(400)
+        log("  再加一支：\(store.visiblePlaybackSlots.count) 支，提示=\(store.toast ?? "無")")
+        starts = playbackStarts
+        store.removeFromPlayback(store.playbackFocus); await pause(2500)
+        log("  移除選取的：\(store.visiblePlaybackSlots.count) 支，重新載入 \(playbackStarts - starts) 次，選取第 \(store.playbackFocus + 1) 格")
+        capture(window, "8-回放移除後")
+    }
+
+    /// 手動輸入時間：⌘J 打開月曆，用鍵盤輸入
+    private static func jump(_ window: NSWindow, _ store: AppStore, log: @escaping (String) -> Void) async {
+        func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        func key(_ w: NSWindow, _ s: String, _ code: UInt16 = 0, _ flags: NSEvent.ModifierFlags = []) {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                            windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s,
+                                            isARepeat: false, keyCode: code) { NSApp.postEvent(e, atStart: false) }
+            }
+        }
+        guard let dev = store.devices.first else { return log("沒有設備") }
+        for _ in 0..<40 where dev.webStreaming == nil || dev.channels.isEmpty { await pause(250) }
+        let refs = dev.videoChannels.map { CameraRef(deviceID: dev.id, channelID: $0.id) }
+        guard let ref = refs.first else { return log("模擬 DVR 沒連上") }
+        // 自動（6 格）與 1、4 分割來回切換：正在消失的格子不可以讀到不存在的資料
+        store.mode = .playback
+        store.setPlaybackLayout(0)
+        for r in refs { store.showInPlayback(r) }
+        await pause(1500)
+        for n in [4, 0, 1, 0, 4, 1] { store.setPlaybackLayout(n); await pause(500) }
+        log("分割來回切換正常")
+        store.playbackRef = ref
+        store.mode = .playback
+        await pause(4000)
+        var starts = playbackStarts
+        // ⌘J 打開月曆，用鍵盤輸入時間（空白鍵與句點不可以被當成播放快捷鍵）
+        // 句點和空白鍵是播放快捷鍵，在輸入欄裡要當成文字
+        acceptFirstMouse(in: window)
+        key(window, "5", 23, .command); await pause(600)
+        log("⌘5：回放分割=\(store.playbackLayout == 0 ? "自動" : "\(store.playbackLayout)")")
+        store.setPlaybackLayout(1); await pause(1500)
+        key(window, "d", 2, .command); await pause(1200)
+        log("⌘D：下載視窗=\(window.attachedSheet != nil)")
+        if let s = window.attachedSheet { key(s, "\u{1b}", 53); await pause(1000); log("  Esc 關閉=\(window.attachedSheet == nil)") }
+        key(window, "j", 38, .command); await pause(1200)
+        if !NSApp.windows.contains(where: { $0 !== window && $0.isVisible }) {
+            log("快捷鍵沒反應，改點日期按鈕")
+            let p = CGPoint(x: window.frame.width - 215, y: 81)
+            mouse(.leftMouseDown, window, p); mouse(.leftMouseUp, window, p); await pause(1200)
+        }
+        log("視窗：" + NSApp.windows.filter(\.isVisible).map { "\(type(of: $0))" }.joined(separator: "、") + "，App 使用中=\(NSApp.isActive)，鍵盤視窗=\(NSApp.keyWindow.map { "\(type(of: $0))" } ?? "無")")
+        starts = playbackStarts
+        guard let pop = NSApp.windows.first(where: { $0 !== window && $0.isVisible && String(describing: type(of: $0)).contains("Popover") }) else { capture(window, "0-沒打開"); return log("月曆沒有打開") }
+        capture(pop, "9-月曆")
+        let yesterday = dev.timeZone.day(dev.timeZone.today, adding: -1)
+        let text = String(dev.timeZone.localString(from: yesterday).prefix(10)).replacingOccurrences(of: "-", with: ".") + " 03:04:05"
+        for c in text { key(pop, String(c), c == " " ? 49 : 0); await pause(40) }
+        await pause(400)
+        capture(pop, "10-輸入時間")
+        log("  輸入「\(text)」，欄位=\((pop.firstResponder as? NSTextView)?.string ?? "沒有焦點")，播放重新開始 \(playbackStarts - starts) 次")
+        key(pop, "\r", 36); await pause(4500)
+        capture(window, "11-跳轉後")
+        log("  按 Return：重新開始 \(playbackStarts - starts) 次，月曆關閉=\(!pop.isVisible)")
     }
 
     static func startIfRequested(window: NSWindow, store: AppStore) {
@@ -303,8 +419,8 @@ enum UITestHarness {
                 NSApp.terminate(nil)
                 return
             }
-            if scene == "arrange" {
-                await arrange(window, store) { log += $0 + "\n" }
+            if let run = ["arrange": arrange, "auto": auto, "jump": jump][scene] {
+                await run(window, store) { log += $0 + "\n" }
                 try? log.write(to: URL(fileURLWithPath: dir).appending(path: "layout.txt"), atomically: true, encoding: .utf8)
                 NSApp.terminate(nil)
                 return

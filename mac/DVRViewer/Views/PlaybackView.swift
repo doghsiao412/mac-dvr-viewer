@@ -38,6 +38,8 @@ struct PlaybackView: View {
     @State private var showBookmarks = false
     /// 點了書籤、等那一天的錄影範圍載入後要跳到的時間
     @State private var pendingBookmark: Bookmark?
+    /// 手動輸入的時間在別天：等那一天的錄影範圍載入後再跳過去
+    @State private var pendingTime: Date?
     /// 遞增時重新查詢錄影範圍（上次查詢失敗後再點書籤）
     @State private var reload = 0
     /// `ranges` 是哪支攝影機的
@@ -87,7 +89,7 @@ struct PlaybackView: View {
         #if DEBUG
         .onAppear { if UITestHarness.scene == "transcript" { showTranscript = true } }
         #endif
-        .onChange(of: store.playbackFocus, initial: true) { _, i in controller.setFocus(store.playbackLayout == 1 ? 0 : i) }
+        .onChange(of: store.playbackFocus, initial: true) { _, i in controller.setFocus(store.playbackMulti ? i : 0) }
         .onDisappear { controller.stop() }
         .onChange(of: store.volume, initial: true) { _, v in controller.setVolume(v) }
         .inspector(isPresented: $showTranscript) {
@@ -191,7 +193,7 @@ struct PlaybackView: View {
             Button { shiftDay(-1) } label: { Image(systemName: "chevron.left") }
                 .buttonStyle(.borderless)
                 .help("前一天")
-            PlaybackDatePicker(selection: $day, isPresented: $showCalendar, timeZone: tz)
+            PlaybackDatePicker(selection: $day, isPresented: $showCalendar, zone: zone) { jump(to: $0) }
             Button { shiftDay(1) } label: { Image(systemName: "chevron.right") }
                 .buttonStyle(.borderless)
                 .help("後一天")
@@ -204,7 +206,7 @@ struct PlaybackView: View {
     // MARK: - 影像
 
     @ViewBuilder private var video: some View {
-        if store.playbackLayout == 1 {
+        if !store.playbackMulti {
             VideoSurface(renderer: controller.renderer, aspect: aspect)
                 .background(Color.black)
                 .overlay { videoStatus }
@@ -220,8 +222,10 @@ struct PlaybackView: View {
                     return true
                 } isTargeted: { dropTarget = $0 ? 0 : (dropTarget == 0 ? nil : dropTarget) }
         } else {
-            // 4 分割同步回放：點格子選取（時間軸、聲音、截圖以選取的格子為準）
-            ArrangeableGrid(columns: 2, refs: store.playbackSlots, onMove: movePlayback) { playbackTile($0) }
+            // 多分割同步回放：點格子選取（時間軸、聲音、截圖以選取的格子為準）
+            ArrangeableGrid(columns: store.playbackAuto ? 0 : 2, slots: store.visiblePlaybackSlots, refs: store.playbackSlots,
+                            onMove: movePlayback) { playbackTile($0) }
+                .overlay { if store.visiblePlaybackSlots.isEmpty { emptyAuto } }
             #if DEBUG
             .background(UITestHarness.GridProbe())
             #endif
@@ -230,8 +234,22 @@ struct PlaybackView: View {
         }
     }
 
+    /// 畫面上只有一支攝影機：載入中、播放結束等狀態直接顯示在影像上
+    private var solo: Bool { !store.playbackMulti || (store.playbackAuto && store.visiblePlaybackSlots.count == 1) }
+
+    /// 自動分割還沒有攝影機
+    private var emptyAuto: some View {
+        PlaybackEmptyPrompt()
+            .overlay { Rectangle().strokeBorder(dropTarget == 0 ? Color.accentColor : .clear, lineWidth: 2) }
+            .dropDestination(for: String.self) { items, _ in
+                guard let t = items.first, let r = CameraRef(token: t) else { return false }
+                store.showInPlayback(r)
+                return true
+            } isTargeted: { dropTarget = $0 ? 0 : nil }
+    }
+
     private func movePlayback(_ from: Int, _ to: Int) {
-        guard let ref = store.playbackSlots[from] else { return }
+        guard store.playbackSlots.indices.contains(from), let ref = store.playbackSlots[from] else { return }
         let playing = lastStart?.grid == store.playbackGrid
         controller.swap(from, to)   // 影像與聲音跟著格子走
         store.assignPlayback(ref, to: to)
@@ -241,49 +259,11 @@ struct PlaybackView: View {
     }
 
     private func playbackTile(_ i: Int) -> some View {
-        let ref = store.playbackSlots[i]
-        let sub = controller.subs[i]
-        return ZStack {
-            if let ref {
-                VideoSurface(renderer: sub.renderer, aspect: aspect)
-                    .overlay(alignment: .bottomLeading) {
-                        Text(store.name(of: ref)).font(.caption).fontWeight(.medium)
-                            .videoLabelStyle().padding(6)
-                    }
-                    .overlay {
-                        if sub.phase == .loading { ProgressView().controlSize(.small).padding(10).videoStatusBackground(Circle()) }
-                    }
-            } else {
-                VStack(spacing: 6) {
-                    Image(systemName: "plus.viewfinder").font(.title2)
-                    Text("點選左側頻道或拖曳到這裡").font(.caption)
-                }
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(white: 0.08))
-            }
-        }
-        .overlay {
-            Rectangle().strokeBorder(dropTarget == i ? Color.accentColor
-                                     : (store.playbackFocus == i ? Color.accentColor.opacity(0.8) : .clear), lineWidth: 2)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { store.focusPlayback(i) }
-        // 從左側拖曳頻道到這一格（已在別格時對調）
-        .dropDestination(for: String.self) { items, _ in
-            guard let t = items.first, let r = CameraRef(token: t) else { return false }
-            store.assignPlayback(r, to: i)
-            return true
-        } isTargeted: { on in
-            if on { dropTarget = i } else if dropTarget == i { dropTarget = nil }
-        }
-        .contextMenu {
-            if ref != nil {
-                Button("截圖") { store.focusPlayback(i); snapshot() }
-                Button("調整位置", systemImage: "hand.draw") { withAnimation(.snappy) { store.arrangingTiles = true } }
-                Button("從畫面移除") { store.playbackSlots[i] = nil }
-            }
-        }
+        PlaybackTile(index: i,
+                     // 從自動分割切回 4 分割時，正在消失的格子還會更新一次，編號可能已經超出範圍
+                     ref: store.playbackSlots.indices.contains(i) ? store.playbackSlots[i] : nil,
+                     sub: controller.subs[i], aspect: aspect, solo: solo, dropTarget: $dropTarget) { snapshot() }
+            .equatable()
     }
 
     @ViewBuilder private var videoStatus: some View {
@@ -297,11 +277,11 @@ struct PlaybackView: View {
             message("查詢錄影失敗", e, "exclamationmark.triangle")
         } else if ranges.isEmpty {
             ZStack {
-                // 蓋掉上一支攝影機或前一天留下的畫面（4 分割的其他格子可能還在播，不能蓋）
-                if store.playbackLayout == 1 { Color.black }
+                // 蓋掉上一支攝影機或前一天留下的畫面（多分割的其他格子可能還在播，不能蓋）
+                if solo { Color.black }
                 noRecordingView
             }
-        } else if store.playbackLayout == 1 {
+        } else if solo {
             switch controller.phase {
             case .loading: ProgressView().padding(14).videoStatusBackground(Circle())
             case .ended: message("播放結束", "點選時間軸繼續播放其他時段", "stop.circle")
@@ -398,8 +378,19 @@ struct PlaybackView: View {
                     Button("") { setMark(in: true) }.keyboardShortcut("i", modifiers: [])
                     Button("") { setMark(in: false) }.keyboardShortcut("o", modifiers: [])
                     Button("") { addBookmark() }.keyboardShortcut("b", modifiers: [])
+                    Button("") { showExport = true }.keyboardShortcut("d")
+                    Button("") { snapshot() }.keyboardShortcut("s", modifiers: [.command, .option])
                 }
                 .disabled(noRecording)
+                .opacity(0).accessibilityHidden(true)
+            }
+            // 選單列的快捷鍵要先打開過「播放」選單才會生效，所以這裡也掛一份（視窗會先收到，不會觸發兩次）
+            .background {
+                Group {
+                    Button("") { showCalendar = true }.keyboardShortcut("j")
+                    Button("") { showBookmarks.toggle() }.keyboardShortcut("b", modifiers: [.command, .option])
+                }
+                .disabled(store.playbackRef == nil)
                 .opacity(0).accessibilityHidden(true)
             }
             .buttonStyle(.borderless)
@@ -500,7 +491,7 @@ struct PlaybackView: View {
                 .keyboardShortcut("e", modifiers: [])
                 .popover(isPresented: $showEvents, arrowEdge: .top) {
                     EventListView(items: events, loading: loadingEvents, timeZone: tz,
-                                  multiCamera: store.playbackLayout > 1,
+                                  multiCamera: store.playbackMulti,
                                   logDenied: eventLogDenied,
                                   name: { store.name(of: $0) },
                                   current: controller.currentTime,
@@ -608,10 +599,10 @@ struct PlaybackView: View {
 
     /// 點書籤：選取那支攝影機、換到那一天，再跳到書籤的時間
     private func pickBookmark(_ b: Bookmark) {
-        if store.playbackLayout > 1, !store.playbackSlots.contains(b.camera), let i = store.playbackSlots.firstIndex(of: nil) {
-            store.assignPlayback(b.camera, to: i)   // 4 分割有空格：放到空格，不換掉選取的那一格
+        if store.playbackMulti, !store.playbackSlots.contains(b.camera), let i = store.playbackSlots.firstIndex(of: nil) {
+            store.assignPlayback(b.camera, to: i)   // 還有空格：放到空格，不換掉選取的那一格
         } else {
-            store.showInPlayback(b.camera)
+            store.showInPlayback(b.camera, replacing: true)
         }
         // 時區一起換好，下面算的日期才不會再被「保留日曆日期」改掉
         dayZone = zone
@@ -622,8 +613,32 @@ struct PlaybackView: View {
             return
         }
         pendingBookmark = b
+        pendingTime = nil
         day = d
         reload += 1
+    }
+
+    /// 手動輸入的時間：換到那一天，再跳到那一秒
+    private func jump(to t: Date) {
+        guard store.playbackRef != nil else { return }
+        let d = zone.startOfDay(for: t)
+        // 今天的錄影清單是打開時查的：找不到就重新查一次，可能是之後才錄的
+        if d == day, lastStart == StartKey(grid: store.playbackGrid, day: d), !loadingRanges, lastRangesRef == store.playbackRef,
+           d != zone.today || ranges.playable(near: t)?.exact == true {
+            playTyped(t)
+            return
+        }
+        pendingTime = t
+        pendingBookmark = nil
+        day = d
+        reload += 1
+    }
+
+    /// 錄影範圍已載入：跳到輸入的時間。那個時間沒有錄影就播最接近的一段，並說明實際從幾點開始
+    private func playTyped(_ t: Date) {
+        guard let p = ranges.playable(near: t) else { return }   // 這一天完全沒有錄影：畫面上已經有說明
+        if !p.exact { store.showToast("這個時間沒有錄影，改從 \(p.time.formatted(.dateTime.hour().minute().second().inZone(tz))) 播放") }
+        startOrSeek(p.time, snap: false)
     }
 
     /// 錄影範圍已載入：跳到書籤。那段錄影已被 DVR 覆寫時提示，改播之後最近的一段
@@ -655,7 +670,7 @@ struct PlaybackView: View {
 
     /// 點事件：選取該攝影機的格子並跳到事件時間
     private func pickEvent(_ item: EventListView.Item) {
-        if store.playbackLayout > 1, let i = store.playbackSlots.firstIndex(of: item.ref) {
+        if store.playbackMulti, let i = store.playbackSlots.firstIndex(of: item.ref) {
             store.focusPlayback(i)
         }
         // 事件錄影從開頭播；日誌事件（連續錄影中）提早 3 秒
@@ -684,9 +699,14 @@ struct PlaybackView: View {
     private func loadRanges() async {
         let key = StartKey(grid: store.playbackGrid, day: day)
         // 只換選取的格子（同一組頻道、同一天）：重新查錄影範圍，不重新播放
-        let restart = key != lastStart
+        var restart = key != lastStart
         // 同一天內換格子裡的頻道：從目前播放的時間接著播
         let resumeAt = restart && lastStart?.day == day ? controller.currentTime : nil
+        // 播放中加入或移除一支：其他幾支繼續播，不必全部重新載入
+        if restart, lastStart?.day == day, store.playbackMulti, pendingBookmark == nil, pendingTime == nil, controller.update(sources) {
+            restart = false
+            lastStart = key
+        }
         if restart { controller.stop() }
         ranges = []
         rangeError = nil
@@ -705,6 +725,14 @@ struct PlaybackView: View {
                 if !r.isEmpty, b.camera == ref, zone.startOfDay(for: b.time) == day {
                     lastStart = key
                     playBookmark(b)
+                    return
+                }
+            }
+            if let t = pendingTime {
+                pendingTime = nil
+                if !r.isEmpty, zone.startOfDay(for: t) == day {
+                    lastStart = key
+                    playTyped(t)
                     return
                 }
             }
@@ -729,8 +757,16 @@ struct PlaybackView: View {
 
     /// 點逐字稿的句子：4 分割時先選取該攝影機的格子，再跳到該句前 1 秒
     private func pickTranscriptLine(_ ref: CameraRef, _ t: Date) {
-        if store.playbackLayout > 1, let i = store.playbackSlots.firstIndex(of: ref) { store.focusPlayback(i) }
+        if store.playbackMulti, let i = store.playbackSlots.firstIndex(of: ref) { store.focusPlayback(i) }
         startOrSeek(t.addingTimeInterval(-1), snap: false)
+    }
+
+    /// 各格的影像來源（設備已移除的當成空格）
+    private var sources: [(conn: DVRConnection, channelID: String)?] {
+        store.playbackGrid.map { r in
+            guard let r, let dev = store.device(r.deviceID) else { return nil }
+            return (dev.connection, r.channelID)
+        }
     }
 
     private func startOrSeek(_ t: Date, reopen: Bool = false, snap: Bool = true) {
@@ -743,16 +779,13 @@ struct PlaybackView: View {
             target = next.start
         }
         if reopen { controller.stop() }
-        let sources = store.playbackGrid.map { r -> (conn: DVRConnection, channelID: String)? in
-            guard let r, let dev = store.device(r.deviceID) else { return nil }
-            return (dev.connection, r.channelID)
-        }
+        let sources = sources
         guard sources.contains(where: { $0 != nil }) else { return }
         lastStart = StartKey(grid: store.playbackGrid, day: day)
         #if DEBUG
         UITestHarness.playbackStarts += 1
         #endif
-        controller.open(sources, focus: store.playbackLayout == 1 ? 0 : store.playbackFocus, mainStream: mainStream, at: target)
+        controller.open(sources, focus: store.playbackMulti ? store.playbackFocus : 0, mainStream: mainStream, at: target)
     }
 
     private var isPlaying: Bool {
@@ -767,7 +800,7 @@ struct PlaybackView: View {
             togglePlay: { togglePlay() }, skip: { controller.skip($0) }, step: { controller.step() },
             setSpeed: { controller.setSpeed($0) }, toggleAudio: { togglePlaybackAudio() },
             toggleEvents: { showEvents.toggle() }, toggleTranscript: { showTranscript.toggle() },
-            addBookmark: { addBookmark() }, toggleBookmarks: { showBookmarks.toggle() },
+            addBookmark: { addBookmark() }, toggleBookmarks: { showBookmarks.toggle() }, jumpToTime: { showCalendar = true },
             markIn: { setMark(in: true) }, markOut: { setMark(in: false) },
             clearMarks: { markIn = nil; markOut = nil },
             snapshot: { snapshot() }, download: { showExport = true })
@@ -821,5 +854,79 @@ private struct PlaybackTimeline: View {
         RecordTimeline(day: day, ranges: ranges, current: controller.currentTime, scale: scale,
                        timeZone: timeZone, markIn: markIn, markOut: markOut, markers: markers, bookmarks: bookmarks,
                        onSelect: onSelect, onSeek: onSeek)
+    }
+}
+
+private struct PlaybackEmptyPrompt: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "plus.viewfinder").font(.title2)
+            Text("點選左側頻道或拖曳到這裡").font(.caption)
+        }
+        .foregroundStyle(.white.opacity(0.6))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(white: 0.08))
+    }
+}
+
+/// 多分割回放的一格。獨立成一個 View：播放時回放畫面每秒重算好幾次，右鍵選單跟著重建會取消正在點的項目
+private struct PlaybackTile: View, Equatable {
+    let index: Int
+    let ref: CameraRef?
+    let sub: PlaybackController
+    let aspect: VideoAspect
+    /// 畫面上只有這一支：載入中等狀態由回放畫面顯示
+    let solo: Bool
+    @Binding var dropTarget: Int?
+    let onSnapshot: () -> Void
+    @Environment(AppStore.self) private var store
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.index == b.index && a.ref == b.ref && a.sub === b.sub && a.aspect == b.aspect && a.solo == b.solo
+    }
+
+    var body: some View {
+        ZStack {
+            if let ref {
+                VideoSurface(renderer: sub.renderer, aspect: aspect)
+                    .overlay(alignment: .bottomLeading) {
+                        Text(store.name(of: ref)).font(.caption).fontWeight(.medium)
+                            .videoLabelStyle().padding(6)
+                    }
+                    .overlay {
+                        if !solo {
+                            if sub.phase == .loading { ProgressView().controlSize(.small).padding(10).videoStatusBackground(Circle()) }
+                            if case .failed(let e) = sub.phase {
+                                Label("無法播放", systemImage: "exclamationmark.triangle").font(.caption)
+                                    .padding(8).videoStatusBackground(Capsule()).help(e)
+                            }
+                        }
+                    }
+            } else {
+                PlaybackEmptyPrompt()
+            }
+        }
+        .overlay {
+            Rectangle().strokeBorder(dropTarget == index ? Color.accentColor
+                                     : (store.playbackFocus == index ? Color.accentColor.opacity(0.8) : .clear), lineWidth: 2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { store.focusPlayback(index) }
+        // 從左側拖曳頻道到這一格（已在別格時對調）
+        .dropDestination(for: String.self) { items, _ in
+            guard let t = items.first, let r = CameraRef(token: t) else { return false }
+            // 自動分割沒有空格：新的攝影機加進來，不換掉原本的
+            if store.playbackAuto, !store.playbackSlots.contains(r) { store.showInPlayback(r) } else { store.assignPlayback(r, to: index) }
+            return true
+        } isTargeted: { on in
+            if on { dropTarget = index } else if dropTarget == index { dropTarget = nil }
+        }
+        .contextMenu {
+            if ref != nil {
+                Button("截圖") { store.focusPlayback(index); onSnapshot() }
+                Button("調整位置", systemImage: "hand.draw") { withAnimation(.snappy) { store.arrangingTiles = true } }
+                Button("從畫面移除") { store.removeFromPlayback(index) }
+            }
+        }
     }
 }

@@ -45,6 +45,10 @@ struct PlaybackView: View {
     @State private var editingNote: Bookmark?
     /// 點了書籤、等那一天的錄影範圍載入後要跳過去
     @State private var pendingBookmark: Bookmark?
+    /// 選的時間在別天：等那一天的錄影範圍載入後再跳過去
+    @State private var pendingTime: Date?
+    /// 按時間打開的滾輪
+    @State private var showTime = false
     /// 加一就重新載入錄影範圍（攝影機、日期都沒變時）
     @State private var reload = 0
     /// 標示的下載段落（起點、終點）；有起點就是標示中
@@ -178,7 +182,10 @@ struct PlaybackView: View {
                             }
                             .disabled(ranges.isEmpty)
                             cinemaDayButton   // 沒有錄影的日期也要能按，才換得回去
-                            if showsBarTime { timeText(.footnote).lineLimit(1).fixedSize() }
+                            if showsBarTime {
+                                timeButton(timeText(.footnote).lineLimit(1).fixedSize().frame(minHeight: 44),
+                                           arrowEdge: vSize == .compact ? .trailing : .bottom)
+                            }
                             markButton
                         }
                     }
@@ -186,8 +193,8 @@ struct PlaybackView: View {
                 .buttonStyle(.plain)
                 // 播放中 4 秒沒有操作：收起蓋在影像上的時間軸（兩側按鈕不擋畫面，留著）
                 .task(id: AutoHide(visible: barVisible, playing: controller.phase == .playing, scrubbing: scrubbing,
-                                   sheet: sheet != nil || showCalendar || showBookmarks || editingNote != nil, marking: marking, action: controller.speed, seek: seekCount)) {
-                    guard barVisible, controller.phase == .playing, !scrubbing, !marking, sheet == nil, !showCalendar, !showBookmarks, editingNote == nil, !voiceOver else { return }
+                                   sheet: sheet != nil || showCalendar || showBookmarks || editingNote != nil || showTime, marking: marking, action: controller.speed, seek: seekCount)) {
+                    guard barVisible, controller.phase == .playing, !scrubbing, !marking, sheet == nil, !showCalendar, !showBookmarks, editingNote == nil, !showTime, !voiceOver else { return }
                     try? await Task.sleep(for: .seconds(4))
                     guard !Task.isCancelled else { return }
                     withAnimation(.snappy) {
@@ -527,9 +534,7 @@ struct PlaybackView: View {
         .contentMargins(.top, 0, for: .scrollContent)
     }
 
-    private var timeText: some View { timeText(.title2) }
-
-    private func timeText(_ font: Font) -> some View {
+    private func timeText(_ font: Font, weight: Font.Weight = .semibold) -> some View {
         Group {
             if let t = controller.currentTime {
                 Text(t, format: .dateTime.hour().minute().second().inZone(tz))
@@ -537,7 +542,7 @@ struct PlaybackView: View {
                 Text("--:--:--")
             }
         }
-        .font(font.monospacedDigit().weight(.semibold))
+        .font(font.monospacedDigit().weight(weight))
     }
 
     private var timeline: some View {
@@ -634,7 +639,7 @@ struct PlaybackView: View {
             .disabled(ranges.isEmpty)
             Spacer(minLength: 0)
             HStack(spacing: 4) {
-                timeText.font(.headline.monospacedDigit()).lineLimit(1)
+                boxedTime
                 bookmarkButton
                 Group {
                     speedMenu
@@ -650,9 +655,7 @@ struct PlaybackView: View {
         HStack(spacing: 0) {
             dayControls
             Spacer()
-            timeText.font(.headline.monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            boxedTime
         }
     }
 
@@ -661,10 +664,7 @@ struct PlaybackView: View {
             Button { shiftDay(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44) }
                 .accessibilityLabel("前一天")
             Spacer()
-            DatePicker("日期", selection: Binding(get: { day }, set: { day = zone.startOfDay(for: $0) }),
-                       in: ...Date(), displayedComponents: .date)
-                .labelsHidden()
-                .environment(\.timeZone, tz)   // 以 DVR 時區選日期
+            dayButton
             Spacer()
             Button { shiftDay(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44) }
                 .disabled(isToday)
@@ -677,14 +677,52 @@ struct PlaybackView: View {
         HStack(spacing: 0) {
             Button { shiftDay(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 36, minHeight: 44) }
                 .accessibilityLabel("前一天")
-            DatePicker("日期", selection: Binding(get: { day }, set: { day = zone.startOfDay(for: $0) }),
-                       in: ...Date(), displayedComponents: .date)
-                .labelsHidden()
-                .environment(\.timeZone, tz)   // 以 DVR 時區選日期
+            dayButton
             Button { shiftDay(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 36, minHeight: 44) }
                 .disabled(isToday)
                 .accessibilityLabel("後一天")
         }
+    }
+
+    /// 目前的日期，按下去彈出月曆
+    private var dayButton: some View {
+        Button { showCalendar = true } label: {
+            Text(day, format: .dateTime.year().month(.defaultDigits).day().inZone(tz)).monospacedDigit().fixedSize()
+        }
+        .buttonStyle(.bordered)
+        .tint(.primary)
+        .accessibilityLabel("選擇日期")
+        .accessibilityValue(day.formatted(.dateTime.month().day().weekday().inZone(tz)))
+        .popover(isPresented: $showCalendar, arrowEdge: .bottom) { dayCalendar }
+    }
+
+    private var dayCalendar: some View {
+        DayCalendar(day: day, latest: zone.today, timeZone: tz, start: wheelStart, short: vSize == .compact,
+                    onPick: { showCalendar = false; day = zone.startOfDay(for: $0) },
+                    onGo: { showCalendar = false; jump(to: $0) })
+            .equatable()
+            .presentationCompactAdaptation(.popover)   // 手機也用彈出框，影像仍看得到
+    }
+
+    /// 滾輪一開始停在目前播放的時間；沒有在播就停在現在幾點
+    private var wheelStart: Date { controller.currentTime ?? Date() }
+
+    /// 控制列上的時間：字級、粗細、高度都和左邊的日期按鈕一樣
+    private var boxedTime: some View {
+        timeButton(timeText(.body, weight: .regular).lineLimit(1).fixedSize())
+            .buttonStyle(.bordered)
+            .tint(.primary)
+    }
+
+    /// 目前播放的時間，按下去用滾輪選時、分、秒
+    private func timeButton(_ text: some View, arrowEdge: Edge = .bottom) -> some View {
+        Button { showTime = true } label: { text.contentShape(.rect) }
+            .accessibilityHint("選擇要播放的時間")
+            .popover(isPresented: $showTime, arrowEdge: arrowEdge) {
+                TimeWheels(day: day, start: wheelStart, timeZone: tz) { showTime = false; jump(to: $0) }
+                    .equatable()
+                    .presentationCompactAdaptation(.popover)
+            }
     }
 
     /// 全畫面時間軸旁的日期按鈕：圖示就是目前的日期，按下去彈出月曆，選了就換日
@@ -698,14 +736,7 @@ struct PlaybackView: View {
         }
         .accessibilityValue(day.formatted(.dateTime.month().day().weekday().inZone(tz)))
         // 手機橫放時按鈕上方的高度放不下月曆：往左邊彈出，才能用滿整個高度
-        .popover(isPresented: $showCalendar, arrowEdge: vSize == .compact ? .trailing : .bottom) {
-            DayCalendar(day: day, latest: zone.today, timeZone: tz) {
-                showCalendar = false
-                day = zone.startOfDay(for: $0)
-            }
-            .equatable()
-            .presentationCompactAdaptation(.popover)   // 手機也用彈出框，影像仍看得到
-        }
+        .popover(isPresented: $showCalendar, arrowEdge: vSize == .compact ? .trailing : .bottom) { dayCalendar }
     }
 
     /// DVR 時區的日曆
@@ -791,10 +822,35 @@ struct PlaybackView: View {
         if b.camera.deviceID != origin.deviceID { nav?.playbackJumpOrigin = origin }
         followedDay = nil
         pendingBookmark = b
+        pendingTime = nil
         camera = b.camera
         dayZone = z
         day = d
         reload += 1
+    }
+
+    /// 選好的時間：換到那一天，再跳到那一秒
+    private func jump(to t: Date) {
+        let d = zone.startOfDay(for: t)
+        // 今天的錄影清單是打開時查的：找不到就重新查一次，可能是之後才錄的
+        if d == day, loadedDay == day, loadedChannel == camera, !loadingRanges, !isToday || ranges.playable(near: t)?.exact == true {
+            playNearest(t)
+            return
+        }
+        followedDay = nil
+        pendingBookmark = nil
+        pendingTime = t
+        day = d
+        reload += 1
+    }
+
+    /// 那個時間沒有錄影就播最接近的一段，並說明實際從幾點開始
+    private func playNearest(_ t: Date) {
+        guard let p = ranges.playable(near: t) else { return }   // 這一天完全沒有錄影：畫面上已經有說明
+        if !p.exact {
+            withAnimation { bookmarkNotice = BookmarkNotice(text: "這個時間沒有錄影，改從 \(p.time.formatted(.dateTime.hour().minute().second().inZone(tz))) 播放") }
+        }
+        startOrSeek(p.time, snap: false)
     }
 
     private var voiceButton: some View {
@@ -853,7 +909,7 @@ struct PlaybackView: View {
 
     private func loadRanges() async {
         // 播放跨日、日期自動換過去：只更新錄影範圍，影像繼續播
-        if followedDay == day, pendingBookmark == nil {
+        if followedDay == day, pendingBookmark == nil, pendingTime == nil {
             followedDay = nil
             guard device.status == .online,
                   let r = try? await device.connection.recordRanges(channelId: channelID, day: day),
@@ -886,6 +942,10 @@ struct PlaybackView: View {
                     if !covered { withAnimation { bookmarkNotice = BookmarkNotice(text: Bookmark.missingText) } }
                     if !r.isEmpty { startOrSeek(b.time, snap: !covered); return }
                 }
+            }
+            if let t = pendingTime {
+                pendingTime = nil
+                if zone.startOfDay(for: t) == day, !r.isEmpty { playNearest(t); return }
             }
             if let resumeAt, !r.isEmpty {
                 // 換頻道：新頻道在這個時間可能沒有錄影，沒有就跳到下一段
@@ -994,19 +1054,49 @@ private struct BookmarkMenu: View, Equatable {
     }
 }
 
-/// 全畫面彈出的月曆。獨立成一個 View：播放時回放畫面每秒重算好幾次，月曆跟著更新會取消正在點的日期
+/// 彈出的月曆，按「選時間」換成滾輪。獨立成一個 View：播放時回放畫面每秒重算好幾次，月曆跟著更新會取消正在點的日期
 private struct DayCalendar: View, Equatable {
     let day: Date
     /// 最晚可以選的日期（DVR 的今天）
     let latest: Date
     let timeZone: TimeZone
+    /// 滾輪一開始停在哪個時間
+    let start: Date
+    /// 手機橫放：高度只夠放月曆，選時間的按鈕放旁邊
+    let short: Bool
     let onPick: (Date) -> Void
+    let onGo: (Date) -> Void
+    @State private var wheels = false
 
-    nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.day == b.day && a.latest == b.latest && a.timeZone == b.timeZone
+    nonisolated static func == (a: Self, b: Self) -> Bool {   // start 每秒都在變，只有打開滾輪時才用到
+        a.day == b.day && a.latest == b.latest && a.timeZone == b.timeZone && a.short == b.short
     }
 
     var body: some View {
+        if wheels {
+            TimeWheels(day: day, start: start, timeZone: timeZone, onBack: { wheels = false }, onGo: onGo)
+        } else if short {
+            HStack(spacing: 0) {
+                picker
+                Button { wheels = true } label: {
+                    Label("選時間", systemImage: "clock").labelStyle(.iconOnly).font(.title3)
+                        .foregroundStyle(Color.accentColor)   // 全畫面的控制項是白字，月曆是淺色底
+                        .frame(width: 44, height: 44).contentShape(.rect)
+                }
+                .padding(.trailing, 8)
+            }
+        } else {
+            VStack(spacing: 0) {
+                picker
+                Divider().padding(.horizontal, 16)
+                Button { wheels = true } label: {
+                    Label("選時間", systemImage: "clock").foregroundStyle(Color.accentColor).frame(maxWidth: .infinity, minHeight: 48).contentShape(.rect)
+                }
+            }
+        }
+    }
+
+    private var picker: some View {
         DatePicker("日期", selection: Binding(get: { day }, set: onPick), in: ...latest, displayedComponents: .date)
             .datePickerStyle(.graphical)
             .labelsHidden()

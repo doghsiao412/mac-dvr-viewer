@@ -174,7 +174,7 @@ struct SidebarView: View {
         }
         .contextMenu {
             Button("在即時畫面顯示") { store.mode = .live; store.showInLive(ref) }
-            Button("回放錄影") { store.mode = .playback; store.showInPlayback(ref) }
+            Button("回放錄影") { store.mode = .playback; store.showInPlayback(ref, replacing: true) }
             Button("在新視窗開啟") { openWindow(id: "camera", value: ref) }
             Divider()
             Button("重新命名…") { store.renaming = ref }

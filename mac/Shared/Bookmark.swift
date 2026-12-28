@@ -158,3 +158,17 @@ extension Bookmark {
 
     static let missingText = "DVR 上已經沒有這個書籤的錄影"
 }
+
+extension [DVRConnection.RecordRange] {
+    /// 某個時間可以從哪裡開始播：有錄影就是那一秒，沒有就是最接近的一段（往後的從開頭、往前的從結束前 10 秒）。
+    /// 差幾秒以內（兩段錄影之間的小空隙）算同一個時間。沒有任何錄影時為 nil
+    func playable(near t: Date) -> (time: Date, exact: Bool)? {
+        if contains(where: { $0.start <= t && t < $0.end }) { return (t, true) }
+        let next = filter { $0.start > t }.min { $0.start < $1.start }
+        let previous = filter { $0.end <= t }.max { $0.end < $1.end }
+        if let next, previous.map({ next.start.timeIntervalSince(t) <= t.timeIntervalSince($0.end) }) ?? true {
+            return (next.start, next.start.timeIntervalSince(t) <= 5)
+        }
+        return previous.map { (Swift.max($0.start, $0.end.addingTimeInterval(-10)), false) }
+    }
+}

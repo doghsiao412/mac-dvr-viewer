@@ -114,11 +114,12 @@ struct ContentView: View {
             if store.mode == .playback {
                 ToolbarItem(placement: .primaryAction) {
                     Picker("回放分割", selection: Binding(get: { store.playbackLayout }, set: { store.setPlaybackLayout($0) })) {
+                        Label("自動", systemImage: "rectangle.3.group").tag(0)
                         Label("1", systemImage: "square").tag(1)
                         Label("4", systemImage: "square.grid.2x2").tag(4)
                     }
                     .pickerStyle(.segmented)
-                    .help("同步回放分割畫面：4 分割時所有畫面同步播放同一時間")
+                    .help("同步回放分割畫面，所有畫面播放同一時間。自動：點左側頻道就加進來，依數量排列，最多 \(AppStore.maxAutoPlayback) 支（⌘5）")
                 }
             }
             if !store.devices.isEmpty {
@@ -132,14 +133,15 @@ struct ContentView: View {
             }
             if store.mode == .live {
                 ToolbarItem(placement: .primaryAction) {
-                    Picker("分割", selection: Binding(get: { store.gridLayout }, set: { store.setLayout($0) })) {
+                    Picker("分割", selection: Binding(get: { store.gridChoice }, set: { store.setLayout($0) })) {
+                        Label("自動", systemImage: "rectangle.3.group").tag(0)
                         Label("1", systemImage: "square").tag(1)
                         Label("4", systemImage: "square.grid.2x2").tag(4)
                         Label("9", systemImage: "square.grid.3x3").tag(9)
                         Label("16", systemImage: "square.grid.4x3.fill").tag(16)
                     }
                     .pickerStyle(.segmented)
-                    .help("分割畫面（⌘1–⌘4）")
+                    .help("分割畫面（⌘1–⌘4）。自動：依攝影機數量與視窗大小排列，不留空格（⌘5）")
                 }
             }
         }

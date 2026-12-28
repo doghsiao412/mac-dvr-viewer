@@ -269,12 +269,13 @@ final class UpdateGate: @unchecked Sendable {
     }
 }
 
-/// 多路同步回放：最多 4 格共用一個時鐘與一條時間軸。
+/// 多路同步回放：最多 `maxTiles` 格共用一個時鐘與一條時間軸。
 /// 對外介面與 PlaybackController 相同；顯示狀態、聲音、截圖以「選取的格子」為準。
 @Observable
 @MainActor
 final class MultiPlaybackController {
-    private(set) var subs = (0..<4).map { _ in PlaybackController() }
+    static let maxTiles = 6
+    private(set) var subs = (0..<MultiPlaybackController.maxTiles).map { _ in PlaybackController() }
     private let clock = PlaybackClock()
     private(set) var focus = 0
     private var sources: [(conn: DVRConnection, channelID: String)?] = []
@@ -305,6 +306,30 @@ final class MultiPlaybackController {
             c.setSpeed(focused.speed)
             c.open(connection: src.conn, channelID: src.channelID, mainStream: mainStream, at: date)
         }
+    }
+
+    /// 播放中加入、換掉或移除幾支攝影機：沒變的那幾支繼續播，不必全部重新載入。
+    /// 沒辦法只換一部分時（暫停中、只有一支、全部都不同）不動，回傳 false
+    func update(_ new: [(conn: DVRConnection, channelID: String)?]) -> Bool {
+        func same(_ a: (conn: DVRConnection, channelID: String)?, _ b: (conn: DVRConnection, channelID: String)?) -> Bool {
+            if let a, let b { a.conn === b.conn && a.channelID == b.channelID } else { a == nil && b == nil }
+        }
+        // 4 分割與自動分割的格數不同，補成一樣長再比
+        func padded(_ s: [(conn: DVRConnection, channelID: String)?]) -> [(conn: DVRConnection, channelID: String)?] {
+            s + Array(repeating: nil, count: max(0, subs.count - s.count))
+        }
+        let sources = padded(sources), new = padded(new)
+        guard !clock.isPaused, !isPaused, let now = clock.now,
+              new.compactMap({ $0 }).count > 1, sources.compactMap({ $0 }).count > 1,
+              new.indices.contains(where: { new[$0] != nil && same(new[$0], sources[$0]) && subs[$0].phase == .playing }) else { return false }
+        for i in new.indices where !same(new[i], sources[i]) {
+            guard let src = new[i] else { subs[i].stop(); continue }
+            subs[i].clock = clock
+            subs[i].setSpeed(speed)
+            subs[i].open(connection: src.conn, channelID: src.channelID, mainStream: mainStream, at: now)
+        }
+        self.sources = new
+        return true
     }
 
     /// 換選取的格子：聲音跟著移過去，不重新播放
