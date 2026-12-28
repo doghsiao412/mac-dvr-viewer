@@ -23,6 +23,19 @@ public enum AutoGrid {
         return best?.rows ?? [count]
     }
 
+    /// 直放的大小混排：每列一支（整個寬度）或兩支，不超出高度的前提下整列的越多越好；一列兩支也放不下時回傳 nil
+    public static func stacked(count n: Int, width: CGFloat, height: CGFloat, spacing: CGFloat) -> [Int]? {
+        guard n > 0, width > 0 else { return nil }
+        let full = width * 9 / 16, half = (width - spacing) / 2 * 9 / 16
+        for single in stride(from: n, through: 0, by: -1) where (n - single) % 2 == 0 {
+            let double = (n - single) / 2
+            if CGFloat(single) * full + CGFloat(double) * half + CGFloat(single + double - 1) * spacing <= height {
+                return Array(repeating: 1, count: single) + Array(repeating: 2, count: double)
+            }
+        }
+        return nil
+    }
+
     /// 每一格的位置：rows 為每列的格數，各列都用滿寬度（16:9），超出高度時整體等比縮小並置中
     public static func frames(rows: [Int], in size: CGSize, spacing: CGFloat) -> [CGRect] {
         let natural = rows.map { (size.width - spacing * CGFloat($0 - 1)) / CGFloat($0) }

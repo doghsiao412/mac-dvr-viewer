@@ -47,6 +47,31 @@ public actor DVRConnection {
         public let type: String
         public let start: Date
         public let end: Date
+
+        public init(type: String, start: Date, end: Date) {
+            self.type = type
+            self.start = start
+            self.end = end
+        }
+
+        /// 幾支攝影機的錄影範圍合成一條時間軸：同一種錄影重疊或相接的併成一段，依開始時間排序
+        public static func merged(_ lists: [[RecordRange]]) -> [RecordRange] {
+            var out: [RecordRange] = []
+            for (type, group) in Dictionary(grouping: lists.joined(), by: \.type) {
+                var current: RecordRange?
+                for r in group.sorted(by: { $0.start < $1.start }) {
+                    if let c = current, r.start <= c.end.addingTimeInterval(1) {
+                        current = RecordRange(type: type, start: c.start, end: max(c.end, r.end))
+                    } else {
+                        if let current { out.append(current) }
+                        current = r
+                    }
+                }
+                if let current { out.append(current) }
+            }
+            // 同時開始時長的先畫，短的（事件）才不會被蓋住
+            return out.sorted { ($0.start, $1.end) < ($1.start, $0.end) }
+        }
     }
 
     public init(host: String, port: Int, username: String, servicePort: Int = 6036,

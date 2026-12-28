@@ -51,4 +51,15 @@ struct AutoGridTests {
         #expect(AutoGrid.rows(count: 0, in: CGSize(width: 100, height: 100), spacing: 2).isEmpty)
         #expect(AutoGrid.rows(count: 3, in: .zero, spacing: 2) == [3])
     }
+
+    /// 手機直放：放得下就整列，放不下才兩支一列
+    @Test func stackedForPortrait() {
+        func rows(_ n: Int, _ height: CGFloat) -> [Int]? { AutoGrid.stacked(count: n, width: 402, height: height, spacing: 4) }
+        #expect(rows(2, 470) == [1, 1])
+        #expect(rows(3, 470) == [1, 2])
+        #expect(rows(4, 470) == [2, 2])
+        #expect(rows(5, 470) == [1, 2, 2])
+        #expect(rows(6, 470) == [2, 2, 2])
+        #expect(rows(6, 200) == nil)
+    }
 }

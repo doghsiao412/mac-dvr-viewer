@@ -174,6 +174,8 @@ final class PlaybackController {
 
     var isPaused: Bool { phase == .paused }
     var isActive: Bool { player != nil }
+    /// 多路同步時正在等的影格時間
+    var waitingFor: Date? { player?.waitingFor }
 
     func open(connection: DVRConnection, channelID: String, mainStream: Bool, at date: Date) {
         let k = "\(ObjectIdentifier(connection))|\(channelID)|\(mainStream)|\(clock.map { "\(ObjectIdentifier($0))" } ?? "-")"
@@ -285,44 +287,103 @@ final class MultiPlaybackController {
     private var active: [PlaybackController] { subs.indices.filter { sources.indices.contains($0) && sources[$0] != nil }.map { subs[$0] } }
 
     var renderer: VideoRenderer { focused.renderer }
-    var phase: PlaybackController.Phase { focused.phase }
-    var currentTime: Date? { focused.currentTime ?? active.lazy.compactMap(\.currentTime).first }
-    var isPaused: Bool { focused.isPaused }
+    /// 多路時只要有一支在播就算播放中：選取的那支可能沒有錄影、已經播完
+    var phase: PlaybackController.Phase {
+        let all = active.map(\.phase)
+        guard all.count > 1 else { return focused.phase }
+        return [.playing, .paused, .loading].first { all.contains($0) } ?? focused.phase
+    }
+    var currentTime: Date? { sharedTime ?? focused.currentTime ?? active.lazy.compactMap(\.currentTime).first }
+    var isPaused: Bool { phase == .paused }
+    var isActive: Bool { subs.contains(where: \.isActive) }
     var speed: Double { focused.speed }
     var audioOn: Bool { focused.audioOn }
 
-    /// 開始或跳轉：sources 依格子順序（nil＝空格）；超過 1 格時共用時鐘
+    /// 選取的那支現在沒有錄影、時間停住了：改用其他支播到的時間
+    private var sharedTime: Date?
+    @ObservationIgnored private var follower: Task<Void, Never>?
+    @ObservationIgnored private var opened = ContinuousClock.now
+
+    /// 開始或跳轉：sources 依格子順序（nil＝空格）；超過 1 格時共用時鐘。暫停中跳轉仍停在暫停，顯示新位置的畫面
     func open(_ sources: [(conn: DVRConnection, channelID: String)?], focus: Int, mainStream: Bool, at date: Date) {
-        self.sources = sources
+        let paused = isPaused
+        self.sources = padded(sources)
         self.mainStream = mainStream
         setFocus(focus)
         let multi = sources.compactMap { $0 }.count > 1
-        clock.reset()
+        clock.reset(to: date)
         clock.setSpeed(focused.speed)
         clock.resume()
         for (i, c) in subs.enumerated() {
             guard sources.indices.contains(i), let src = sources[i] else { c.stop(); continue }
             c.clock = multi ? clock : nil
-            c.setSpeed(focused.speed)
+            c.setSpeed(speed)
             c.open(connection: src.conn, channelID: src.channelID, mainStream: mainStream, at: date)
+            if paused { c.step() }   // 剛加進來的那支也要停住
         }
+        sharedTime = hasSource(self.focus) ? nil : date
+        opened = .now
+        follower?.cancel()
+        follower = multi ? Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, let self else { return }
+                self.follow()
+            }
+        } : nil
+    }
+
+    /// 正在播的就是這幾支（順序也相同）
+    func isPlaying(_ new: [(conn: DVRConnection, channelID: String)?]) -> Bool {
+        let new = padded(new)
+        return isActive && sources.count == new.count && new.indices.allSatisfy { same(new[$0], sources[$0]) }
+    }
+
+    /// 4 分割與自動分割的格數不同，補成一樣長再比
+    private func padded(_ s: [(conn: DVRConnection, channelID: String)?]) -> [(conn: DVRConnection, channelID: String)?] {
+        s + Array(repeating: nil, count: max(0, subs.count - s.count))
+    }
+
+    private func same(_ a: (conn: DVRConnection, channelID: String)?, _ b: (conn: DVRConnection, channelID: String)?) -> Bool {
+        if let a, let b { a.conn === b.conn && a.channelID == b.channelID } else { a == nil && b == nil }
+    }
+
+    private func hasSource(_ i: Int) -> Bool { sources.indices.contains(i) && sources[i] != nil }
+
+    /// 多路播放中定時檢查：時間跟著有錄影的那幾支走；全部都沒有錄影的空檔直接跳過（和單路一樣不用等）
+    private func follow() {
+        let list = active
+        guard list.count > 1, !isPaused else { return }
+        let slack = 2 * max(speed, 1)
+        guard let latest = list.compactMap(\.currentTime).max() else { return }
+        let behind = !hasSource(focus) || (focused.currentTime.map { latest.timeIntervalSince($0) > slack } ?? true)
+        if behind { if sharedTime != latest { sharedTime = latest } } else if sharedTime != nil { sharedTime = nil }
+
+        let running = list.filter { [.loading, .playing].contains($0.phase) }
+        let waiting = running.compactMap(\.waitingFor)
+        guard let next = waiting.min() else {
+            // 影像送得比播放慢：時鐘不要一直往前跑，否則之後每一格都算遲到，會忽快忽慢
+            if let now = clock.now, now.timeIntervalSince(latest) > slack, running.contains(where: { $0.phase == .playing }) { clock.jump(to: latest) }
+            return
+        }
+        // 還有幾支沒送影像過來時先等，最多 6 秒
+        guard waiting.count == running.count || (clock.now == nil && ContinuousClock.now - opened > .seconds(6)) else { return }
+        guard let now = clock.now else { clock.jump(to: next); return }
+        if next.timeIntervalSince(now) > 5 * max(speed, 1) { clock.jump(to: next) }
     }
 
     /// 播放中加入、換掉或移除幾支攝影機：沒變的那幾支繼續播，不必全部重新載入。
-    /// 沒辦法只換一部分時（暫停中、只有一支、全部都不同）不動，回傳 false
+    /// 沒辦法只換一部分時（暫停中要加入、只剩一支、全部都不同）不動，回傳 false
     func update(_ new: [(conn: DVRConnection, channelID: String)?]) -> Bool {
-        func same(_ a: (conn: DVRConnection, channelID: String)?, _ b: (conn: DVRConnection, channelID: String)?) -> Bool {
-            if let a, let b { a.conn === b.conn && a.channelID == b.channelID } else { a == nil && b == nil }
-        }
-        // 4 分割與自動分割的格數不同，補成一樣長再比
-        func padded(_ s: [(conn: DVRConnection, channelID: String)?]) -> [(conn: DVRConnection, channelID: String)?] {
-            s + Array(repeating: nil, count: max(0, subs.count - s.count))
-        }
         let sources = padded(sources), new = padded(new)
-        guard !clock.isPaused, !isPaused, let now = clock.now,
-              new.compactMap({ $0 }).count > 1, sources.compactMap({ $0 }).count > 1,
-              new.indices.contains(where: { new[$0] != nil && same(new[$0], sources[$0]) && subs[$0].phase == .playing }) else { return false }
-        for i in new.indices where !same(new[i], sources[i]) {
+        guard new.compactMap({ $0 }).count > 1, sources.compactMap({ $0 }).count > 1 else { return false }
+        let changed = new.indices.filter { !same(new[$0], sources[$0]) }
+        let now = clock.now ?? .distantPast
+        if changed.contains(where: { new[$0] != nil }) {   // 只是移除時不用管時鐘
+            guard !clock.isPaused, !isPaused, clock.now != nil,
+                  new.indices.contains(where: { new[$0] != nil && !changed.contains($0) && subs[$0].phase == .playing }) else { return false }
+        }
+        for i in changed {
             guard let src = new[i] else { subs[i].stop(); continue }
             subs[i].clock = clock
             subs[i].setSpeed(speed)
@@ -350,12 +411,13 @@ final class MultiPlaybackController {
     }
 
     func togglePause() {
-        if focused.isPaused {
+        if isPaused {
             clock.resume()
             active.filter(\.isPaused).forEach { $0.togglePause() }
         } else {
             clock.pause()
-            active.filter { !$0.isPaused }.forEach { $0.togglePause() }
+            // 已經播完或失敗的那幾支不動
+            active.filter { [.loading, .playing].contains($0.phase) }.forEach { $0.togglePause() }
         }
     }
 
@@ -374,6 +436,7 @@ final class MultiPlaybackController {
     func setVolume(_ v: Double) { subs.forEach { $0.setVolume(v) } }
 
     func stop() {
+        follower?.cancel()
         subs.forEach { $0.stop() }
         sources = []
     }

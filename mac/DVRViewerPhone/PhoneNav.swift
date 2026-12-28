@@ -53,7 +53,9 @@ final class PhoneNav {
     // 單頻道、回放畫面回報目前的攝影機（左右滑換過也會更新）：左側清單據此標出正在看哪一支
     var liveChannel: CameraRef?
     var playbackChannel: CameraRef?
-    /// 從書籤跳到別台 DVR：開啟回放時的攝影機（路徑上仍是這一支）
+    /// 同時回放的攝影機、是不是放大其中一支
+    @ObservationIgnored var playbackTiles: (cameras: [CameraRef], enlarged: Bool) = ([], false)
+    /// 從書籤跳到別台 DVR，或一起回放別台的攝影機：開啟回放時的攝影機（路徑上仍是這一支）
     @ObservationIgnored var playbackJumpOrigin: CameraRef?
     // 回放播到的時間：只在版面改變後重建畫面時讀取，不觸發畫面更新
     @ObservationIgnored var playbackTime: Date?
@@ -76,6 +78,7 @@ final class PhoneNav {
         case .playback(let r):
             if let c = playbackChannel, followsPlayback(c, from: r) { return c }
             return r
+        case .playbackGroup(let list): return playbackChannel ?? list.first
         case .bookmark(let b): return playbackChannel ?? b.camera
         default:
             if case .camera(let r) = selection { return liveChannel?.deviceID == r.deviceID ? liveChannel : r }

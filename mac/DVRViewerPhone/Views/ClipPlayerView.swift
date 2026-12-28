@@ -22,7 +22,7 @@ struct ClipPlayerView: View {
     @State private var confirmDelete = false
     @State private var message: String?
 
-    private let speeds: [Float] = [0.5, 1, 2, 4, 8]
+    private let speeds: [Double] = [0.5, 1, 2, 4, 8]
     private var cinema: Bool { vSize == .compact || fullScreen }
     private var url: URL { library.videoURL(item) }
 
@@ -231,17 +231,7 @@ struct ClipPlayerView: View {
     }
 
     private func speedMenu(_ clip: ClipPlayer) -> some View {
-        Menu {
-            Picker("速度", selection: Binding(get: { clip.speed }, set: { clip.setSpeed($0) })) {
-                ForEach(speeds, id: \.self) { Text(Self.speedText($0)).tag($0) }
-            }
-        } label: {
-            Text(Self.speedText(clip.speed))
-                .font(.subheadline.monospacedDigit().weight(.semibold))
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .accessibilityLabel("速度")
-        .accessibilityValue(Self.speedText(clip.speed))
+        SpeedMenu(speed: Double(clip.speed), speeds: speeds, onSpeed: { clip.setSpeed(Float($0)) }).equatable()
     }
 
     private func skipBack(_ clip: ClipPlayer) -> some View {
@@ -264,7 +254,6 @@ struct ClipPlayerView: View {
         item.recordedTime(at: clip.time)?.formatted(.dateTime.hour().minute().second().inZone(item.timeZone))
     }
 
-    private static func speedText(_ s: Float) -> String { s == 0.5 ? "0.5×" : "\(Int(s))×" }
 
     // MARK: - 全畫面
 

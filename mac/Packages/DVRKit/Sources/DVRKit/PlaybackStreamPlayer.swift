@@ -38,6 +38,8 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
     private var currentTime: Date?
     /// 起點當天的 00:00（DVR 時區）；更早的影格不顯示
     private var earliestShown: Date?
+    /// 多路同步：手上這一格要等共用時鐘走到的時間
+    private var waiting: Date?
     private var tasks: [Task<Void, Never>] = []
     private var audioOn = false
     /// 聲音輸出（只在 1× 正常播放時輸出）
@@ -59,6 +61,8 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
 
     public var time: Date? { lock.withLock { currentTime } }
     public var isPaused: Bool { lock.withLock { paused } }
+    /// 多路同步時正在等的影格時間；沒有在等（播放中、還沒收到影像、已結束）時為 nil
+    public var waitingFor: Date? { lock.withLock { waiting } }
     public var playbackSpeed: Double { lock.withLock { speed } }
 
     // MARK: - 控制
@@ -76,6 +80,7 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
             stepRequested = paused   // 暫停中跳轉：先顯示新位置的第一格再停住（否則會一直停在載入中）
             currentTime = date
             earliestShown = nil
+            waiting = nil
             return generation
         }
         audioPlayer.flush()
@@ -138,7 +143,7 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
     public func stop() {
         let (ts, s) = lock.withLock { () -> ([Task<Void, Never>], MediaStream?) in
             generation += 1
-            defer { tasks = []; stream = nil; queue = [] }
+            defer { tasks = []; stream = nil; queue = []; waiting = nil }
             return (tasks, stream)
         }
         ts.forEach { $0.cancel() }
@@ -225,17 +230,30 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
                 continue
             }
 
+            // 暫停中跳轉：這一路在那個時間沒有錄影，不要顯示之後那一段的畫面，留到繼續播放時再等
+            if let clock, step, clock.isFarAhead(frame.captureTime) {
+                lock.withLock { if generation == gen { queue.insert(frame, at: 0); stepRequested = false } }
+                if isCurrent(gen) { onState?(.paused) }
+                continue
+            }
+
             // 控速：多路同步時依共用時鐘
+            var stepped = step
             if let clock, !step {
                 var ready = false
                 while !ready {
                     guard !Task.isCancelled, isCurrent(gen) else { return }
-                    if lock.withLock({ paused }) { try? await Task.sleep(for: .milliseconds(20)); continue }
+                    let (held, wantsStep) = lock.withLock { (paused, stepRequested) }
+                    if held, wantsStep, !clock.isFarAhead(frame.captureTime) { stepped = true; break }   // 拿著下一格時按了逐格
+                    if held { try? await Task.sleep(for: .milliseconds(20)); continue }
                     switch clock.decision(for: frame.captureTime) {
                     case .show: ready = true
-                    case .wait(let d): try? await Task.sleep(for: min(d, .milliseconds(100)))
+                    case .wait(let d):
+                        lock.withLock { if generation == gen { waiting = frame.captureTime } }
+                        try? await Task.sleep(for: min(d, .milliseconds(100)))
                     }
                 }
+                lock.withLock { if generation == gen { waiting = nil } }
             } else if anchorWall == nil || spd != anchorSpeed || frame.fileTime < anchorFT {
                 anchorWall = .now; anchorFT = frame.fileTime; anchorSpeed = spd
             } else if let aw = anchorWall, !step {
@@ -263,7 +281,7 @@ public final class PlaybackStreamPlayer: @unchecked Sendable {
                 if !reportedPlaying { reportedPlaying = true; onState?(isPausedNow() ? .paused : .playing) }
             }
             await acknowledge(frame)
-            if step { lock.withLock { stepRequested = false } }
+            if stepped { lock.withLock { stepRequested = false } }
         }
     }
 

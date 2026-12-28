@@ -1,21 +1,30 @@
 import DVRKit
 import SwiftUI
 
-/// 單一頻道錄影回放。直放：影像在上、時間軸與控制在下；橫放：影像全螢幕，點一下顯示／隱藏控制。
+/// 錄影回放：一支攝影機，或最多 6 支同時回放（共用一條時間軸，操作以選取的那支為準）。直放：影像在上、時間軸與控制在下；橫放：影像全螢幕，點一下顯示／隱藏控制。
 struct PlaybackView: View {
-    /// 目前回放的攝影機（左右滑影像可切換，從同一個時間接著播）。自訂畫面會換到別台 DVR，頻道 ID 可能相同，比對整個 `CameraRef`
+    /// 同時回放的攝影機，依格子順序；只有一支時就是 `camera`
+    @State private var tiles: [CameraRef]
+    /// 分割時放大選取的那一支（其他支繼續播，回到分割不用重新載入）
+    @State private var enlarged = false
+    /// 目前回放的攝影機，分割時是選取的那一格（左右滑影像可切換，從同一個時間接著播）。自訂畫面會換到別台 DVR，頻道 ID 可能相同，比對整個 `CameraRef`
     @State private var camera: CameraRef
     private let initialDevice: DeviceModel
     private let origin: CameraRef
+    /// 帶進來的攝影機超過上限
+    private let tooMany: Bool
     @Environment(PhoneStore.self) private var store
     private var device: DeviceModel { store.device(camera.deviceID) ?? initialDevice }
     private var channelID: String { camera.channelID }
     /// 已載入錄影範圍的攝影機（換攝影機時，接續的時間若沒有錄影就跳到下一段）
-    @State private var loadedChannel: CameraRef?
+    @State private var loadedTiles: [CameraRef] = []
 
-    /// `bookmark`：打開就跳到這個書籤的時間
-    init(device: DeviceModel, channelID: String, bookmark: Bookmark? = nil) {
+    /// `group`：一起回放的攝影機（第一支就是 `channelID`）；`bookmark`：打開就跳到這個書籤的時間
+    init(device: DeviceModel, channelID: String, group: [CameraRef] = [], bookmark: Bookmark? = nil) {
         initialDevice = device
+        let list = Array(group.prefix(MultiPlaybackController.maxTiles))
+        _tiles = State(initialValue: list.isEmpty ? [CameraRef(deviceID: device.id, channelID: channelID)] : list)
+        tooMany = group.count > list.count
         origin = CameraRef(deviceID: device.id, channelID: channelID)
         _camera = State(initialValue: CameraRef(deviceID: device.id, channelID: channelID))
         if let bookmark {
@@ -25,11 +34,14 @@ struct PlaybackView: View {
         }
     }
 
-    @State private var controller = PlaybackController()
+    @State private var controller = MultiPlaybackController()
     @State private var day = DVRTimeZone.device.today
     /// `day` 是以哪個時區算出的（換成 DVR 時區時保留日曆上的日期）
     @State private var dayZone = DVRTimeZone.device
+    /// 時間軸上的錄影範圍（分割時是所有格子合起來的）
     @State private var ranges: [DVRConnection.RecordRange] = []
+    /// 每支攝影機自己的錄影範圍
+    @State private var rangesOf: [CameraRef: [DVRConnection.RecordRange]] = [:]
     @State private var loadingRanges = false
     @State private var rangeError: String?
     @State private var nearby: (before: Date?, after: Date?) = (nil, nil)
@@ -89,7 +101,6 @@ struct PlaybackView: View {
     /// 播放跨過午夜、日期自動換過去時設定：重新載入當天錄影範圍但不中斷播放
     @State private var followedDay: Date?
 
-    private let speeds: [Double] = [0.5, 1, 2, 4, 8, 16]
     /// 影像全螢幕的版面：手機橫放，或按了「全畫面」
     private var landscape: Bool { vSize == .compact || fullScreen }
     private var fullScreen: Bool { nav?.fullScreen ?? false }
@@ -100,7 +111,7 @@ struct PlaybackView: View {
     private var sideInset: CGFloat { hSize == .regular ? 16 : 0 }
     /// 自訂畫面混放多台 DVR 時，標出是哪一台
     private var dvrName: String? {
-        Set(store.siblings(of: camera, nav: nav).map(\.deviceID)).count > 1 ? device.config.name : nil
+        Set((multi ? tiles : store.siblings(of: camera, nav: nav)).map(\.deviceID)).count > 1 ? device.config.name : nil
     }
     private var cinemaTitle: String {
         (dvrName.map { "\($0)・" } ?? "") + "\(device.displayName(channelID))・\(day.formatted(.dateTime.month().day().weekday().inZone(tz)))"
@@ -112,7 +123,17 @@ struct PlaybackView: View {
     private var wide: Bool { !landscape && size.width > size.height * 1.15 }
     /// 直放時影像與控制項之外還剩約 110 pt 以上（約 2 筆事件）（例如 iPhone Duo 外螢幕），事件清單直接列在下方
     private var inlineEvents: Bool {
-        !landscape && !wide && size.height - (size.width - sideInset * 2) * 9 / 16 - 230 > 110
+        !landscape && !wide && size.height - (split ? splitHeight : (size.width - sideInset * 2) * 9 / 16) - 230 > 110
+    }
+    private var multi: Bool { tiles.count > 1 }
+    /// 正在顯示分割畫面
+    private var split: Bool { multi && !enlarged }
+    /// 直放時分割畫面能用的大小：要留給時間軸與控制列
+    private var splitArea: CGSize {
+        CGSize(width: size.width - max(sideInset, SplitPlayback.spacing) * 2, height: max(size.height - 240, 120))
+    }
+    private var splitHeight: CGFloat {
+        SplitPlayback.height(rows: SplitPlayback.portraitRows(tiles.count, in: splitArea), in: splitArea)
     }
     private var isToday: Bool { day == zone.today }
     /// 日期、時間軸、時間顯示都以 DVR 的時區為準（與錄影畫面上的時間一致）
@@ -129,7 +150,7 @@ struct PlaybackView: View {
     }
 
     enum SheetKind: String, Identifiable {
-        case events, export, voice, bookmarks
+        case events, export, voice, bookmarks, cameras
         var id: String { rawValue }
     }
 
@@ -150,11 +171,12 @@ struct PlaybackView: View {
                     Button { beginVoice() } label: { CinemaButtonLabel(title: "用說的選時段", systemImage: "mic") }
                         .disabled(ranges.isEmpty || controller.currentTime == nil)
                 } leadingBottom: {
+                    camerasButton.foregroundStyle(.white).cinemaButton()
                     speedMenu.foregroundStyle(.white).cinemaButton()
                 } trailingTop: {
                     Button { sheet = .events } label: { CinemaButtonLabel(title: "事件", systemImage: "list.bullet.rectangle") }
                     Button { sheet = .export } label: { CinemaButtonLabel(title: "下載", systemImage: "square.and.arrow.down") }
-                        .disabled(ranges.isEmpty)
+                        .disabled(cameraRanges.isEmpty)
                 } trailingBottom: {
                     bookmarkButton.foregroundStyle(.white).cinemaButton()
                     Button { controller.setAudio(!controller.audioOn) } label: {
@@ -173,7 +195,7 @@ struct PlaybackView: View {
                                 .accessibilityLabel(playing ? "暫停" : "播放")
                                 .keyboardShortcut(.space, modifiers: [])
                                 skipForward
-                                PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
+                                PhoneTimeline(day: day, timeZone: tz, ranges: shownRanges, current: controller.currentTime,
                                               markers: events.filter { $0.source == .log }.map(\.start),
                                               bookmarks: store.bookmarks.times(of: camera),
                                               markIn: markIn, markOut: markOut, zoom: $zoom, compact: true,
@@ -204,10 +226,7 @@ struct PlaybackView: View {
                 }
             } else if wide {
                 VStack(spacing: 8) {
-                    video()
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .background(.black)
-                        .clipShape(.rect(cornerRadius: 12))
+                    framedVideo(cornerRadius: 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     timeline
                     if marking { markBar.frame(maxWidth: 600) }
@@ -226,11 +245,9 @@ struct PlaybackView: View {
                 .padding(.bottom, 4)
             } else {
                 VStack(spacing: 8) {
-                    video()
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .background(.black)
-                        .clipShape(.rect(cornerRadius: hSize == .regular ? 12 : 0))
-                        .padding(.horizontal, sideInset)   // 手機直放：影像貼齊左右邊緣
+                    framedVideo(cornerRadius: hSize == .regular ? 12 : 0)
+                        .frame(height: split ? splitHeight : nil)
+                        .padding(.horizontal, split ? max(sideInset, SplitPlayback.spacing) : sideInset)   // 手機直放：影像貼齊左右邊緣
                         .layoutPriority(1)   // 下方清單不可擠壓影像
                     timeline.padding(.horizontal)
                     if marking { markBar.padding(.horizontal) }
@@ -249,8 +266,8 @@ struct PlaybackView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onChange(of: bookmarkPanel) { showBookmarks = false }
         .onChange(of: roomyFullScreen) { showControls = true; barVisible = true }   // 全畫面時摺疊／展開：讓使用者看到按鈕在哪
-        .navigationTitle(device.displayName(channelID))
-        .navigationSubtitle(dvrName ?? "")
+        .navigationTitle(split ? "" : device.displayName(channelID))   // 分割時名稱在格子上，標題列也放不下
+        .navigationSubtitle(split ? "" : dvrName ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // 滿版影像時連按鈕本身都拿掉，不能只隱藏導覽列：iPhone Duo 展開再摺疊後，
@@ -268,7 +285,7 @@ struct PlaybackView: View {
                     markButton
                     voiceButton
                     Button { sheet = .export } label: { Label("下載", systemImage: "square.and.arrow.down") }
-                        .disabled(ranges.isEmpty)
+                        .disabled(cameraRanges.isEmpty)
                 }
             }
         }
@@ -284,11 +301,13 @@ struct PlaybackView: View {
                 }
             case .export:
                 ExportSheet(device: device, channelID: channelID,
-                            initialStart: controller.currentTime ?? ranges.first?.start ?? day,
+                            initialStart: controller.currentTime ?? cameraRanges.first?.start ?? day,
                             marked: markedRange, mainStream: useMain) {
                     withAnimation(.snappy) { showStarted = true }
                     clearMarksOnDismiss = true
                 }
+            case .cameras:
+                PlaybackCamerasSheet(cameras: tiles) { setTiles($0) }.equatable()
             case .bookmarks:
                 BookmarksSheet(ref: camera) { pickBookmark($0) }.equatable()
             case .voice:
@@ -311,7 +330,9 @@ struct PlaybackView: View {
                 .opacity(0)
                 .accessibilityHidden(true)
         }
-        .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online, reload: reload)) {
+        .task(id: RangesKey(tiles: tiles, day: day, reload: reload, devices: tiles.map { ref in
+            store.device(ref.deviceID).map { .init(conn: ObjectIdentifier($0.connection), online: $0.status == .online) }
+        })) {
             await loadRanges()
         }
         .task(id: QueryKey(channelID: channelID, day: day, conn: ObjectIdentifier(device.connection), online: device.status == .online)) {
@@ -329,6 +350,9 @@ struct PlaybackView: View {
             // 摺疊／展開後畫面被重建：同一支攝影機、同一天，從原本的時間接著播
             if let nav, nav.justChangedLayout, let c = nav.playbackChannel, nav.followsPlayback(c, from: camera) {
                 camera = c
+                let saved = nav.playbackTiles
+                tiles = saved.cameras.contains(c) ? saved.cameras : [c]
+                enlarged = saved.enlarged
                 pendingBookmark = nil
                 if let t = nav.playbackTime {
                     initialResume = t
@@ -338,15 +362,27 @@ struct PlaybackView: View {
                     dayZone = zone
                     (markIn, markOut) = nav.playbackMarks
                 }
+            } else if tooMany {
+                bookmarkNotice = BookmarkNotice(text: "最多同時回放 \(MultiPlaybackController.maxTiles) 支，先顯示前 \(MultiPlaybackController.maxTiles) 支")
             }
         }
-        .onChange(of: camera, initial: true) { _, c in nav?.playbackChannel = c }
+        .onChange(of: camera, initial: true) { _, c in
+            nav?.playbackChannel = c
+            if multi, c.deviceID != origin.deviceID { nav?.playbackJumpOrigin = origin }
+        }
+        .onChange(of: tiles, initial: true) { _, t in nav?.playbackTiles = (t, enlarged) }
+        .onChange(of: enlarged) { _, on in nav?.playbackTiles = (tiles, on) }
         // 第一次顯示、或連線後才讀到 DVR 時區：保留日曆上的日期
         .onChange(of: zone, initial: true) { _, new in
             guard new != dayZone else { return }
             // 連線後才讀到 DVR 時區，而書籤還沒跳過去：以書籤的時間重新算是哪一天
             if let b = pendingBookmark, b.camera == camera {
                 day = new.startOfDay(for: b.time)
+                dayZone = new
+                return
+            }
+            // 分割時選到另一台 DVR 的格子，日期的起點一樣：繼續播
+            if multi, let t = controller.currentTime, new.startOfDay(for: t) == day {
                 dayZone = new
                 return
             }
@@ -452,15 +488,60 @@ struct PlaybackView: View {
 
     private func video(badgeInset: CGFloat = 0) -> some View {
         ZStack {
-            ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) }, badgeInset: badgeInset)
-                .id(camera)   // 切換頻道時還原縮放
+            if split {
+                SplitPlayback(tiles: tiles.map { SplitTile(ref: $0, name: tileName($0), gap: gap(of: $0)) },
+                              subs: controller.subs, selected: camera,
+                              rows: { landscape || wide ? AutoGrid.rows(count: tiles.count, in: $0, spacing: SplitPlayback.spacing)
+                                  : SplitPlayback.portraitRows(tiles.count, in: splitArea) },
+                              onTap: { tapTile($0) }, onEnlarge: { select($0); enlarged = true },
+                              onRemove: { ref in setTiles(tiles.filter { $0 != ref }) })
+                    // 兩側有黑邊放按鈕時，格子不要排到按鈕下面
+                    .padding(.horizontal, landscape && sideSpaceForButtons ? badgeInset : 0)
+            } else {
+                ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) }, badgeInset: badgeInset,
+                              onBack: multi ? { enlarged = false } : nil)
+                    .id(camera)   // 切換頻道時還原縮放
+            }
             // 換到沒有錄影的日期：蓋掉前一天留下的畫面，免得誤會是那天的影像（左右滑換攝影機仍可用）
             if noRecording { Color.black.allowsHitTesting(false) }
             overlay
         }
     }
 
-    private var noRecording: Bool { !loadingRanges && rangeError == nil && device.status == .online && ranges.isEmpty }
+    /// 直放與寬螢幕：單一影像固定 16:9，分割時用滿給它的空間
+    @ViewBuilder private func framedVideo(cornerRadius: CGFloat) -> some View {
+        if split {
+            video()
+        } else {
+            video().aspectRatio(16 / 9, contentMode: .fit).background(.black).clipShape(.rect(cornerRadius: cornerRadius))
+        }
+    }
+
+    /// 格子上的名稱；混放多台 DVR 時加上是哪一台
+    private func tileName(_ ref: CameraRef) -> String {
+        guard let d = store.device(ref.deviceID) else { return "攝影機" }
+        return (dvrName == nil ? "" : "\(d.config.name)・") + d.displayName(ref.channelID)
+    }
+
+    /// 這支攝影機現在為什麼沒有影像；有錄影（或還不知道）時為 nil
+    private func gap(of ref: CameraRef) -> PlaybackGap? {
+        guard store.device(ref.deviceID)?.status == .online else { return .offline }
+        guard let list = rangesOf[ref] else { return nil }
+        guard let last = list.map(\.end).max() else { return .noRecording }
+        guard let t = controller.currentTime else { return nil }
+        // 今天的清單是打開時查的，之後才錄到的不算沒有
+        if isToday, t >= last { return nil }
+        // 前後差幾秒是兩段錄影之間的小空隙
+        return list.contains { $0.start.addingTimeInterval(-5) <= t && t < $0.end.addingTimeInterval(5) } ? nil : .noRecording
+    }
+
+    /// 選取的那支自己的錄影範圍（下載、語音選時段用）
+    private var cameraRanges: [DVRConnection.RecordRange] { multi ? rangesOf[camera] ?? [] : ranges }
+    /// 時間軸上畫的：分割時是所有格子合起來的，放大一支時只有那一支
+    private var shownRanges: [DVRConnection.RecordRange] { enlarged ? cameraRanges : ranges }
+
+    private var noRecording: Bool { !loadingRanges && rangeError == nil && anyOnline && ranges.isEmpty }
+    private var anyOnline: Bool { tiles.contains { store.device($0.deviceID)?.status == .online } }
 
     @ViewBuilder private var overlay: some View {
         if loadingRanges {
@@ -471,7 +552,7 @@ struct PlaybackView: View {
                 Text(rangeError)
                 Button("重試") { Task { await loadRanges() } }.buttonStyle(.bordered).tint(.white)
             }
-        } else if device.status != .online && ranges.isEmpty {
+        } else if !anyOnline && ranges.isEmpty {
             status { ProgressView().tint(.white); Text("連線中…") }
         } else if ranges.isEmpty {
             status {
@@ -487,6 +568,9 @@ struct PlaybackView: View {
                 }
                 .buttonStyle(.bordered).tint(.white)
             }
+        } else if multi {
+            // 分割時每一格自己顯示狀態
+            if enlarged, let i = tiles.firstIndex(of: camera) { PlaybackTileStatus(gap: gap(of: camera), phase: controller.subs[i].phase) }
         } else {
             switch controller.phase {
             case .loading: status { ProgressView().tint(.white) }
@@ -546,7 +630,7 @@ struct PlaybackView: View {
     }
 
     private var timeline: some View {
-        PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
+        PhoneTimeline(day: day, timeZone: tz, ranges: shownRanges, current: controller.currentTime,
                       markers: events.filter { $0.source == .log }.map(\.start),
                       bookmarks: store.bookmarks.times(of: camera),
                       markIn: markIn, markOut: markOut, zoom: $zoom) { t in
@@ -570,28 +654,19 @@ struct PlaybackView: View {
                 Spacer(minLength: 0)
                 skipForward
                 Spacer(minLength: 0)
-                audioButton.frame(width: 92, alignment: .trailing)
             }
             .disabled(ranges.isEmpty)
+            HStack(spacing: 0) {
+                camerasButton
+                audioButton.disabled(ranges.isEmpty)
+            }
+            .frame(width: 92, alignment: .trailing)
         }
     }
 
     private var speedMenu: some View {
-        Menu {
-            Picker("速度", selection: Binding(get: { controller.speed }, set: { controller.setSpeed($0) })) {
-                ForEach(speeds, id: \.self) { Text(Self.speedText($0)).tag($0) }
-            }
-            if advanced {
-                Picker("畫質", selection: $mainStream) {
-                    Text("流暢").tag(false)
-                    Text("高畫質").tag(true)
-                }
-            }
-        } label: {
-            Text(Self.speedText(controller.speed))
-                .font(.subheadline.monospacedDigit().weight(.semibold))
-                .frame(minWidth: 44, minHeight: 44)
-        }
+        SpeedMenu(speed: controller.speed, mainStream: advanced ? mainStream : nil,
+                  onSpeed: { controller.setSpeed($0) }, onStream: { mainStream = $0 }).equatable()
     }
 
     private var skipBack: some View {
@@ -618,6 +693,17 @@ struct PlaybackView: View {
         .keyboardShortcut(.space, modifiers: [])
     }
 
+    /// 選擇要同時回放哪幾支攝影機
+    private var camerasButton: some View {
+        Button { sheet = .cameras } label: {
+            Image(systemName: multi ? "square.grid.2x2.fill" : "square.grid.2x2")
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel("同時回放其他攝影機")
+        .accessibilityValue(multi ? "\(tiles.count) 支" : "")
+    }
+
     private var audioButton: some View {
         Button { controller.setAudio(!controller.audioOn) } label: {
             Image(systemName: controller.audioOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -641,6 +727,7 @@ struct PlaybackView: View {
             HStack(spacing: 4) {
                 boxedTime
                 bookmarkButton
+                camerasButton
                 Group {
                     speedMenu
                     audioButton
@@ -753,8 +840,6 @@ struct PlaybackView: View {
         }
     }
 
-    private static func speedText(_ s: Double) -> String { s == 0.5 ? "0.5×" : "\(Int(s))×" }
-
     // MARK: - 動作
 
     private var marking: Bool { markIn != nil }
@@ -799,7 +884,7 @@ struct PlaybackView: View {
 
     /// 可以加書籤的播放時間（換到別的日期、還沒開始播放時沒有）
     private var bookmarkTime: Date? {
-        guard !ranges.isEmpty, let t = controller.currentTime, zone.isSameDay(t, day) else { return nil }
+        guard !ranges.isEmpty, let t = controller.currentTime, zone.isSameDay(t, day), !multi || gap(of: camera) == nil else { return nil }
         return t
     }
 
@@ -815,7 +900,8 @@ struct PlaybackView: View {
         guard let z = store.device(b.camera.deviceID)?.timeZone else { return }
         let d = z.startOfDay(for: b.time)
         // 已載入的範圍裡沒有：可能是打開之後才錄的，重新載入再判斷
-        if b.camera == camera, d == day, loadedDay == day, !loadingRanges, b.isCovered(by: ranges) {
+        if tiles.contains(b.camera), d == day, loadedDay == day, !loadingRanges, b.isCovered(by: rangesOf[b.camera] ?? []) {
+            select(b.camera)
             startOrSeek(b.time, snap: false)
             return
         }
@@ -823,7 +909,8 @@ struct PlaybackView: View {
         followedDay = nil
         pendingBookmark = b
         pendingTime = nil
-        camera = b.camera
+        if !tiles.contains(b.camera), let i = tiles.firstIndex(of: camera) { tiles[i] = b.camera }   // 換掉選取的那一格
+        select(b.camera)
         dayZone = z
         day = d
         reload += 1
@@ -833,7 +920,7 @@ struct PlaybackView: View {
     private func jump(to t: Date) {
         let d = zone.startOfDay(for: t)
         // 今天的錄影清單是打開時查的：找不到就重新查一次，可能是之後才錄的
-        if d == day, loadedDay == day, loadedChannel == camera, !loadingRanges, !isToday || ranges.playable(near: t)?.exact == true {
+        if d == day, loadedDay == day, loadedTiles == tiles, !loadingRanges, !isToday || ranges.playable(near: t)?.exact == true {
             playNearest(t)
             return
         }
@@ -880,7 +967,7 @@ struct PlaybackView: View {
     /// 這段時間有沒有錄影。今天的清單是打開時查的，之後才錄到的不算沒有
     private func hasRecording(_ m: SpokenRange.Match) -> Bool {
         let end = m.end ?? m.start.addingTimeInterval(1)
-        return ranges.contains { $0.start < end && m.start < $0.end } || (isToday && ranges.last.map { end > $0.end } ?? false)
+        return cameraRanges.contains { $0.start < end && m.start < $0.end } || (isToday && cameraRanges.last.map { end > $0.end } ?? false)
     }
 
     private var markBar: some View {
@@ -908,63 +995,145 @@ struct PlaybackView: View {
     }
 
     private func loadRanges() async {
+        let refs = tiles
+        let jumping = pendingBookmark != nil || pendingTime != nil
         // 播放跨日、日期自動換過去：只更新錄影範圍，影像繼續播
-        if followedDay == day, pendingBookmark == nil, pendingTime == nil {
-            followedDay = nil
-            guard device.status == .online,
-                  let r = try? await device.connection.recordRanges(channelId: channelID, day: day),
-                  !Task.isCancelled else { return }
-            ranges = r
-            loadedDay = day
-            loadedChannel = camera
+        let followed = followedDay == day && !jumping
+        if followed { followedDay = nil }
+        let sameDay = loadedDay == day
+        // 同一天裡加入或移除幾支：其他支繼續播
+        let keep = followed || (sameDay && !jumping && controller.isActive && !Set(refs).isDisjoint(with: loadedTiles))
+        let resumeAt = sameDay ? controller.currentTime : (loadedDay == nil ? initialResume : nil)
+        let online = refs.filter { store.device($0.deviceID)?.status == .online }
+        if followed, online.isEmpty { return }
+        if !keep || online.isEmpty {
+            controller.stop()
+            ranges = []
+            rangesOf = [:]
+            nearby = (nil, nil)
+        }
+        rangeError = nil
+        loadingRanges = !keep && !online.isEmpty
+        guard !online.isEmpty else { return }
+        defer { if !Task.isCancelled { loadingRanges = false } }   // 被取消時由接手的那次決定
+
+        let (found, failure) = await queryRanges(online)
+        guard !Task.isCancelled else { return }
+        guard !found.isEmpty else {
+            if !keep, let failure { rangeError = DeviceModel.describe(failure) }
             return
         }
-        let resumeAt = loadedDay == day ? controller.currentTime : (loadedDay == nil ? initialResume : nil)
-        controller.stop()
-        ranges = []
-        rangeError = nil
-        nearby = (nil, nil)
-        guard device.status == .online else { return }
-        loadingRanges = true
-        defer { loadingRanges = false }
-        do {
-            let r = try await device.connection.recordRanges(channelId: channelID, day: day)
-            guard !Task.isCancelled else { return }
-            ranges = r
-            let channelChanged = loadedChannel != nil && loadedChannel != camera
-            loadedDay = day
-            loadedChannel = camera
-            // 點書籤換過來的：直接跳到書籤的時間（中途又換了攝影機或日期就作廢）
-            if let b = pendingBookmark {
-                pendingBookmark = nil
-                if b.camera == camera, zone.startOfDay(for: b.time) == day {
-                    let covered = b.isCovered(by: r)
-                    if !covered { withAnimation { bookmarkNotice = BookmarkNotice(text: Bookmark.missingText) } }
-                    if !r.isEmpty { startOrSeek(b.time, snap: !covered); return }
+        let changed = !loadedTiles.isEmpty && loadedTiles != refs
+        rangesOf = found
+        combineRanges()
+        loadedDay = day
+        loadedTiles = refs
+        if keep {
+            // 有變動才動播放中的影像：能只換一部分就只換一部分，不行就從同一個時間重新開始
+            if !controller.isPlaying(sources), !controller.update(sources), let t = controller.currentTime { startOrSeek(t) }
+            return
+        }
+        // 點書籤換過來的：直接跳到書籤的時間（中途又換了攝影機或日期就作廢）
+        if let b = pendingBookmark {
+            pendingBookmark = nil
+            if b.camera == camera, zone.startOfDay(for: b.time) == day {
+                let covered = b.isCovered(by: found[camera] ?? [])
+                if !covered { withAnimation { bookmarkNotice = BookmarkNotice(text: Bookmark.missingText) } }
+                if !ranges.isEmpty { startOrSeek(b.time, snap: !covered); return }
+            }
+        }
+        if let t = pendingTime {
+            pendingTime = nil
+            if zone.startOfDay(for: t) == day, !ranges.isEmpty { playNearest(t); return }
+        }
+        if let resumeAt, !ranges.isEmpty {
+            // 換頻道：新頻道在這個時間可能沒有錄影，沒有就跳到下一段
+            startOrSeek(resumeAt, snap: changed)
+            return
+        }
+        guard let first = ranges.first else {
+            nearby = (try? await device.connection.nearestRecordingDays(channelId: channelID, around: day)) ?? (nil, nil)
+            return
+        }
+        // 從當日第一段錄影開始（今天則從 10 分鐘前開始）；錄影段從前一天開始時從當天 00:00 播
+        var start = max(first.start, day)
+        if isToday, let end = ranges.map(\.end).max() {
+            start = max(start, min(end, Date()).addingTimeInterval(-600))
+        }
+        startOrSeek(start)
+    }
+
+    /// 同時查幾支攝影機當天的錄影範圍；查不到的不在結果裡
+    private func queryRanges(_ refs: [CameraRef]) async -> (found: [CameraRef: [DVRConnection.RecordRange]], failure: (any Error)?) {
+        let day = day
+        return await withTaskGroup(of: (CameraRef, Result<[DVRConnection.RecordRange], any Error>).self) { group in
+            for ref in refs {
+                guard let conn = store.device(ref.deviceID)?.connection else { continue }
+                group.addTask {
+                    do { return (ref, .success(try await conn.recordRanges(channelId: ref.channelID, day: day))) } catch { return (ref, .failure(error)) }
                 }
             }
-            if let t = pendingTime {
-                pendingTime = nil
-                if zone.startOfDay(for: t) == day, !r.isEmpty { playNearest(t); return }
+            var found: [CameraRef: [DVRConnection.RecordRange]] = [:]
+            var failure: (any Error)?
+            for await (ref, result) in group {
+                switch result {
+                case .success(let r): found[ref] = r
+                case .failure(let e): failure = e
+                }
             }
-            if let resumeAt, !r.isEmpty {
-                // 換頻道：新頻道在這個時間可能沒有錄影，沒有就跳到下一段
-                startOrSeek(resumeAt, snap: channelChanged)
-                return
-            }
-            if r.isEmpty {
-                nearby = (try? await device.connection.nearestRecordingDays(channelId: channelID, around: day)) ?? (nil, nil)
-                return
-            }
-            // 從當日第一段錄影開始（今天則從 10 分鐘前開始）；錄影段從前一天開始時從當天 00:00 播
-            var start = max(r[0].start, day)
-            if isToday, let last = r.last {
-                start = max(start, min(last.end, Date()).addingTimeInterval(-600))
-            }
-            startOrSeek(start)
-        } catch {
-            if !Task.isCancelled { rangeError = DeviceModel.describe(error) }
+            return (found, failure)
         }
+    }
+
+    private func combineRanges() {
+        ranges = multi ? DVRConnection.RecordRange.merged(tiles.compactMap { rangesOf[$0] }) : rangesOf[camera] ?? []
+    }
+
+    // MARK: 多畫面
+
+    /// 播放來源，依格子順序。分割時沒連線、那天沒有錄影的留空，不佔用 DVR 的連線
+    private var sources: [(conn: DVRConnection, channelID: String)?] {
+        guard multi else { return [(device.connection, channelID)] }
+        return tiles.map { ref in
+            guard let d = store.device(ref.deviceID), d.status == .online, rangesOf[ref]?.isEmpty != true else { return nil }
+            return (d.connection, ref.channelID)
+        }
+    }
+
+    /// 選取某一格：聲音、書籤、事件、下載都改成這一支
+    private func select(_ ref: CameraRef) {
+        guard let i = tiles.firstIndex(of: ref) else { return }
+        camera = ref
+        controller.setFocus(i)
+    }
+
+    /// 點沒選取的格子是選取；全畫面時點已選取的那格是顯示／隱藏控制列
+    private func tapTile(_ ref: CameraRef) {
+        let show = ref != camera || !barVisible
+        select(ref)
+        guard landscape else { return }
+        withAnimation(.snappy) { showControls = show; barVisible = show }
+    }
+
+    /// 換成這幾支攝影機。留著的那幾支移到新的位置、繼續播
+    private func setTiles(_ list: [CameraRef]) {
+        guard !list.isEmpty, list != tiles else { return }
+        var now: [CameraRef?] = tiles + Array(repeating: nil, count: MultiPlaybackController.maxTiles - tiles.count)
+        for i in list.indices where now[i] != list[i] {
+            guard let j = now.firstIndex(of: list[i]) else { continue }
+            controller.swap(i, j)
+            now.swapAt(i, j)
+        }
+        let old = tiles.firstIndex(of: camera) ?? 0
+        let added = !Set(list).isSubset(of: tiles)
+        tiles = list
+        select(list.contains(camera) ? camera : list[min(old, list.count - 1)])
+        if !multi { enlarged = false }
+        // 只是移除：錄影範圍都有了，馬上更新畫面；有加入的等查完錄影範圍再開始播
+        guard !added, controller.isActive, loadedDay == day else { return }
+        loadedTiles = list
+        combineRanges()
+        if ranges.isEmpty { controller.stop() } else if !controller.isPlaying(sources), !controller.update(sources), let t = controller.currentTime { startOrSeek(t) }
     }
 
     private func loadEvents() async {
@@ -980,12 +1149,13 @@ struct PlaybackView: View {
     private func startOrSeek(_ t: Date, reopen: Bool = false, snap: Bool = true) {
         // 點到沒有錄影的空白處：跳到下一段錄影的開頭
         var target = t
-        if snap, !ranges.contains(where: { $0.start <= t && t < $0.end }), let next = ranges.first(where: { $0.start > t }) {
+        let list = shownRanges
+        if snap, !list.contains(where: { $0.start <= t && t < $0.end }), let next = list.first(where: { $0.start > t }) {
             target = next.start
         }
         seekCount += 1
         if reopen { controller.stop() }
-        controller.open(connection: device.connection, channelID: channelID, mainStream: useMain, at: target)
+        controller.open(sources, focus: tiles.firstIndex(of: camera) ?? 0, mainStream: useMain, at: target)
     }
 
     /// 播放時間跨過午夜（往後播到隔天，或倒退到前一天）：日期直接換過去
@@ -1008,10 +1178,12 @@ struct PlaybackView: View {
 
     /// 左右滑切換：這台 DVR 的所有頻道，或自訂畫面的攝影機之間循環（離線的攝影機也可能有錄影）
     private func switchChannel(by step: Int) {
-        let list = store.siblings(of: camera, nav: nav)
+        let list = multi ? tiles : store.siblings(of: camera, nav: nav)   // 分割時放大一支：在這幾格之間換
         guard list.count > 1 else { return }
         let i = list.firstIndex(of: camera) ?? 0
-        camera = list[(i + step + list.count) % list.count]
+        let next = list[(i + step + list.count) % list.count]
+        if !multi { tiles = [next] }
+        select(next)
     }
 
     private struct AutoHide: Hashable {
@@ -1025,8 +1197,49 @@ struct PlaybackView: View {
         let day: Date
         let conn: ObjectIdentifier
         let online: Bool
-        var reload = 0
     }
+
+    private struct RangesKey: Hashable {
+        struct Device: Hashable { let conn: ObjectIdentifier, online: Bool }
+        let tiles: [CameraRef]
+        let day: Date
+        let reload: Int
+        let devices: [Device?]
+    }
+}
+
+/// 倍速（與畫質）選單。獨立成一個 View：播放時回放畫面每秒重算好幾次，選單跟著更新會點了沒反應
+struct SpeedMenu: View, Equatable {
+    let speed: Double
+    var speeds: [Double] = [0.5, 1, 2, 4, 8, 16]
+    /// nil 表示不提供選畫質
+    var mainStream: Bool?
+    let onSpeed: (Double) -> Void
+    var onStream: (Bool) -> Void = { _ in }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.speed == b.speed && a.mainStream == b.mainStream }
+
+    var body: some View {
+        Menu {
+            Picker("速度", selection: Binding(get: { speed }, set: { onSpeed($0) })) {
+                ForEach(speeds, id: \.self) { Text(Self.text($0)).tag($0) }
+            }
+            if let mainStream {
+                Picker("畫質", selection: Binding(get: { mainStream }, set: { onStream($0) })) {
+                    Text("流暢").tag(false)
+                    Text("高畫質").tag(true)
+                }
+            }
+        } label: {
+            Text(Self.text(speed))
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel("速度")
+        .accessibilityValue(Self.text(speed))
+    }
+
+    private static func text(_ s: Double) -> String { s == 0.5 ? "0.5×" : "\(Int(s))×" }
 }
 
 /// 書籤按鈕的選單。獨立成一個 View：理由同 `DayCalendar`，播放時跟著更新會讓點選單沒反應

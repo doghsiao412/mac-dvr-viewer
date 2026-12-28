@@ -290,7 +290,10 @@ struct DeviceListView: View {
         let empty = dev.isEmpty(ch.id)
         // 右側正在看這支（從分割畫面點進去、回放、左右滑換到這支），但左側選取停在別處：另外標出來
         let watching = nav.watching == ref && nav.selection != .camera(ref)
-        let playback = { if case .playback = nav.path.last { true } else { false } }()
+        let playback = switch nav.path.last {
+        case .playback, .playbackGroup: true
+        default: false
+        }
         return Label {
             HStack {
                 Text(dev.displayName(ch.id))
@@ -413,6 +416,11 @@ struct PhoneDestination: View {
             if let device = device(ref.deviceID) { LiveView(device: device, channelID: ref.channelID) }
         case .playback(let ref):
             if let device = device(ref.deviceID) { PlaybackView(device: device, channelID: ref.channelID) }
+        case .playbackGroup(let refs):
+            let list = refs.filter { device($0.deviceID) != nil }
+            if let first = list.first, let device = device(first.deviceID) {
+                PlaybackView(device: device, channelID: first.channelID, group: list)
+            }
         case .bookmark(let b):
             if let device = device(b.camera.deviceID) { PlaybackView(device: device, channelID: b.camera.channelID, bookmark: b) }
         }

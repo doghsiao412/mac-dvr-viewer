@@ -7,6 +7,8 @@ enum PhoneRoute: Hashable {
     case device(UUID)
     case live(CameraRef)
     case playback(CameraRef)
+    /// 幾支攝影機同時回放（超過上限時只播前面幾支）
+    case playbackGroup([CameraRef])
     /// 從「書籤」分頁打開：直接播放書籤的時間
     case bookmark(Bookmark)
 }
@@ -147,6 +149,9 @@ struct ChannelGridView: View {
             }
             if hasContent, showsToolbar, !arranging {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { playBack() } label: { Label("錄影回放", systemImage: "clock.arrow.circlepath") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { withAnimation(.snappy) { nav?.fullScreen = true } } label: {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
@@ -187,6 +192,14 @@ struct ChannelGridView: View {
         .sensoryFeedback(.selection, trigger: order) { old, new in old != nil && new != nil }
     }
 
+    /// 這一頁的攝影機一起回放
+    private func playBack() {
+        let per = grid.per
+        let list = Array(cameras.dropFirst(page * per).prefix(per))
+        guard let first = list.first else { return }
+        nav?.path.append(list.count == 1 ? .playback(first) : .playbackGroup(list))
+    }
+
     // MARK: 版面
 
     /// 目前的分割方式，以及一頁裡每一格的位置
@@ -202,10 +215,12 @@ struct ChannelGridView: View {
         let area = CGSize(width: gridSize.width - 8, height: gridSize.height)
         // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
         let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
-        let per = g.cols * g.rows
+        let cells = g.cols * g.rows
         // 自動分割、直放、一頁放得下：高度有剩時把前幾支攝影機放大成整列
-        let mosaic = capacity == 0 && chs.count <= per ? Self.mosaic(for: area, count: chs.count) ?? Self.uneven(for: area, count: chs.count, than: g) : nil
+        let mosaic = capacity == 0 && chs.count <= cells ? Self.mosaic(for: area, count: chs.count) ?? Self.uneven(for: area, count: chs.count, than: g) : nil
         let rows = mosaic ?? Array(repeating: g.cols, count: g.rows)
+        // 混排剛好放滿、沒有空格。每頁格數一定要等於 `frames` 的數量，不然補空格時會超出範圍（攝影機支數與欄×列不同時當掉過）
+        let per = mosaic == nil ? cells : chs.count
         return Grid(mixed: Set(chs.map(\.deviceID)).count > 1,   // 混放多台 DVR：名稱前加上 DVR
                     per: per, pages: (chs.count + per - 1) / per,
                     frames: AutoGrid.frames(rows: rows, in: area, spacing: Self.spacing).map { $0.offsetBy(dx: 4, dy: 0) })
@@ -360,14 +375,9 @@ struct ChannelGridView: View {
     /// 在所有攝影機都看得到、不超出高度的前提下，整列的越多越好（例如 6 支：兩支整列＋兩列各兩支）。
     /// 沒有比平均分割好（一列都放大不了）時回傳 nil。
     static func mosaic(for size: CGSize, count n: Int) -> [Int]? {
-        guard size.height > size.width, size.width > 0, n > 1 else { return nil }
-        let full = size.width * 9 / 16, half = (size.width - spacing) / 2 * 9 / 16
-        for single in stride(from: n, through: 1, by: -1) where (n - single) % 2 == 0 {
-            let double = (n - single) / 2
-            let height = CGFloat(single) * full + CGFloat(double) * half + CGFloat(single + double - 1) * spacing
-            if height <= size.height { return Array(repeating: 1, count: single) + Array(repeating: 2, count: double) }
-        }
-        return nil
+        guard size.height > size.width, n > 1 else { return nil }
+        let rows = AutoGrid.stacked(count: n, width: size.width, height: size.height, spacing: spacing)
+        return rows?.first == 1 ? rows : nil
     }
 
     /// 橫向、數量除不盡時（3、5、7 支…）：第一列放少一點、放大，例如 3 支「上一下二」，不要排成一長條。

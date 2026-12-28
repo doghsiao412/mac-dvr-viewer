@@ -6,6 +6,7 @@ import SwiftUI
 /// - 放大後單指拖曳：平移（不會拖出畫面邊界）
 /// - 點兩下：未放大時放大 2.5 倍（以點的位置為中心）；已放大時還原
 /// - 左上角顯示倍率，點一下還原
+/// - 有設定 `onBack`（從分割畫面放大這一支）：未放大時點兩下回到分割畫面，左上角也有按鈕
 /// - 未放大時左右滑：切換到上一支／下一支攝影機（onSwipe：-1 上一支、+1 下一支）
 struct ZoomableVideo<Surface: View>: View {
     /// 影像本身（即時與回放是 `VideoSurface`，下載項目是 `ClipSurface`）
@@ -13,6 +14,7 @@ struct ZoomableVideo<Surface: View>: View {
     var onSwipe: ((Int) -> Void)? = nil
     /// 倍率按鈕距離左緣的距離（滿版時避開左側的按鈕欄）
     var badgeInset: CGFloat = 0
+    var onBack: (() -> Void)? = nil
 
     /// 未放大時左右滑的位移（畫面跟著手指移動一點，放開後彈回）
     @State private var swipeOffset: CGFloat = 0
@@ -41,20 +43,28 @@ struct ZoomableVideo<Surface: View>: View {
             .contentShape(.rect)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
             .gesture(magnify.simultaneously(with: drag))
-            .onTapGesture(count: 2) { p in toggleZoom(at: p) }
+            .onTapGesture(count: 2) { p in if let onBack, !zoomed { onBack() } else { toggleZoom(at: p) } }
             .overlay(alignment: .topLeading) {
-                if zoomed {
-                    Button { reset() } label: {
-                        Label(String(format: "%.1f×", zoom), systemImage: "arrow.down.right.and.arrow.up.left")
-                            .font(.caption.monospacedDigit().weight(.semibold))
+                HStack(spacing: 8) {
+                    if let onBack {
+                        Button(action: onBack) {
+                            Label("分割", systemImage: "square.grid.2x2").font(.caption.weight(.semibold))
+                        }
+                        .accessibilityLabel("回到分割畫面")
                     }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
-                    .padding(8)
-                    .padding(.leading, badgeInset)
-                    .accessibilityLabel("還原畫面大小")
-                    .transition(.opacity)
+                    if zoomed {
+                        Button { reset() } label: {
+                            Label(String(format: "%.1f×", zoom), systemImage: "arrow.down.right.and.arrow.up.left")
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                        }
+                        .accessibilityLabel("還原畫面大小")
+                        .transition(.opacity)
+                    }
                 }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .padding(8)
+                .padding(.leading, badgeInset)
             }
             .sensoryFeedback(.selection, trigger: swipeCount)
             .accessibilityAction(named: "放大") { setZoom(min(zoom * 2, maxZoom), anchor: center) }
@@ -155,7 +165,7 @@ struct ZoomableVideo<Surface: View>: View {
 }
 
 extension ZoomableVideo where Surface == VideoSurface {
-    init(renderer: VideoRenderer, onSwipe: ((Int) -> Void)? = nil, badgeInset: CGFloat = 0) {
-        self.init(surface: VideoSurface(renderer: renderer), onSwipe: onSwipe, badgeInset: badgeInset)
+    init(renderer: VideoRenderer, onSwipe: ((Int) -> Void)? = nil, badgeInset: CGFloat = 0, onBack: (() -> Void)? = nil) {
+        self.init(surface: VideoSurface(renderer: renderer), onSwipe: onSwipe, badgeInset: badgeInset, onBack: onBack)
     }
 }
