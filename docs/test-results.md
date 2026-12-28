@@ -885,4 +885,4 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | 點一下、拖曳時間軸跳到該時間 | iPhone 17e（點）、Duo 外螢幕（拖曳）模擬器＋模擬 DVR | ✅ |
 | `swift test` 97 項；iPhone、Mac、Apple TV 編譯 | 自動測試、建置 | ✅（Mac 與 Apple TV 只編譯，時間軸外觀沒有更動） |
 | iPhone／iPad 2.1.2（91）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果與 TestFlight 安裝未確認 |
-| 實機 | — | ⏳ 未測 |
+| 實機（2.1.2 build 91，含時間軸列的日期按鈕） | 使用者回報 | ✅ 「實機測試都正常」（沒有逐項列出機型與 DVR） |
