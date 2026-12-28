@@ -8,7 +8,7 @@ import SwiftUI
 /// - 拖曳時間條：放開後跳到紅線所指時間
 /// - 觸控板左右滑動：平移，停止約 0.35 秒後跳轉
 /// - 縮放（調整精度）：觸控板捏合、滑鼠滾輪／上下滑動、外部按鈕；範圍 24 小時 → 1 分鐘
-/// - 單擊：直接跳到點擊位置的時間
+/// - 單擊：直接跳到點擊位置的時間；點在書籤上則跳到書籤的時間
 /// - 按住 Shift 拖曳：標記下載範圍（起點／終點）
 struct RecordTimeline: View {
     static let playhead = TimelineStyle.playhead
@@ -26,6 +26,8 @@ struct RecordTimeline: View {
     var markOut: Date? = nil
     /// 事件標記（例如系統日誌的移動偵測時間）
     var markers: [Date] = []
+    /// 書籤的時間
+    var bookmarks: [Date] = []
     /// Shift＋拖曳選取範圍
     var onSelect: ((Date, Date) -> Void)? = nil
     var onSeek: (Date) -> Void
@@ -91,7 +93,8 @@ struct RecordTimeline: View {
                     onClick: { x in
                         let t = clamp(start.addingTimeInterval(Double(x) * secPerPt))
                         interactiveCenter = nil
-                        onSeek(t)
+                        let near = bookmarks.min { abs($0.timeIntervalSince(t)) < abs($1.timeIntervalSince(t)) }
+                        if let near, abs(near.timeIntervalSince(t)) <= 6 * secPerPt { onSeek(near) } else { onSeek(t) }
                     },
                     onSelectBegan: { selectStart = start },
                     onSelect: { x0, x1 in
@@ -149,7 +152,7 @@ struct RecordTimeline: View {
 
     private func draw(_ ctx: GraphicsContext, size: CGSize, start: Date) {
         TimelineStyle.draw(ctx, size: size, start: start, span: span, day: day, ranges: ranges,
-                           markers: markers, markIn: markIn, markOut: markOut)
+                           markers: markers, markIn: markIn, markOut: markOut, bookmarks: bookmarks)
     }
 
     static func spanText(zoom: Double) -> String { TimelineStyle.spanText(zoom: zoom) }

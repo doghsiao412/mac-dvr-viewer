@@ -34,10 +34,18 @@ struct PlaybackView: View {
     /// 逐字稿（右側面板；關閉後保留結果）
     @State private var transcript = TranscriptModel()
     @State private var showTranscript = false
+    /// 書籤清單
+    @State private var showBookmarks = false
+    /// 點了書籤、等那一天的錄影範圍載入後要跳到的時間
+    @State private var pendingBookmark: Bookmark?
+    /// 遞增時重新查詢錄影範圍（上次查詢失敗後再點書籤）
+    @State private var reload = 0
+    /// `ranges` 是哪支攝影機的
+    @State private var lastRangesRef: CameraRef?
 
     private let speeds: [Double] = [0.5, 1, 2, 4, 8, 16]
 
-    private struct QueryKey: Hashable { let ref: CameraRef?; let day: Date; let conn: ObjectIdentifier?; let grid: [CameraRef?] }
+    private struct QueryKey: Hashable { let ref: CameraRef?; let day: Date; let conn: ObjectIdentifier?; let grid: [CameraRef?]; let reload: Int }
     private struct StartKey: Equatable { let grid: [CameraRef?]; let day: Date }
     private struct EventKey: Hashable { let grid: [CameraRef?]; let day: Date; let conns: [ObjectIdentifier] }
 
@@ -57,7 +65,7 @@ struct PlaybackView: View {
         layoutBody
         .task(id: QueryKey(ref: store.playbackRef, day: day,
                            conn: store.playbackRef.flatMap { store.device($0.deviceID) }.map { ObjectIdentifier($0.connection) },
-                           grid: store.playbackGrid)) {
+                           grid: store.playbackGrid, reload: reload)) {
             await loadRanges()
         }
         .task(id: EventKey(grid: store.playbackGrid, day: day,
@@ -142,7 +150,7 @@ struct PlaybackView: View {
             .onAppear { chrome.poke() }
             .onDisappear { chrome.stop() }
             // 彈出事件清單、下載視窗時不要隱藏
-            .onChange(of: showEvents || showExport || showTranscript || showCalendar) { _, open in chrome.pinned = open }
+            .onChange(of: showEvents || showExport || showTranscript || showCalendar || showBookmarks) { _, open in chrome.pinned = open }
     }
 
     private var normalBody: some View {
@@ -288,7 +296,11 @@ struct PlaybackView: View {
         } else if let e = rangeError {
             message("查詢錄影失敗", e, "exclamationmark.triangle")
         } else if ranges.isEmpty {
-            noRecordingView
+            ZStack {
+                // 蓋掉上一支攝影機或前一天留下的畫面（4 分割的其他格子可能還在播，不能蓋）
+                if store.playbackLayout == 1 { Color.black }
+                noRecordingView
+            }
         } else if store.playbackLayout == 1 {
             switch controller.phase {
             case .loading: ProgressView().padding(14).videoStatusBackground(Circle())
@@ -352,6 +364,7 @@ struct PlaybackView: View {
             PlaybackTimeline(controller: controller, day: day, timeZone: tz, ranges: ranges, scale: timelineScale,
                            markIn: markIn, markOut: markOut,
                            markers: events.filter { $0.ref == store.playbackRef && $0.event.source == .log }.map(\.event.start),
+                           bookmarks: store.bookmarks.filter { $0.camera == store.playbackRef }.map(\.time),
                            onSelect: { a, b in markIn = a; markOut = b }) { t in
                 startOrSeek(t)
             }
@@ -366,32 +379,37 @@ struct PlaybackView: View {
                     playbackOptions
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .disabled(noRecording)
 
-                transport.fixedSize()
+                transport.fixedSize().disabled(noRecording)
 
                 // 只建立一套工具列。ViewThatFits 會建立、量測兩套帶有 Menu 的控制項，
                 // 選單追蹤期間容易反覆觸發原生控制項與 SwiftUI 的尺寸計算。
                 GeometryReader { geometry in
-                    toolButtons(labels: geometry.size.width >= 560)
+                    toolButtons(labels: geometry.size.width >= 560, zoom: geometry.size.width >= 290)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
             }
-            // 隱藏的快捷鍵（I／O 標記起點、終點）
+            // 隱藏的快捷鍵（I／O 標記起點、終點；B 加入書籤）
             .background {
                 Group {
                     Button("") { setMark(in: true) }.keyboardShortcut("i", modifiers: [])
                     Button("") { setMark(in: false) }.keyboardShortcut("o", modifiers: [])
+                    Button("") { addBookmark() }.keyboardShortcut("b", modifiers: [])
                 }
+                .disabled(noRecording)
                 .opacity(0).accessibilityHidden(true)
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
-            .disabled(store.playbackRef == nil || ranges.isEmpty)
         }
     }
+
+    /// 沒有可播放的錄影：播放控制停用。書籤清單不停用，才能跳到其他日期
+    private var noRecording: Bool { store.playbackRef == nil || ranges.isEmpty }
 
     /// 左側：目前時間與圖例／標記範圍
     private var timeInfo: some View {
@@ -465,11 +483,18 @@ struct PlaybackView: View {
         }
     }
 
-    /// 右側：時間軸縮放、事件、標記、截圖、下載（空間不足時只顯示圖示）
-    private func toolButtons(labels: Bool) -> some View {
+    /// 右側：時間軸縮放、事件、書籤、標記、截圖、下載（空間不足時只顯示圖示）
+    private func toolButtons(labels: Bool, zoom: Bool) -> some View {
         HStack(spacing: labels ? 14 : 10) {
-            TimelineZoomControls(scale: timelineScale)
-            Divider().frame(height: 20)
+            Group {
+            if zoom {
+                TimelineZoomControls(scale: timelineScale)
+                Divider().frame(height: 20)
+            } else {
+                // 視窗很窄時放不下，會把下載等按鈕擠出面板：收起縮放按鈕（滾輪、捏合與 ⌘＋／⌘－ 仍可縮放）
+                TimelineZoomControls(scale: timelineScale).fixedSize()
+                    .opacity(0).allowsHitTesting(false).accessibilityHidden(true).frame(width: 0)
+            }
             Button { showEvents.toggle() } label: { toolLabel("事件", "list.bullet.rectangle", labels) }
                 .help("移動偵測等事件清單（E）")
                 .keyboardShortcut("e", modifiers: [])
@@ -481,6 +506,15 @@ struct PlaybackView: View {
                                   current: controller.currentTime,
                                   onPick: { pickEvent($0) })
                 }
+            }
+            .disabled(noRecording)
+            Button { showBookmarks.toggle() } label: { toolLabel("書籤", "bookmark", labels) }
+                .help("書籤清單（⌥⌘B）；播放中按 B 直接在目前時間加入書籤")
+                .popover(isPresented: $showBookmarks, arrowEdge: .top) {
+                    BookmarkListView(ref: store.playbackRef, canAdd: bookmarkTime != nil,
+                                     onAdd: { addBookmark(toast: false) }, onPick: { pickBookmark($0) })
+                }
+            Group {
             Menu {
                 Button("設為起點（I）") { setMark(in: true) }
                 Button("設為終點（O）") { setMark(in: false) }
@@ -504,6 +538,8 @@ struct PlaybackView: View {
                 .help("截圖")
             Button { showExport = true } label: { toolLabel("下載", "arrow.down.circle", labels) }
                 .help("下載錄影（⌘D）")
+            }
+            .disabled(noRecording)
         }
         .fixedSize()
     }
@@ -554,6 +590,50 @@ struct PlaybackView: View {
     private func setMark(in isIn: Bool) {
         guard let t = controller.currentTime else { return }
         if isIn { markIn = t } else { markOut = t }
+    }
+
+    /// 可以加書籤的播放時間（換到別的日期、還沒開始播放時沒有）
+    private var bookmarkTime: Date? {
+        guard !noRecording, let t = controller.currentTime, zone.isSameDay(t, day) else { return nil }
+        return t
+    }
+
+    /// 在目前的播放時間加入書籤（4 分割以選取的格子為準）
+    @discardableResult private func addBookmark(toast: Bool = true) -> Bookmark? {
+        guard let ref = store.playbackRef, let t = bookmarkTime else { return nil }
+        let r = store.addBookmark(ref, at: t)
+        if toast {
+            let time = r.bookmark.time.formatted(.dateTime.hour().minute().second().inZone(tz))
+            store.showToast(r.isNew ? "已加入書籤：\(time)" : "這個時間已經有書籤：\(time)")
+        }
+        return r.bookmark
+    }
+
+    /// 點書籤：選取那支攝影機、換到那一天，再跳到書籤的時間
+    private func pickBookmark(_ b: Bookmark) {
+        if store.playbackLayout > 1, !store.playbackSlots.contains(b.camera), let i = store.playbackSlots.firstIndex(of: nil) {
+            store.assignPlayback(b.camera, to: i)   // 4 分割有空格：放到空格，不換掉選取的那一格
+        } else {
+            store.showInPlayback(b.camera)
+        }
+        // 時區一起換好，下面算的日期才不會再被「保留日曆日期」改掉
+        dayZone = zone
+        let d = zone.startOfDay(for: b.time)
+        if d == day, lastStart == StartKey(grid: store.playbackGrid, day: d), !loadingRanges, !ranges.isEmpty,
+           lastRangesRef == b.camera {
+            playBookmark(b)
+            return
+        }
+        pendingBookmark = b
+        day = d
+        reload += 1
+    }
+
+    /// 錄影範圍已載入：跳到書籤。那段錄影已被 DVR 覆寫時提示，改播之後最近的一段
+    private func playBookmark(_ b: Bookmark) {
+        let covered = ranges.contains { $0.start.addingTimeInterval(-5) <= b.time && b.time < $0.end.addingTimeInterval(5) }
+        if !covered { store.showToast("DVR 上已經沒有這個書籤的錄影") }
+        startOrSeek(b.time, snap: !covered)
     }
 
     /// 查詢目前各格攝影機在這一天的事件
@@ -621,6 +701,16 @@ struct PlaybackView: View {
             let r = try await dev.connection.recordRanges(channelId: ref.channelID, day: day)
             guard !Task.isCancelled else { return }
             ranges = r
+            lastRangesRef = ref
+            // 點書籤換過來的：直接跳到書籤的時間（中途又換了攝影機或日期就作廢）
+            if let b = pendingBookmark {
+                pendingBookmark = nil
+                if !r.isEmpty, b.camera == ref, zone.startOfDay(for: b.time) == day {
+                    lastStart = key
+                    playBookmark(b)
+                    return
+                }
+            }
             if r.isEmpty {
                 nearby = (try? await dev.connection.nearestRecordingDays(channelId: ref.channelID, around: day)) ?? (nil, nil)
             }
@@ -680,6 +770,7 @@ struct PlaybackView: View {
             togglePlay: { togglePlay() }, skip: { controller.skip($0) }, step: { controller.step() },
             setSpeed: { controller.setSpeed($0) }, toggleAudio: { togglePlaybackAudio() },
             toggleEvents: { showEvents.toggle() }, toggleTranscript: { showTranscript.toggle() },
+            addBookmark: { addBookmark() }, toggleBookmarks: { showBookmarks.toggle() },
             markIn: { setMark(in: true) }, markOut: { setMark(in: false) },
             clearMarks: { markIn = nil; markOut = nil },
             snapshot: { snapshot() }, download: { showExport = true })
@@ -725,12 +816,13 @@ private struct PlaybackTimeline: View {
     let markIn: Date?
     let markOut: Date?
     let markers: [Date]
+    let bookmarks: [Date]
     let onSelect: (Date, Date) -> Void
     let onSeek: (Date) -> Void
 
     var body: some View {
         RecordTimeline(day: day, ranges: ranges, current: controller.currentTime, scale: scale,
-                       timeZone: timeZone, markIn: markIn, markOut: markOut, markers: markers,
+                       timeZone: timeZone, markIn: markIn, markOut: markOut, markers: markers, bookmarks: bookmarks,
                        onSelect: onSelect, onSeek: onSeek)
     }
 }

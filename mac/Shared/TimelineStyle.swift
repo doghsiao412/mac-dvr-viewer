@@ -7,6 +7,8 @@ enum TimelineStyle {
     static let playhead = Color(red: 0.78, green: 0.08, blue: 0.10)
     /// 下載範圍標記的顏色（避開排程藍、移動橘、播放紅）
     static let markColor = Color(red: 0.98, green: 0.78, blue: 0.10)
+    /// 書籤的顏色
+    static let bookmarkColor = Color(red: 0.0, green: 0.62, blue: 0.60)
     /// 時間條上方留給時刻數字的高度
     static let barTop: CGFloat = 16
     /// 1 = 顯示 24 小時；1440 = 顯示 1 分鐘
@@ -36,7 +38,8 @@ enum TimelineStyle {
 
     /// 畫出時間條：start 為左緣時間，span 為可視秒數
     static func draw(_ ctx: GraphicsContext, size: CGSize, start: Date, span: TimeInterval, day: Date,
-                     ranges: [DVRConnection.RecordRange], markers: [Date] = [], markIn: Date? = nil, markOut: Date? = nil) {
+                     ranges: [DVRConnection.RecordRange], markers: [Date] = [], markIn: Date? = nil, markOut: Date? = nil,
+                     bookmarks: [Date] = []) {
         let w = size.width, h = size.height
         let x: (Date) -> CGFloat = { CGFloat($0.timeIntervalSince(start) / span) * w }
 
@@ -79,6 +82,20 @@ enum TimelineStyle {
                 guard px >= -2, px <= w + 2 else { continue }
                 ctx.fill(Path(CGRect(x: px - 1, y: barTop - 2, width: 2, height: h - barTop + 2)), with: .color(markColor))
             }
+        }
+
+        // 書籤：直線加上小書籤（白邊，在藍色錄影段上也看得清楚）
+        for d in bookmarks {
+            let px = x(d)
+            guard px >= -5, px <= w + 5 else { continue }
+            ctx.fill(Path(CGRect(x: px - 0.75, y: barTop, width: 1.5, height: h - barTop)), with: .color(.white))
+            let flag = Path { p in
+                p.move(to: CGPoint(x: px - 4.5, y: barTop)); p.addLine(to: CGPoint(x: px + 4.5, y: barTop))
+                p.addLine(to: CGPoint(x: px + 4.5, y: barTop + 14)); p.addLine(to: CGPoint(x: px, y: barTop + 10))
+                p.addLine(to: CGPoint(x: px - 4.5, y: barTop + 14)); p.closeSubpath()
+            }
+            ctx.fill(flag, with: .color(bookmarkColor))
+            ctx.stroke(flag, with: .color(.white), lineWidth: 1)
         }
 
         // 刻度：依可視範圍自動選擇間距

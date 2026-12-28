@@ -134,6 +134,8 @@ struct PlaybackActions {
     var toggleAudio: () -> Void
     var toggleEvents: () -> Void
     var toggleTranscript: () -> Void
+    var addBookmark: () -> Void
+    var toggleBookmarks: () -> Void
     var markIn: () -> Void
     var markOut: () -> Void
     var clearMarks: () -> Void
@@ -145,7 +147,7 @@ extension FocusedValues {
     @Entry var playbackActions: PlaybackActions?
 }
 
-/// 回放畫面裡的單鍵快捷鍵（空白鍵、方向鍵、E、T、I、O、.）只在回放畫面有效，
+/// 回放畫面裡的單鍵快捷鍵（空白鍵、方向鍵、E、T、B、I、O、.）只在回放畫面有效，
 /// 選單項目把它們寫在名稱裡，方便查找；⌘ 組合鍵則直接設在選單上。
 struct PlaybackCommands: Commands {
     @FocusedValue(\.playbackActions) private var actions
@@ -166,6 +168,10 @@ struct PlaybackCommands: Commands {
             Divider()
             Button("事件清單（E）") { actions?.toggleEvents() }
             Button("逐字稿（T）") { actions?.toggleTranscript() }
+            Divider()
+            Button("加入書籤（B）") { actions?.addBookmark() }
+            Button("書籤清單") { actions?.toggleBookmarks() }
+                .keyboardShortcut("b", modifiers: [.command, .option])
             Divider()
             Button("設為下載起點（I）") { actions?.markIn() }
             Button("設為下載終點（O）") { actions?.markOut() }

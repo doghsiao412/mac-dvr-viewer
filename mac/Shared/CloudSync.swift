@@ -54,7 +54,7 @@ final class CloudSync {
     @ObservationIgnored private var viewRecords: ViewRecords = [:]
     @ObservationIgnored private var viewOrder = Order(modified: .distantPast, ids: [])
     /// 併掉的重複 DVR：被取代的 ID → 保留的 ID。也放上 iCloud，晚到的自訂畫面才找得到正確的 DVR
-    @ObservationIgnored private var aliases: [UUID: UUID] = [:]
+    @ObservationIgnored private(set) var aliases: [UUID: UUID] = [:]
     @ObservationIgnored private var applying = false
     @ObservationIgnored private var observer: NSObjectProtocol?
     @ObservationIgnored private var activeObserver: NSObjectProtocol?
