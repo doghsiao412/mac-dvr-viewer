@@ -77,7 +77,7 @@ struct DeviceEditorView: View {
                     Button("移除這台 DVR…", role: .destructive) { confirmDelete = true }.disabled(testing)
                 }
             } footer: {
-                Text("密碼存在這台 Apple TV 的鑰匙圈，不會同步。這類 DVR 以未加密的 HTTP 傳送登入資訊，經網際網路連線時建議使用 VPN。")
+                Text("密碼存在這台 Apple TV 的鑰匙圈，不會同步。這類 DVR 以未加密的 HTTP 傳送登入資訊，從外面連線時可能被他人攔截。")
             }
         }
         .navigationTitle(id == nil ? "加入 DVR" : "編輯 DVR")
