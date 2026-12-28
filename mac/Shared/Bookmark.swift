@@ -4,7 +4,7 @@ import Observation
 
 /// 錄影書籤：某支攝影機的某個時間，可加備註。Mac、iPhone、iPad、Apple TV 共用，經 iCloud（`CloudSync`）同步。
 /// 只記時間；錄影仍在 DVR 上，DVR 覆寫舊錄影後書籤還在，但無法再播放。
-struct Bookmark: Codable, Identifiable, Equatable {
+struct Bookmark: Codable, Identifiable, Hashable {
     var id = UUID()
     var camera: CameraRef
     var time: Date

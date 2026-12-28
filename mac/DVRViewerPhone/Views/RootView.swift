@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// App 的兩個分頁：攝影機（DVR 清單、即時、回放）與下載項目
+/// App 的三個分頁：攝影機（DVR 清單、即時、回放）、書籤與下載項目
 struct RootView: View {
-    enum Page: Hashable { case cameras, downloads }
+    enum Page: Hashable { case cameras, bookmarks, downloads }
 
     @Environment(DownloadLibrary.self) private var library
     @Environment(\.horizontalSizeClass) private var hSize
@@ -10,6 +10,8 @@ struct RootView: View {
     @State private var page = Page.cameras
     /// 攝影機分頁只顯示影像（全畫面、手機橫放）
     @State private var videoOnly = false
+    /// 書籤分頁回放時只顯示影像
+    @State private var bookmarkVideoOnly = false
     /// 結束全畫面後短暫縮 1 pt，讓左右分欄重新排版
     @State private var topInset: CGFloat = 0
 
@@ -19,6 +21,9 @@ struct RootView: View {
                 DeviceListView(videoOnly: $videoOnly)
                     .padding(.top, topInset)
                     .ignoresSafeArea()   // iPad：分頁會把左右分欄縮到狀態列下方
+            }
+            Tab("書籤", systemImage: "bookmark", value: Page.bookmarks) {
+                BookmarksPage(videoOnly: $bookmarkVideoOnly)
             }
             Tab("下載項目", systemImage: "arrow.down.circle", value: Page.downloads) {
                 NavigationStack { DownloadsView() }
@@ -36,10 +41,12 @@ struct RootView: View {
         }
         .onChange(of: [hSize, vSize]) { _, _ in PhoneOrientation.foldChanged() }
         // 分欄裡的設定傳不到分頁外層
-        .statusBarHidden(videoOnly && page == .cameras)
-        .fullScreenSystemGestures(videoOnly && page == .cameras)
+        .statusBarHidden(hidesChrome)
+        .fullScreenSystemGestures(hidesChrome)
         .environment(\.showDownloads) { page = .downloads }
     }
+
+    private var hidesChrome: Bool { (videoOnly && page == .cameras) || (bookmarkVideoOnly && page == .bookmarks) }
 }
 
 extension EnvironmentValues {

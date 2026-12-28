@@ -13,10 +13,16 @@ struct PlaybackView: View {
     /// 已載入錄影範圍的攝影機（換攝影機時，接續的時間若沒有錄影就跳到下一段）
     @State private var loadedChannel: CameraRef?
 
-    init(device: DeviceModel, channelID: String) {
+    /// `bookmark`：打開就跳到這個書籤的時間
+    init(device: DeviceModel, channelID: String, bookmark: Bookmark? = nil) {
         initialDevice = device
         origin = CameraRef(deviceID: device.id, channelID: channelID)
         _camera = State(initialValue: CameraRef(deviceID: device.id, channelID: channelID))
+        if let bookmark {
+            _pendingBookmark = State(initialValue: bookmark)
+            _day = State(initialValue: device.timeZone.startOfDay(for: bookmark.time))
+            _dayZone = State(initialValue: device.timeZone)
+        }
     }
 
     @State private var controller = PlaybackController()
@@ -316,6 +322,7 @@ struct PlaybackView: View {
             // 摺疊／展開後畫面被重建：同一支攝影機、同一天，從原本的時間接著播
             if let nav, nav.justChangedLayout, let c = nav.playbackChannel, nav.followsPlayback(c, from: camera) {
                 camera = c
+                pendingBookmark = nil
                 if let t = nav.playbackTime {
                     initialResume = t
                     let d = zone.startOfDay(for: t)
@@ -330,6 +337,12 @@ struct PlaybackView: View {
         // 第一次顯示、或連線後才讀到 DVR 時區：保留日曆上的日期
         .onChange(of: zone, initial: true) { _, new in
             guard new != dayZone else { return }
+            // 連線後才讀到 DVR 時區，而書籤還沒跳過去：以書籤的時間重新算是哪一天
+            if let b = pendingBookmark, b.camera == camera {
+                day = new.startOfDay(for: b.time)
+                dayZone = new
+                return
+            }
             // 自訂畫面換到時區不同的 DVR：以播放中的時間為準，接著播同一個時間點
             if loadedDay != nil, let t = controller.currentTime {
                 let d = new.startOfDay(for: t)

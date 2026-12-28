@@ -413,6 +413,8 @@ struct PhoneDestination: View {
             if let device = device(ref.deviceID) { LiveView(device: device, channelID: ref.channelID) }
         case .playback(let ref):
             if let device = device(ref.deviceID) { PlaybackView(device: device, channelID: ref.channelID) }
+        case .bookmark(let b):
+            if let device = device(b.camera.deviceID) { PlaybackView(device: device, channelID: b.camera.channelID, bookmark: b) }
         }
     }
 

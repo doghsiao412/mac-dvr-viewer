@@ -7,6 +7,8 @@ enum PhoneRoute: Hashable {
     case device(UUID)
     case live(CameraRef)
     case playback(CameraRef)
+    /// 從「書籤」分頁打開：直接播放書籤的時間
+    case bookmark(Bookmark)
 }
 
 /// 分割畫面的內容

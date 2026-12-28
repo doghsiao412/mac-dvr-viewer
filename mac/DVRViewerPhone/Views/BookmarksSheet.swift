@@ -26,7 +26,7 @@ struct BookmarksSheet: View, Equatable {
         NavigationStack {
             List {
                 ForEach(store.bookmarkDays(shown)) { day in
-                    Section(day.id) { ForEach(day.items) { row($0) } }
+                    Section(day.id) { ForEach(day.items) { BookmarkRow(bookmark: $0, buttons: panel, editing: $editing, onPick: pick) } }
                 }
             }
             .overlay { if shown.isEmpty { empty } }
@@ -57,54 +57,68 @@ struct BookmarksSheet: View, Equatable {
         .frame(width: panel ? 420 : nil, height: panel ? panelHeight : nil)
     }
 
-    private func row(_ b: Bookmark) -> some View {
+    private func pick(_ b: Bookmark) {
+        onPick(b)
+        if !panel { dismiss() }   // 面板留著，可以接著看下一個
+    }
+
+    private var empty: some View {
+        ContentUnavailableView(onlyCurrent ? "這支攝影機還沒有書籤" : "還沒有書籤", systemImage: "bookmark",
+                               description: Text("回放時看到要記住的畫面，按書籤按鈕選「加入書籤」。書籤只記時間，不會保存錄影；要留下影片請用「下載」。"))
+    }
+}
+
+/// 清單的一列：點一下跳到那個時間，左滑或長按可以加備註、刪除
+struct BookmarkRow: View {
+    let bookmark: Bookmark
+    /// 直接顯示編輯、刪除按鈕（彈出面板）
+    var buttons = false
+    @Binding var editing: Bookmark?
+    let onPick: (Bookmark) -> Void
+    @Environment(PhoneStore.self) private var store
+
+    var body: some View {
         HStack(spacing: 4) {
-            pickButton(b)
-            if panel {
+            pickButton
+            if buttons {
                 Group {
-                    Button { editing = b } label: { icon("編輯備註", "pencil").foregroundStyle(.primary) }
-                    Button(role: .destructive) { store.bookmarks.delete(b.id) } label: { icon("刪除書籤", "trash").foregroundStyle(.red) }
+                    Button { editing = bookmark } label: { icon("編輯備註", "pencil").foregroundStyle(.primary) }
+                    Button(role: .destructive, action: delete) { icon("刪除書籤", "trash").foregroundStyle(.red) }
                 }
                 .buttonStyle(.borderless)
             }
         }
         .swipeActions(allowsFullSwipe: false) {
-            Button(role: .destructive) { store.bookmarks.delete(b.id) } label: { Label("刪除", systemImage: "trash") }
-            Button { editing = b } label: { Label("備註", systemImage: "pencil") }
+            Button(role: .destructive, action: delete) { Label("刪除", systemImage: "trash") }
+            Button { editing = bookmark } label: { Label("備註", systemImage: "pencil") }
         }
         .contextMenu {
-            Button { editing = b } label: { Label("編輯備註", systemImage: "pencil") }
-            Button(role: .destructive) { store.bookmarks.delete(b.id) } label: { Label("刪除書籤", systemImage: "trash") }
+            Button { editing = bookmark } label: { Label("編輯備註", systemImage: "pencil") }
+            Button(role: .destructive, action: delete) { Label("刪除書籤", systemImage: "trash") }
         }
     }
+
+    private func delete() { store.bookmarks.delete(bookmark.id) }
 
     private func icon(_ title: String, _ symbol: String) -> some View {
         Label(title, systemImage: symbol).labelStyle(.iconOnly).frame(width: 40, height: 44).contentShape(.rect)
     }
 
-    private func pickButton(_ b: Bookmark) -> some View {
-        Button {
-            onPick(b)
-            if !panel { dismiss() }   // 面板留著，可以接著看下一個
-        } label: {
+    private var pickButton: some View {
+        Button { onPick(bookmark) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(store.timeText(b)).font(.body.monospacedDigit().weight(.medium))
+                    Text(store.timeText(bookmark)).font(.body.monospacedDigit().weight(.medium))
                     Spacer()
-                    Text(store.cameraText(b)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(store.cameraText(bookmark)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
-                if !b.note.isEmpty { Text(b.note).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
+                if !bookmark.note.isEmpty { Text(bookmark.note).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
             }
             .contentShape(.rect)
         }
         .buttonStyle(.borderless)   // 同一列還有別的按鈕時，各按各的
         .foregroundStyle(.primary)
         .accessibilityHint("跳到這個時間播放")
-    }
-
-    private var empty: some View {
-        ContentUnavailableView(onlyCurrent ? "這支攝影機還沒有書籤" : "還沒有書籤", systemImage: "bookmark",
-                               description: Text("回放時看到要記住的畫面，按書籤按鈕選「加入書籤」。書籤只記時間，不會保存錄影；要留下影片請用「下載」。"))
     }
 }
 
