@@ -4,12 +4,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>DVR Viewer 更新</title>
     <item>
-      <title>DVR Viewer 2.1.5</title>
-      <pubDate>Sun, 27 Dec 2026 07:04:31 GMT</pubDate>
-      <sparkle:version>85</sparkle:version>
-      <sparkle:shortVersionString>2.1.5</sparkle:shortVersionString>
+      <title>DVR Viewer 2.2</title>
+      <pubDate>Mon, 28 Dec 2026 05:10:49 GMT</pubDate>
+      <sparkle:version>94</sparkle:version>
+      <sparkle:shortVersionString>2.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="markdown"><![CDATA[v2.1.5
+      <description sparkle:format="markdown"><![CDATA[v2.2
+
+- **錄影書籤**：回放時按 B，記下這支攝影機的這個時間，可以加備註。按「書籤」（⌥⌘B）列出所有書籤，點一下就跳回那一刻，跨日期、跨 DVR 都可以；時間軸上也有標示。
+- 開啟 iCloud 同步時，書籤會同步到 iPhone、iPad 與 Apple TV（每台裝置都要更新到 2.2）。
+- 書籤只記時間，不會保存錄影；重要的片段請下載。
+- 修正視窗縮到最小時，回放控制列右側的按鈕超出面板的問題。
+- 修正提示訊息蓋住時間軸的問題。
+- 選到沒有錄影的日期時，不再留著上一個畫面。
+
+v2.1.5
 
 - **換位置改成右鍵「調整位置」**：格子開始晃動後按住就能拖，拿起來的畫面會放大並跟著滑鼠，要放的位置有虛線框；按「完成」或 Esc 結束。自訂畫面與 4 分割回放都一樣。
 - 修正拖曳畫面時 App 可能當掉的問題。
@@ -341,11 +350,11 @@ v0.1
 - 錄影下載：指定時段存成 MP4（影像不轉碼），自動略過無錄影空檔。
 - 設備管理：密碼存 macOS 鑰匙圈、自動重連、頻道自訂名稱與排序、側邊欄可收合。
 ]]></description>
-      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.1.5/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.1.5/DVR-Viewer-2.1.5.dmg" sparkle:edSignature="2VOxsqLznOyV/78TmGPGeqBlOWBMMvMjX0rDUBNUs1vr4TZTqJh/4iKL8N5ELrM29M/PHH2H9wtlG1NZdZqjAg==" length="4449721" type="application/octet-stream"></enclosure>
+      <sparkle:fullReleaseNotesLink>https://github.com/doghsiao412/mac-dvr-viewer/blob/v2.2/RELEASE_NOTES.md</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/doghsiao412/mac-dvr-viewer/releases/download/v2.2/DVR-Viewer-2.2.dmg" sparkle:edSignature="GJXnDQGEcozUDq7WYAWPlL2rBoKcsP//XzEA6+ZBc9giGpf3zbdy+UwRbu5BgSEFdyRDdKr0keRoz4r3XnmXDg==" length="4604482" type="application/octet-stream"></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 7rKDMUe2k9PxCPiBxBQ8pvl0ZZpSUJVObVUxjZPUGOS1r2ZuYs9eJ5ZJBC5vKs3RZ9Z1Nykgv5CYFZ5bjaNwBg==
-length: 24414
+edSignature: yTuctI0nqNIhR9exH+8hi/PDwo6N8pwMZlUlicxR3WW5LEM/RW6tZmoF6/968eK+N93iwrDU6IDjCIOFDPedDA==
+length: 25032
 -->
