@@ -92,7 +92,7 @@ struct ClipPlayerView: View {
                                       systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "xmark")
                 }
                 .keyboardShortcut(.cancelAction)
-            } extra: { EmptyView() } leadingBottom: {
+            } leadingBottom: {
                 speedMenu(clip).foregroundStyle(.white).cinemaButton()
             } trailingTop: {
                 ShareLink(item: url) { CinemaButtonLabel(title: "分享或存到檔案", systemImage: "square.and.arrow.up") }

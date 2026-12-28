@@ -128,8 +128,6 @@ struct PlaybackView: View {
                     .keyboardShortcut(.cancelAction)   // 接鍵盤時按 Esc
                     Button { beginVoice() } label: { CinemaButtonLabel(title: "用說的選時段", systemImage: "mic") }
                         .disabled(ranges.isEmpty || controller.currentTime == nil)
-                } extra: {
-                    cinemaDayButton
                 } leadingBottom: {
                     speedMenu.foregroundStyle(.white).cinemaButton()
                 } trailingTop: {
@@ -143,25 +141,28 @@ struct PlaybackView: View {
                     }
                 } bar: {
                     VStack(spacing: 4) {
-                        if marking { markBar }
+                        if marking { markBar.disabled(ranges.isEmpty) }
                         HStack(spacing: 2) {
-                            skipBack
-                            Button { togglePlay() } label: {
-                                Image(systemName: playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 48, height: 44).contentShape(.rect)
+                            Group {
+                                skipBack
+                                Button { togglePlay() } label: {
+                                    Image(systemName: playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 48, height: 44).contentShape(.rect)
+                                }
+                                .accessibilityLabel(playing ? "暫停" : "播放")
+                                .keyboardShortcut(.space, modifiers: [])
+                                skipForward
+                                PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
+                                              markers: events.filter { $0.source == .log }.map(\.start),
+                                              markIn: markIn, markOut: markOut, zoom: $zoom, compact: true,
+                                              onInteracting: { scrubbing = $0 }) { startOrSeek($0) }
+                                    .padding(.horizontal, 6)
                             }
-                            .accessibilityLabel(playing ? "暫停" : "播放")
-                            .keyboardShortcut(.space, modifiers: [])
-                            skipForward
-                            PhoneTimeline(day: day, timeZone: tz, ranges: ranges, current: controller.currentTime,
-                                          markers: events.filter { $0.source == .log }.map(\.start),
-                                          markIn: markIn, markOut: markOut, zoom: $zoom, compact: true,
-                                          onInteracting: { scrubbing = $0 }) { startOrSeek($0) }
-                                .padding(.horizontal, 6)
+                            .disabled(ranges.isEmpty)
+                            cinemaDayButton   // 沒有錄影的日期也要能按，才換得回去
                             if showsBarTime { timeText(.footnote).lineLimit(1).fixedSize() }
                             markButton
                         }
                     }
-                    .disabled(ranges.isEmpty)
                 }
                 .buttonStyle(.plain)
                 // 播放中 4 秒沒有操作：收起蓋在影像上的時間軸（兩側按鈕不擋畫面，留著）
@@ -591,13 +592,18 @@ struct PlaybackView: View {
         }
     }
 
-    /// 全畫面的日期按鈕：圖示就是目前的日期，按下去彈出月曆，選了就換日
+    /// 全畫面時間軸旁的日期按鈕：圖示就是目前的日期，按下去彈出月曆，選了就換日
     private var cinemaDayButton: some View {
         Button { showCalendar = true } label: {
-            CinemaButtonLabel(title: "選擇日期", systemImage: "\(calendar.component(.day, from: day)).calendar")
+            Label("選擇日期", systemImage: "\(calendar.component(.day, from: day)).calendar")
+                .labelStyle(.iconOnly)
+                .font(.title2)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
         }
         .accessibilityValue(day.formatted(.dateTime.month().day().weekday().inZone(tz)))
-        .popover(isPresented: $showCalendar) {
+        // 手機橫放時按鈕上方的高度放不下月曆：往左邊彈出，才能用滿整個高度
+        .popover(isPresented: $showCalendar, arrowEdge: vSize == .compact ? .trailing : .bottom) {
             DayCalendar(day: day, latest: zone.today, timeZone: tz) {
                 showCalendar = false
                 day = zone.startOfDay(for: $0)

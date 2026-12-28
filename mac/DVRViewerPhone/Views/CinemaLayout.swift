@@ -6,7 +6,7 @@ import SwiftUI
 /// 所以每側只用上、下兩個角落（各最多兩顆 44 pt 按鈕）。
 /// 兩側沒有足夠黑邊的螢幕（例如 iPhone Duo）：按鈕疊在影像邊緣並避開鏡頭，由外層幾秒後收起；上下有黑邊時控制列放在影像下方，一直顯示。
 /// iPhone Duo（外螢幕與展開）：按鈕全部排在右側一欄，與系統的按鈕欄一致。
-struct CinemaLayout<Video: View, LeadingTop: View, Extra: View, LeadingBottom: View, TrailingTop: View, TrailingBottom: View, Bar: View>: View {
+struct CinemaLayout<Video: View, LeadingTop: View, LeadingBottom: View, TrailingTop: View, TrailingBottom: View, Bar: View>: View {
     /// 顯示兩側的按鈕
     let showButtons: Bool
     /// 顯示影像底部的控制列（時間軸）
@@ -21,8 +21,6 @@ struct CinemaLayout<Video: View, LeadingTop: View, Extra: View, LeadingBottom: V
     /// 參數：兩側欄寬（影像上的東西要避開這個寬度）
     @ViewBuilder let video: (CGFloat) -> Video
     @ViewBuilder let leadingTop: LeadingTop
-    /// 第三組按鈕（回放的日期）：一般 iPhone 每個角落最多兩顆，放在左下；控制列在影像下方時（iPhone Duo、iPad）接在上方按鈕之後，不佔時間軸的寬度
-    @ViewBuilder let extra: Extra
     @ViewBuilder let leadingBottom: LeadingBottom
     @ViewBuilder let trailingTop: TrailingTop
     @ViewBuilder let trailingBottom: TrailingBottom
@@ -114,15 +112,10 @@ struct CinemaLayout<Video: View, LeadingTop: View, Extra: View, LeadingBottom: V
                 if showButtons {
                     GlassEffectContainer(spacing: 4) {
                         HStack(spacing: 0) {
-                            if !oneSide { side(left, edge, leading: true) {
-                                leadingTop
-                                if below { extra }
-                            } bottom: {
-                                if !below { extra; leadingBottom }
-                            } }
+                            if !oneSide { side(left, edge, leading: true) { leadingTop } bottom: { if !below { leadingBottom } } }
                             Spacer(minLength: 0)
                             side(right, edge, leading: false) {
-                                if oneSide { leadingTop; extra }
+                                if oneSide { leadingTop }
                                 trailingTop
                             } bottom: {
                                 if !below {
