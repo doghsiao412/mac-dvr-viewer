@@ -185,7 +185,7 @@ struct LiveSlotView: View {
             ForEach(VideoAspect.allCases) { Text($0.title).tag($0) }
         }
         Divider()
-        Button("回放此頻道錄影") { store.mode = .playback; store.showInPlayback(ref, replacing: true) }
+        Button("回放此頻道錄影") { store.openPlayback(ref) }
         if store.isCustomLive {
             if store.enlargedSlot == nil, store.visibleSlots.count > 1 {
                 Button("調整位置", systemImage: "hand.draw") { withAnimation(.snappy) { store.arrangingTiles = true } }

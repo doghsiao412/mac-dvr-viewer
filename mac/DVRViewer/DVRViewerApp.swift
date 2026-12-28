@@ -59,11 +59,19 @@ struct DVRCommands: Commands {
             Button("錄影回放") { store.mode = .playback }
                 .keyboardShortcut("p", modifiers: [.command, .option])
             Divider()
-            Button("單一畫面") { store.setLayout(1) }.keyboardShortcut("1")
-            Button("4 分割") { store.setLayout(4) }.keyboardShortcut("2")
-            Button("9 分割") { store.setLayout(9) }.keyboardShortcut("3")
-            Button("16 分割") { store.setLayout(16) }.keyboardShortcut("4")
-            Button("自動分割") { if store.mode == .playback { store.setPlaybackLayout(0) } else { store.setLayout(0) } }.keyboardShortcut("5")
+            // 回放一律自動分割：⌘1–⌘4 只用在即時影像，⌘5 改成選擇攝影機
+            Group {
+                Button("單一畫面") { store.setLayout(1) }.keyboardShortcut("1")
+                Button("4 分割") { store.setLayout(4) }.keyboardShortcut("2")
+                Button("9 分割") { store.setLayout(9) }.keyboardShortcut("3")
+                Button("16 分割") { store.setLayout(16) }.keyboardShortcut("4")
+            }
+            .disabled(store.mode == .playback)
+            Button(store.mode == .playback ? "選擇回放的攝影機…" : "自動分割") {
+                if store.mode == .playback { store.choosingPlayback = true } else { store.setLayout(0) }
+            }
+            .keyboardShortcut("5")
+            .disabled(store.devices.isEmpty)
             Divider()
             Button("放大／還原選取的畫面") { store.toggleEnlarge(store.selectedLiveSlot) }
                 .keyboardShortcut(.return, modifiers: [.command])

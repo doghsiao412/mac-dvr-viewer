@@ -16,7 +16,7 @@ struct EventListView: View {
     let loading: Bool
     /// 顯示時間用的時區（DVR 的時區）
     var timeZone: TimeZone = .current
-    /// 是否有多支攝影機（4 分割）：列出攝影機名稱與篩選
+    /// 是否有多支攝影機（一次回放多支）：列出攝影機名稱與篩選
     let multiCamera: Bool
     /// 有任何一台 DVR 的帳號沒有日誌權限
     let logDenied: Bool

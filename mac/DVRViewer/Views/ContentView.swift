@@ -113,13 +113,11 @@ struct ContentView: View {
             }
             if store.mode == .playback {
                 ToolbarItem(placement: .primaryAction) {
-                    Picker("回放分割", selection: Binding(get: { store.playbackLayout }, set: { store.setPlaybackLayout($0) })) {
-                        Label("自動", systemImage: "rectangle.3.group").tag(0)
-                        Label("1", systemImage: "square").tag(1)
-                        Label("4", systemImage: "square.grid.2x2").tag(4)
+                    Button { store.choosingPlayback = true } label: {
+                        Label("選擇攝影機", systemImage: "rectangle.3.group")
                     }
-                    .pickerStyle(.segmented)
-                    .help("同步回放分割畫面，所有畫面播放同一時間。自動：點左側頻道就加進來，依數量排列，最多 \(AppStore.maxAutoPlayback) 支（⌘5）")
+                    .labelStyle(.titleAndIcon)
+                    .help("選擇要一起回放的攝影機，最多 \(AppStore.maxPlayback) 支，畫面依數量自動排列（⌘5）")
                 }
             }
             if !store.devices.isEmpty {

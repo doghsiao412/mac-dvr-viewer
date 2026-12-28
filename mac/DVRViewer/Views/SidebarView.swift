@@ -133,7 +133,7 @@ struct SidebarView: View {
         let ref = CameraRef(deviceID: dev.id, channelID: ch.id)
         let online = dev.isOnline(ch.id)
         let empty = dev.isEmpty(ch.id)
-        let selected = store.mode == .playback ? store.playbackGrid.contains(ref)
+        let selected = store.mode == .playback ? store.playbackSlots.contains(ref)
             : store.gridSlots.prefix(store.gridLayout).contains(ref)
         // 不用 Button：List 中的 Button 會吃掉滑鼠拖曳，無法拖到即時畫面
         HStack {
@@ -174,7 +174,7 @@ struct SidebarView: View {
         }
         .contextMenu {
             Button("在即時畫面顯示") { store.mode = .live; store.showInLive(ref) }
-            Button("回放錄影") { store.mode = .playback; store.showInPlayback(ref, replacing: true) }
+            Button("回放錄影") { store.openPlayback(ref) }
             Button("在新視窗開啟") { openWindow(id: "camera", value: ref) }
             Divider()
             Button("重新命名…") { store.renaming = ref }

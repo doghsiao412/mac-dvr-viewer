@@ -151,6 +151,10 @@ final class PlaybackController {
         case failed(String)
     }
 
+    #if DEBUG
+    /// 測試用：所有播放器總共重新開過幾次串流
+    static var starts = 0
+    #endif
     let renderer = VideoRenderer()
     private(set) var phase: Phase = .idle
     private(set) var currentTime: Date?
@@ -180,6 +184,9 @@ final class PlaybackController {
     func open(connection: DVRConnection, channelID: String, mainStream: Bool, at date: Date) {
         let k = "\(ObjectIdentifier(connection))|\(channelID)|\(mainStream)|\(clock.map { "\(ObjectIdentifier($0))" } ?? "-")"
         if key != k || player == nil {
+            #if DEBUG
+            Self.starts += 1
+            #endif
             player?.stop()
             let p = PlaybackStreamPlayer(connection: connection, channelId: channelID, mainStream: mainStream)
             p.clock = clock
@@ -339,7 +346,7 @@ final class MultiPlaybackController {
         return isActive && sources.count == new.count && new.indices.allSatisfy { same(new[$0], sources[$0]) }
     }
 
-    /// 4 分割與自動分割的格數不同，補成一樣長再比
+    /// 來源可能比格子少，補成一樣長再比
     private func padded(_ s: [(conn: DVRConnection, channelID: String)?]) -> [(conn: DVRConnection, channelID: String)?] {
         s + Array(repeating: nil, count: max(0, subs.count - s.count))
     }

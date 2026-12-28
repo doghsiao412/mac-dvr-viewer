@@ -135,84 +135,75 @@ final class AppStore: CloudSyncStore {
     // Playback
     /// 回放中「選取」的頻道（時間軸、聲音、截圖、下載以此為準）
     var playbackRef: CameraRef? { didSet { saveUI() } }
-    /// 多路同步回放：分割數（1、4，0＝自動）與各格頻道
-    var playbackLayout: Int = [0, 1, 4].first { $0 == UserDefaults.standard.object(forKey: "playbackLayout") as? Int } ?? 1 {
-        didSet { UserDefaults.standard.set(playbackLayout, forKey: "playbackLayout") }
+    /// 同時回放最多幾支：DVR 同時能開的影像連線約 6 條，回放沒有備用的連線方式
+    static let maxPlayback = MultiPlaybackController.maxTiles
+    /// 同步回放的攝影機（一律自動分割，nil＝空位）
+    var playbackSlots = AppStore.loadPlaybackSlots() {
+        didSet { if let d = try? JSONEncoder().encode(playbackSlots) { UserDefaults.standard.set(d, forKey: "playbackAutoSlots") } }
     }
-    /// 一次回放多支（4 分割或自動）
-    var playbackMulti: Bool { playbackLayout != 1 }
-    var playbackAuto: Bool { playbackLayout == 0 }
-    /// 自動分割最多幾支：DVR 同時能開的影像連線約 6 條，回放沒有備用的連線方式
-    static let maxAutoPlayback = MultiPlaybackController.maxTiles
-
-    private static func loadSlots(_ key: String, _ n: Int) -> [CameraRef?] {
-        guard let d = UserDefaults.standard.data(forKey: key),
-              let v = try? JSONDecoder().decode([CameraRef?].self, from: d), v.count == n else { return Array(repeating: nil, count: n) }
+    private static func loadPlaybackSlots() -> [CameraRef?] {
+        guard let d = UserDefaults.standard.data(forKey: "playbackAutoSlots"),
+              let v = try? JSONDecoder().decode([CameraRef?].self, from: d), v.count == maxPlayback else { return Array(repeating: nil, count: maxPlayback) }
         return v
     }
-    private static func saveSlots(_ v: [CameraRef?], _ key: String) {
-        if let d = try? JSONEncoder().encode(v) { UserDefaults.standard.set(d, forKey: key) }
-    }
-    private var fourSlots = AppStore.loadSlots("playbackSlots", 4) { didSet { Self.saveSlots(fourSlots, "playbackSlots") } }
-    private var autoSlots = AppStore.loadSlots("playbackAutoSlots", AppStore.maxAutoPlayback) { didSet { Self.saveSlots(autoSlots, "playbackAutoSlots") } }
-    /// 目前分割方式的格子：4 分割與自動分割各自記住
-    var playbackSlots: [CameraRef?] {
-        get { playbackAuto ? autoSlots : fourSlots }
-        set { if playbackAuto { autoSlots = newValue } else { fourSlots = newValue } }
-    }
-    /// 畫面上要排的格子（自動分割略過空格）
-    var visiblePlaybackSlots: [Int] {
-        playbackSlots.indices.filter { i in !playbackAuto || playbackSlots[i].map { device($0.deviceID) != nil } ?? false }
-    }
+    /// 畫面上要排的格子（略過空位與已移除的 DVR）
+    var visiblePlaybackSlots: [Int] { playbackSlots.indices.filter { !isFreePlaybackSlot($0) } }
+    private func isFreePlaybackSlot(_ i: Int) -> Bool { playbackSlots[i].map { device($0.deviceID) == nil } ?? true }
+    /// 還能再加一支
+    var canAddPlayback: Bool { visiblePlaybackSlots.count < Self.maxPlayback }
+
     var playbackFocus = 0
+    /// 只放大選取的那支（其他支繼續在背後同步播放）
+    var playbackEnlarged = false
+    /// 正在放大：只有一支時本來就是滿版，不算
+    var playbackZoomed: Bool { playbackEnlarged && visiblePlaybackSlots.count > 1 && visiblePlaybackSlots.contains(playbackFocus) }
 
-    /// 回放實際使用的格子（1 分割＝只有 playbackRef）
-    var playbackGrid: [CameraRef?] { playbackMulti ? playbackSlots : [playbackRef] }
+    /// 「選擇攝影機」視窗
+    var choosingPlayback = false
 
-    func setPlaybackLayout(_ n: Int) {
-        guard n != playbackLayout else { return }
-        let showing = playbackGrid.compactMap { $0 }
-        playbackLayout = n
-        guard playbackMulti else { return }
-        if let i = playbackSlots.firstIndex(of: playbackRef) { playbackFocus = i; return }
-        if playbackAuto {
-            if playbackSlots.allSatisfy({ $0 == nil }) {
-                for (i, r) in showing.prefix(Self.maxAutoPlayback).enumerated() { playbackSlots[i] = r }   // 接著播 4 分割的那幾支
-            }
-            if let ref = playbackRef { showInPlayback(ref, replacing: true) }
-        } else {
-            playbackSlots[0] = playbackRef
-            playbackFocus = 0
-        }
+    func togglePlaybackEnlarge() { playbackEnlarged = !playbackZoomed }
+
+    /// 回放指定的攝影機（右鍵選單）：從即時影像過來時只播這一支，已經在回放就換掉選取的那支
+    func openPlayback(_ ref: CameraRef) {
+        if mode == .playback { showInPlayback(ref, replacing: true); return }
+        mode = .playback
+        setPlayback([ref])
     }
 
-    /// 回放時點左側頻道：放到選取的格子；自動分割則是加進畫面，其他攝影機留著。
-    /// replacing：自動分割也換掉選取的那支（從即時影像切過來時，不要每切一次就多一支）
+    /// 套用「選擇攝影機」視窗的結果，依選擇的順序排列
+    func setPlayback(_ refs: [CameraRef]) {
+        let refs = Array(refs.prefix(Self.maxPlayback))
+        playbackSlots = refs + Array(repeating: nil, count: Self.maxPlayback - refs.count)
+        playbackEnlarged = false
+        if let i = playbackSlots.firstIndex(of: playbackRef), playbackRef != nil { playbackFocus = i } else { focusPlayback(0) }
+    }
+
+    /// 回放時點左側頻道：加進畫面，其他攝影機留著。
+    /// replacing：換掉選取的那支
     func showInPlayback(_ ref: CameraRef, replacing: Bool = false) {
-        if playbackMulti {
-            if let i = playbackSlots.firstIndex(of: ref) { playbackFocus = i; playbackRef = ref; return }
-            if playbackAuto, !replacing || playbackSlots[playbackSlots.indices.contains(playbackFocus) ? playbackFocus : 0] == nil {
-                guard let free = playbackSlots.firstIndex(of: nil) else {
-                    showToast("最多同時回放 \(Self.maxAutoPlayback) 支，請先在畫面上按右鍵移除一支")
-                    return
-                }
-                playbackFocus = free
+        if let i = playbackSlots.firstIndex(of: ref) { focusPlayback(i); return }
+        if !playbackSlots.indices.contains(playbackFocus) { playbackFocus = 0 }
+        if !replacing || isFreePlaybackSlot(playbackFocus) {
+            guard let free = playbackSlots.indices.first(where: isFreePlaybackSlot) else {
+                showToast("最多同時回放 \(Self.maxPlayback) 支，請先按「選擇攝影機」取消一支")
+                return
             }
-            if !playbackSlots.indices.contains(playbackFocus) { playbackFocus = 0 }
-            playbackSlots[playbackFocus] = ref
+            playbackFocus = free
         }
+        playbackSlots[playbackFocus] = ref
         playbackRef = ref
     }
 
-    /// 把攝影機從回放畫面移除。自動分割會重新排列，並改選旁邊的那支
+    /// 把攝影機從回放畫面移除：其他支重新排列，並改選旁邊的那支
     func removeFromPlayback(_ i: Int) {
         guard playbackSlots.indices.contains(i) else { return }
         playbackSlots[i] = nil
-        guard playbackAuto, playbackFocus == i else { return }
+        playbackEnlarged = false
+        guard playbackFocus == i else { return }
         if let n = visiblePlaybackSlots.min(by: { abs($0 - i) < abs($1 - i) }) { focusPlayback(n) } else { playbackRef = nil }
     }
 
-    /// 多分割回放：把頻道拖到某一格（已在別格時兩格對調）
+    /// 把頻道放到某一格（已在別格時兩格對調）
     func assignPlayback(_ ref: CameraRef, to i: Int) {
         guard playbackSlots.indices.contains(i) else { return }
         if let j = playbackSlots.firstIndex(of: ref), j != i {
@@ -227,6 +218,22 @@ final class AppStore: CloudSyncStore {
         guard playbackSlots.indices.contains(i) else { return }
         playbackFocus = i
         if let r = playbackSlots[i] { playbackRef = r }
+    }
+
+    /// 打開 App 時整理回放的攝影機。2.3 以前還有 1、4 分割：接著顯示上次看到的那幾支
+    private func restorePlayback() {
+        let d = UserDefaults.standard
+        let old = d.object(forKey: "playbackLayout") as? Int
+        if old == 4, let data = d.data(forKey: "playbackSlots"), let four = try? JSONDecoder().decode([CameraRef?].self, from: data),
+           case let refs = Self.deduped(four).compactMap({ $0 }), !refs.isEmpty {
+            setPlayback(refs)
+        } else if old == 1, let playbackRef {
+            setPlayback([playbackRef])
+        }
+        d.removeObject(forKey: "playbackLayout")
+        d.removeObject(forKey: "playbackSlots")
+        // 選取的那支要在畫面上
+        if let playbackRef { showInPlayback(playbackRef, replacing: true) } else if let i = visiblePlaybackSlots.first { focusPlayback(i) }
     }
 
     let bookmarks = BookmarkStore()
@@ -309,6 +316,7 @@ final class AppStore: CloudSyncStore {
         bookmarks.onChanged = { [weak self] in self?.cloud.localChanged() }
         devices = DevicePersistence.load().map { makeModel($0) }
         loadUI()
+        restorePlayback()
         devices.forEach { $0.start() }
     }
 
@@ -358,7 +366,11 @@ final class AppStore: CloudSyncStore {
         }
         customViews = customViews.map { v in var v = v; v.remove(device: id); return v }
         slots = slots.map { $0?.deviceID == id ? nil : $0 }
-        if playbackRef?.deviceID == id { playbackRef = nil }
+        if playbackRef?.deviceID == id {
+            playbackRef = nil
+            playbackEnlarged = false
+            if let i = visiblePlaybackSlots.first { focusPlayback(i) }   // 還有其他 DVR 的攝影機在播
+        }
         if liveDeviceID == id { liveDeviceID = nil }
         persistDevices()
     }
@@ -632,17 +644,14 @@ final class AppStore: CloudSyncStore {
         if mode == .playback {
             let idx = playbackRef.flatMap { r in device(r.deviceID)?.orderedChannels.firstIndex { $0.id == r.channelID } } ?? 0
             let chs = target.orderedChannels
-            if playbackMulti {
-                // 自動分割可能混放不同 DVR：換過去後編號相同的只留一支
+            if let ch = chs.indices.contains(idx) ? chs[idx] : chs.first {
+                // 可能混放不同 DVR：換過去後編號相同的只留一支
                 playbackSlots = Self.deduped(playbackSlots.map { r in
                     guard let r, let i = device(r.deviceID)?.orderedChannels.firstIndex(where: { $0.id == r.channelID }),
                           chs.indices.contains(i) else { return nil }
                     return CameraRef(deviceID: id, channelID: chs[i].id)
                 })
-            }
-            if let ch = chs.indices.contains(idx) ? chs[idx] : chs.first {
-                playbackRef = CameraRef(deviceID: id, channelID: ch.id)
-                if playbackAuto, let i = playbackSlots.firstIndex(of: playbackRef) { playbackFocus = i }
+                showInPlayback(CameraRef(deviceID: id, channelID: ch.id), replacing: true)
             } else {
                 showToast("「\(target.config.name)」尚未載入頻道")
             }
@@ -754,13 +763,12 @@ final class AppStore: CloudSyncStore {
     private func carrySelection(from old: ViewMode) {
         switch old {
         case .live:
-            guard let ref = selectedLiveRef else { return }
-            // 4 分割回放的格子都屬於同一台 DVR：換 DVR 時整組換成那台的相同頻道
-            if playbackMulti, !playbackSlots.contains(ref),
-               let cur = playbackRef?.deviceID, cur != ref.deviceID {
-                switchTo(ref.deviceID)
-            }
-            showInPlayback(ref, replacing: true)
+            // 只播正在看的那支：放大中或 1 分割就是它，多分割是第 1 支。要看更多再按「選擇攝影機」
+            let grid = gridSlots
+            let shown = enlargedSlot.map { [$0] } ?? visibleSlots
+            guard let ref = shown.lazy.compactMap({ grid.indices.contains($0) ? grid[$0] : nil }).first(where: { self.device($0.deviceID) != nil })
+            else { return }
+            setPlayback([ref])
         case .playback:
             guard let ref = playbackRef else { return }
             let wasEnlarged = enlargedSlot != nil
@@ -779,7 +787,7 @@ final class AppStore: CloudSyncStore {
         }
     }
 
-    /// 雙擊側邊欄頻道：直接放大成單一畫面（回放則切到 1 分割）
+    /// 雙擊側邊欄頻道：直接放大成單一畫面（回放也是，其他支留在背後）
     func openSingle(_ ref: CameraRef) {
         switch mode {
         case .live:
@@ -791,7 +799,7 @@ final class AppStore: CloudSyncStore {
             }
         case .playback:
             showInPlayback(ref)
-            setPlaybackLayout(1)
+            playbackEnlarged = playbackSlots.contains(ref)
         }
     }
 
