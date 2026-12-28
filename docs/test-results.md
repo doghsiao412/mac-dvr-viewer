@@ -905,7 +905,7 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 
 ## 2.2 書籤：三平台與 iCloud 同步（2026-12-28）
 
-「模擬」指模擬器或測試版＋兩台模擬 DVR。實體 DVR、真實 iCloud 都沒有測。
+「模擬」指模擬器或測試版＋兩台模擬 DVR。
 
 | 項目 | 方式 | 結果 |
 |---|---|---|
@@ -918,6 +918,7 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | 同步合併：兩台各自新增、同時修改、刪除、刪除 iCloud 資料、重複 DVR 改指向 | 正式同步程式＋假的 iCloud | ✅ |
 | DVRKit 98 項；Mac、iPhone／iPad、Apple TV 編譯 | 自動測試、建置 | ✅ |
 | Apple TV 按住刪除（工具只能送短按）、iPhone 左滑刪除與「目前攝影機」篩選、iPad 外接鍵盤 B 鍵、旁白 | — | ⏳ 未測 |
-| 真實 iCloud 在兩台以上裝置間同步書籤；iPhone／iPad／Apple TV 實機；實體 DVR | — | ⏳ 未測 |
-| iPhone／iPad 2.2（92）、Apple TV 2.2（93）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`。⏳ Apple 處理結果與 TestFlight 安裝未確認 |
-| Mac 2.2（94）發佈：公證、線上 appcast 與 DMG 和本機相同、Sparkle 簽章 | 發佈 | ✅。⏳ 從 App 內更新未確認 |
+| Mac 2.2（94）與 iPhone 2.2（92）更新後，書籤經真實 iCloud 同步 | 使用者回報 | ✅ 「書籤同步正常」（沒有逐項列出新增、備註、刪除） |
+| iPad、Apple TV 實機（含書籤同步） | — | ⏳ 未測 |
+| iPhone／iPad 2.2（92）、Apple TV 2.2（93）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`；使用者已在 iPhone 更新。⏳ Apple TV 安裝未確認 |
+| Mac 2.2（94）發佈：公證、線上 appcast 與 DMG 和本機相同、Sparkle 簽章 | 發佈 | ✅；使用者回報已更新（沒有說明更新方式） |
