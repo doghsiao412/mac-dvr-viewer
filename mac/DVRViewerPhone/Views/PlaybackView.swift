@@ -59,6 +59,8 @@ struct PlaybackView: View {
     @State private var scrubbing = false
     /// 影像兩側有黑邊放按鈕（按鈕不擋畫面，時間軸收起時可以留著）
     @State private var sideSpaceForButtons = true
+    /// 全畫面的月曆（從日期按鈕彈出）；開著時控制列不收起，否則月曆會跟著按鈕消失
+    @State private var showCalendar = false
     /// 每次跳轉加一，讓自動收起重新計時
     @State private var seekCount = 0
     /// 摺疊／展開換版面後，第一次載入要接著播的時間
@@ -126,6 +128,8 @@ struct PlaybackView: View {
                     .keyboardShortcut(.cancelAction)   // 接鍵盤時按 Esc
                     Button { beginVoice() } label: { CinemaButtonLabel(title: "用說的選時段", systemImage: "mic") }
                         .disabled(ranges.isEmpty || controller.currentTime == nil)
+                } extra: {
+                    cinemaDayButton
                 } leadingBottom: {
                     speedMenu.foregroundStyle(.white).cinemaButton()
                 } trailingTop: {
@@ -162,8 +166,8 @@ struct PlaybackView: View {
                 .buttonStyle(.plain)
                 // 播放中 4 秒沒有操作：收起蓋在影像上的時間軸（兩側按鈕不擋畫面，留著）
                 .task(id: AutoHide(visible: barVisible, playing: controller.phase == .playing, scrubbing: scrubbing,
-                                   sheet: sheet != nil, marking: marking, action: controller.speed, seek: seekCount)) {
-                    guard barVisible, controller.phase == .playing, !scrubbing, !marking, sheet == nil, !voiceOver else { return }
+                                   sheet: sheet != nil || showCalendar, marking: marking, action: controller.speed, seek: seekCount)) {
+                    guard barVisible, controller.phase == .playing, !scrubbing, !marking, sheet == nil, !showCalendar, !voiceOver else { return }
                     try? await Task.sleep(for: .seconds(4))
                     guard !Task.isCancelled else { return }
                     withAnimation(.snappy) {
@@ -390,9 +394,13 @@ struct PlaybackView: View {
         ZStack {
             ZoomableVideo(renderer: controller.renderer, onSwipe: { switchChannel(by: $0) }, badgeInset: badgeInset)
                 .id(camera)   // 切換頻道時還原縮放
+            // 換到沒有錄影的日期：蓋掉前一天留下的畫面，免得誤會是那天的影像（左右滑換攝影機仍可用）
+            if noRecording { Color.black.allowsHitTesting(false) }
             overlay
         }
     }
+
+    private var noRecording: Bool { !loadingRanges && rangeError == nil && device.status == .online && ranges.isEmpty }
 
     @ViewBuilder private var overlay: some View {
         if loadingRanges {
@@ -581,6 +589,29 @@ struct PlaybackView: View {
                 .disabled(isToday)
                 .accessibilityLabel("後一天")
         }
+    }
+
+    /// 全畫面的日期按鈕：圖示就是目前的日期，按下去彈出月曆，選了就換日
+    private var cinemaDayButton: some View {
+        Button { showCalendar = true } label: {
+            CinemaButtonLabel(title: "選擇日期", systemImage: "\(calendar.component(.day, from: day)).calendar")
+        }
+        .accessibilityValue(day.formatted(.dateTime.month().day().weekday().inZone(tz)))
+        .popover(isPresented: $showCalendar) {
+            DayCalendar(day: day, latest: zone.today, timeZone: tz) {
+                showCalendar = false
+                day = zone.startOfDay(for: $0)
+            }
+            .equatable()
+            .presentationCompactAdaptation(.popover)   // 手機也用彈出框，影像仍看得到
+        }
+    }
+
+    /// DVR 時區的日曆
+    private var calendar: Calendar {
+        var c = Calendar.current
+        c.timeZone = tz
+        return c
     }
 
     private var playing: Bool {
@@ -774,5 +805,34 @@ struct PlaybackView: View {
         let day: Date
         let conn: ObjectIdentifier
         let online: Bool
+    }
+}
+
+/// 全畫面彈出的月曆。獨立成一個 View：播放時回放畫面每秒重算好幾次，月曆跟著更新會取消正在點的日期
+private struct DayCalendar: View, Equatable {
+    let day: Date
+    /// 最晚可以選的日期（DVR 的今天）
+    let latest: Date
+    let timeZone: TimeZone
+    let onPick: (Date) -> Void
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.day == b.day && a.latest == b.latest && a.timeZone == b.timeZone
+    }
+
+    var body: some View {
+        DatePicker("日期", selection: Binding(get: { day }, set: onPick), in: ...latest, displayedComponents: .date)
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .environment(\.timeZone, timeZone)   // 以 DVR 時區選日期
+            .environment(\.calendar, calendar)
+            .frame(width: 320)
+            .padding(8)
+    }
+
+    private var calendar: Calendar {
+        var c = Calendar.current
+        c.timeZone = timeZone
+        return c
     }
 }

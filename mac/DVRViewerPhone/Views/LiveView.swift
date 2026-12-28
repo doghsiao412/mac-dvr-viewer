@@ -75,7 +75,7 @@ struct LiveView: View {
                                           systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "chevron.left")
                     }
                     .keyboardShortcut(.cancelAction)   // 接鍵盤時按 Esc
-                } leadingBottom: {
+                } extra: { EmptyView() } leadingBottom: {
                     if advanced {
                         Menu {
                             Picker("畫質", selection: $mainStream) {
