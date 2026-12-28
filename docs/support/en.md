@@ -30,7 +30,7 @@ DVR Viewer connects directly to your own DVR/NVR so you can watch live video and
 
 * On the same device, open `http://DVR-address:web-port` in Safari and check whether the DVR's sign-in page appears. If it doesn't, the problem is the network or the address rather than the app.
 * At home or at work, make sure DVR Viewer is turned on in Settings → Privacy & Security → Local Network, and that your device is on the same network as the DVR.
-* When you are away, you need a VPN, or a router that forwards the DVR's ports. The DVR sends sign-in information over unencrypted HTTP, so a VPN is recommended.
+* When you are away, you need to set up your network first: for example, use your router's remote access feature to connect back to the DVR's network, or have the router forward the DVR's ports. The DVR sends sign-in information over unencrypted HTTP, which others could intercept if you forward its ports, so we recommend the first option.
 
 ### The user name or password is wrong, or the account is locked
 
@@ -50,7 +50,7 @@ Check the date, and whether the DVR's hard disk still has recordings for that da
 
 ### Where are downloaded videos?
 
-When a download finishes, you can save it to Photos or Files, or share it with another app.
+In the 下載項目 (Downloads) tab on the first screen. Videos stay in the app until you delete them. From there you can also save them to Photos or Files, or share them with another app. Deleting the app also deletes the videos kept in it.
 
 ### I have to enter the password again after iCloud Sync
 
