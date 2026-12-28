@@ -923,7 +923,7 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | iPhone／iPad 2.2（92）、Apple TV 2.2（93）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded`；使用者已在 iPhone 更新。⏳ Apple TV 安裝未確認 |
 | Mac 2.2（94）發佈：公證、線上 appcast 與 DMG 和本機相同、Sparkle 簽章 | 發佈 | ✅；使用者回報已更新（沒有說明更新方式） |
 
-### iPhone／iPad「書籤」分頁（2026-12-28，未上傳）
+### iPhone／iPad「書籤」分頁（2026-12-28，2.2（95））
 
 | 項目 | 方式 | 結果 |
 |---|---|---|
@@ -932,4 +932,5 @@ Mac 右鍵「調整位置」與拖曳當機（2026-12-27；Mac 2.1.5 build 85 �
 | iPad Pro 11 吋（直向）：清單、全畫面進出後返回鍵與分頁列不重疊、回放中從面板跳到另一台 DVR | 模擬器＋模擬 DVR | ✅ |
 | iPhone Duo：清單；回放中展開、摺回，停在同一個畫面接著播 | 模擬器＋模擬 DVR | ✅ |
 | Mac、Apple TV 版編譯；DVRKit 98 項測試 | 本機 | ✅ |
+| iPhone／iPad 2.2（95）上傳 App Store Connect | 上傳 | ✅ `Upload succeeded` |
 | 實機、iPad 橫向、連線前就點書籤、DVR 時區與手機不同 | — | ⏳ 未測 |
