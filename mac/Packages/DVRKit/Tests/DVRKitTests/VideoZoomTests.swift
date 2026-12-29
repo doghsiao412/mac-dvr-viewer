@@ -29,6 +29,23 @@ struct VideoZoomTests {
         }
     }
 
+    /// 影像比格子扁（上下有黑邊）：拖到底也不會停在黑邊；還沒蓋滿高度時上下置中
+    @Test func letterboxStaysOut() {
+        let c = VideoZoom.fitted(video: CGSize(width: 1920, height: 1080), in: CGSize(width: 551, height: 391))
+        #expect(c.width == 1 && abs(c.height - 0.7927) < 0.001)
+        var z = VideoZoom()
+        z.zoom(to: 1.2, at: CGPoint(x: 0.1, y: 0.1), content: c)
+        #expect(z.pan.height == 0 && z.pan.width > 0)
+        z.zoom(to: 2.5, at: CGPoint(x: 0.5, y: 0.5), content: c)
+        z.move(to: CGSize(width: -99, height: -99), content: c)
+        // 影像下緣（畫面 0.5 + 平移 + 高度一半）正好貼齊畫面下緣
+        #expect(abs(0.5 + z.pan.height + 2.5 * c.height / 2 - 1) < 0.0001)
+        #expect(abs(z.pan.width + 0.75) < 0.0001)
+        // 換到比例不同的格子
+        #expect(z.clamped(content: CGSize(width: 0.5, height: 1)).pan.width == -0.125)
+        #expect(VideoZoom.fitted(video: .zero, in: .zero) == CGSize(width: 1, height: 1))
+    }
+
     /// Magic Mouse 慢慢滑：每次只有 1 像素也要能放大
     @Test func tinyStepsAccumulate() {
         var z = VideoZoom()

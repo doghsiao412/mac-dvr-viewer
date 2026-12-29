@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreMedia
 import CoreVideo
+import DVRKit
 import SwiftUI
 
 /// 把解碼後的 CVPixelBuffer 立即顯示在 AVSampleBufferDisplayLayer 上。
@@ -21,6 +22,9 @@ final class VideoRenderer: @unchecked Sendable {
 
     var lastPixelBuffer: CVPixelBuffer? { lock.withLock { _last } }
     var lastTime: Date? { lock.withLock { _lastTime } }
+
+    /// 影像顯示的尺寸（含像素比例），還沒有畫面時為 nil
+    var displaySize: CGSize? { lastPixelBuffer.map { CVImageBufferGetDisplaySize($0) } }
 
     func enqueue(_ pb: CVPixelBuffer, time: Date) {
         let fmt: CMVideoFormatDescription? = lock.withLock {
@@ -102,26 +106,34 @@ extension VideoRenderer {
 struct VideoSurface: NSViewRepresentable {
     let renderer: VideoRenderer
     var aspect: VideoAspect = .fit
+    /// 數位縮放。由這個 View 自己擺放圖層：用 SwiftUI 的 scaleEffect 時，偶爾會停在前一個大小沒有還原
+    var zoom = VideoZoom()
 
     func makeNSView(context: Context) -> LayerHostView {
         let v = LayerHostView()
         v.wantsLayer = true
         v.layer = CALayer()
         v.layer?.backgroundColor = NSColor.black.cgColor
+        v.layer?.masksToBounds = true
         renderer.setAspect(aspect)
+        v.aspect = aspect
+        v.zoom = zoom
         v.renderer = renderer
         return v
     }
 
     func updateNSView(_ v: LayerHostView, context: Context) {
         renderer.setAspect(aspect)
+        let zoomed = v.zoom != zoom
+        v.aspect = aspect
+        v.zoom = zoom
         v.renderer = renderer
-        v.layoutVideo()
+        v.layoutVideo(animated: zoomed && context.transaction.animation != nil)
     }
 
     static func dismantleNSView(_ v: LayerHostView, coordinator: ()) { v.renderer = nil }
 
-    /// 影像圖層永遠填滿這個 View。分割數改變時 SwiftUI 只改 frame，
+    /// 影像圖層填滿這個 View，再依 `zoom` 放大、平移。分割數改變時 SwiftUI 只改 frame，
     /// 不一定會呼叫 layout()，所以在 frame 改變時也同步（並讓圖層隨父層自動縮放）。
     final class LayerHostView: NSView, VideoLayerHost {
         var renderer: VideoRenderer? {
@@ -133,13 +145,35 @@ struct VideoSurface: NSViewRepresentable {
             }
         }
 
+        var zoom = VideoZoom()
+        var aspect = VideoAspect.fit
+
         var rootLayer: CALayer? { layer }
 
-        func layoutVideo() {
-            guard let video = renderer?.layer, video.superlayer === layer, video.frame != bounds else { return }
+        func layoutVideo() { layoutVideo(animated: false) }
+
+        func layoutVideo(animated: Bool) {
+            guard let video = renderer?.layer, video.superlayer === layer else { return }
+            let size = bounds.size
+            // 「符合畫面」且比例不同時會留黑邊：平移只到影像邊緣。View 大小改變（全螢幕、換分割）時重算
+            var content = CGSize(width: 1, height: 1)
+            if aspect == .fit, let v = renderer?.displaySize { content = VideoZoom.fitted(video: v, in: size) }
+            let z = zoom.clamped(content: content)
+            let box = CGRect(origin: .zero, size: size)
+            // AppKit 的 y 軸朝上
+            let position = CGPoint(x: size.width * (0.5 + z.pan.width), y: size.height * (0.5 - z.pan.height))
+            let transform = CGAffineTransform(scaleX: z.scale, y: z.scale)
+            guard video.bounds != box || video.position != position || video.affineTransform() != transform else { return }
             CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            video.frame = bounds
+            if animated {
+                CATransaction.setAnimationDuration(0.15)
+                CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+            } else {
+                CATransaction.setDisableActions(true)
+            }
+            video.bounds = box
+            video.position = position
+            video.setAffineTransform(transform)
             CATransaction.commit()
         }
 

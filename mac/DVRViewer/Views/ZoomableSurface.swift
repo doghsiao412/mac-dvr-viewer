@@ -22,14 +22,9 @@ struct ZoomableSurface: View {
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
-            VideoSurface(renderer: renderer, aspect: aspect)
-                .scaleEffect(zoom.scale)
-                .offset(x: zoom.pan.width * size.width, y: zoom.pan.height * size.height)
-                .frame(width: size.width, height: size.height)
-                .clipped()
-                // 放大後的影像比格子大，裁掉的部分仍會攔下隔壁格子的滑鼠
+            VideoSurface(renderer: renderer, aspect: aspect, zoom: zoom)
                 .allowsHitTesting(false)
-                .overlay { WheelCatcher { wheel(up: $0, precise: $1, at: $2) } }
+                .overlay { WheelCatcher { wheel(up: $0, precise: $1, at: $2, size) } }
                 .contentShape(.rect)
                 .gesture(magnify(size))
                 // 放大後才能拖曳平移；沒放大時不要攔下拖曳
@@ -66,10 +61,17 @@ struct ZoomableSurface: View {
         }
     }
 
-    private func wheel(up: CGFloat, precise: Bool, at p: CGPoint) {
+    /// 沒放大時影像佔格子的寬、高比例（「符合畫面」時比例不同會留黑邊）
+    private func content(_ size: CGSize) -> CGSize {
+        guard aspect == .fit, let video = renderer.displaySize else { return CGSize(width: 1, height: 1) }
+        return VideoZoom.fitted(video: video, in: size)
+    }
+
+    private func wheel(up: CGFloat, precise: Bool, at p: CGPoint, _ size: CGSize) {
         guard !dragging, !pinching else { return }
-        var z = zoom
-        z.zoom(to: z.scale * VideoZoom.wheelFactor(up: up, precise: precise), at: p)
+        let c = content(size)
+        var z = zoom.clamped(content: c)
+        z.zoom(to: z.scale * VideoZoom.wheelFactor(up: up, precise: precise), at: p, content: c)
         guard z != zoom else { return }
         // 一般滑鼠一格就是 1.2 倍，補一點過場才不會跳
         if precise { zoom = z } else { withAnimation(.easeOut(duration: 0.12)) { zoom = z } }
@@ -79,11 +81,12 @@ struct ZoomableSurface: View {
         MagnifyGesture()
             .updating($pinching) { _, on, _ in on = true }
             .onChanged { v in
-                let s = pinchStart ?? zoom
+                let c = content(size)
+                let s = pinchStart ?? zoom.clamped(content: c)
                 if pinchStart == nil { pinchStart = s }
                 guard size.width > 0, size.height > 0 else { return }
                 var z = s
-                z.zoom(to: s.scale * v.magnification, at: CGPoint(x: v.startLocation.x / size.width, y: v.startLocation.y / size.height))
+                z.zoom(to: s.scale * v.magnification, at: CGPoint(x: v.startLocation.x / size.width, y: v.startLocation.y / size.height), content: c)
                 zoom = z
             }
     }
@@ -93,9 +96,10 @@ struct ZoomableSurface: View {
             .updating($dragging) { _, on, _ in on = true }
             .onChanged { v in
                 guard zoom.isZoomed, size.width > 0, size.height > 0 else { return }
-                let s = dragStart ?? zoom.pan
+                let c = content(size)
+                let s = dragStart ?? zoom.clamped(content: c).pan
                 if dragStart == nil { dragStart = s }
-                zoom.move(to: CGSize(width: s.width + v.translation.width / size.width, height: s.height + v.translation.height / size.height))
+                zoom.move(to: CGSize(width: s.width + v.translation.width / size.width, height: s.height + v.translation.height / size.height), content: c)
             }
     }
 }
@@ -105,7 +109,7 @@ extension NSEvent {
     var scrollUp: CGFloat { isDirectionInvertedFromDevice ? -scrollingDeltaY : scrollingDeltaY }
 }
 
-/// 蓋在影像上、只接收滾輪的原生畫面；點擊、拖曳、右鍵都讓給下面的 SwiftUI
+/// 蓋在影像上接收滾輪的原生畫面；點擊、拖曳都讓給下面的 SwiftUI
 private struct WheelCatcher: NSViewRepresentable {
     /// 往上的量、是否為精準捲動、游標位置（左上角 0,0、右下角 1,1）
     let onWheel: (CGFloat, Bool, CGPoint) -> Void
@@ -119,7 +123,13 @@ private struct WheelCatcher: NSViewRepresentable {
         override var isFlipped: Bool { true }
 
         override func hitTest(_ point: NSPoint) -> NSView? {
-            NSApp.currentEvent?.type == .scrollWheel ? super.hitTest(point) : nil
+            switch NSApp.currentEvent?.type {
+            case .scrollWheel: super.hitTest(point)
+            // 右鍵選單：SwiftUI 只問最上面這一層，回答 nil 就整個不會出現；接住後會自動往上交給 SwiftUI
+            case .rightMouseDown: super.hitTest(point)
+            case .leftMouseDown where NSApp.currentEvent?.modifierFlags.contains(.control) == true: super.hitTest(point)
+            default: nil
+            }
         }
 
         override func scrollWheel(with e: NSEvent) {

@@ -492,7 +492,7 @@ enum UITestHarness {
         func surfaces(_ w: NSWindow) -> String {
             guard let c = w.contentView else { return "" }
             func all(_ v: NSView) -> [VideoSurface.LayerHostView] { (v as? VideoSurface.LayerHostView).map { [$0] } ?? v.subviews.flatMap(all) }
-            return all(c).map { let f = $0.convert($0.bounds, to: nil); return "\(Int(f.minX)),\(Int(w.frame.height - f.maxY)) \(Int(f.width))×\(Int(f.height))" }.joined(separator: "｜")
+            return all(c).map { let l = $0.renderer?.layer, f = $0.convert(l?.presentation()?.frame ?? l?.frame ?? .zero, to: nil).integral; return "\(Int(f.minX)),\(Int(w.frame.height - f.maxY)) \(Int(f.width))×\(Int(f.height))" }.joined(separator: "｜")
         }
         func draw(_ w: NSWindow, _ name: String) {
             capture(w, name)
@@ -506,11 +506,59 @@ enum UITestHarness {
             for k in 1...10 { mouse(.leftMouseDragged, window, CGPoint(x: p.x + d.width * CGFloat(k) / 10, y: p.y + d.height * CGFloat(k) / 10)); await pause(20) }
             mouse(.leftMouseUp, window, CGPoint(x: p.x + d.width, y: p.y + d.height)); await pause(400)
         }
+        /// 右鍵（或 Control＋點按）打開選單，記下項目後按 Esc 關閉
+        func menuTitles(_ p: CGPoint, control: Bool) async -> String {
+            var titles: [String] = []
+            let token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { n in
+                MainActor.assumeIsolated {
+                    guard titles.isEmpty, let m = n.object as? NSMenu else { return }
+                    titles = m.items.filter { !$0.isSeparatorItem }.map(\.title)
+                    let t = Timer(timeInterval: 0.4, repeats: false) { _ in MainActor.assumeIsolated { m.cancelTracking() } }
+                    RunLoop.main.add(t, forMode: .common)
+                }
+            }
+            defer { NotificationCenter.default.removeObserver(token) }
+            for type in control ? [NSEvent.EventType.leftMouseDown, .leftMouseUp] : [.rightMouseDown, .rightMouseUp] {
+                if let e = NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: window.contentView!.bounds.height - p.y), modifierFlags: control ? .control : [],
+                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                              eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+                await pause(150)
+            }
+            await pause(900)
+            return titles.isEmpty ? "沒有打開" : titles.joined(separator: "、")
+        }
+        /// 觸控板捏合到 factor 倍（合成手勢事件，只在測試版使用）
+        func pinch(_ p: CGPoint, _ factor: Double, step: Int = 30) async {
+            guard let c = window.contentView else { return }
+            typealias SetLocation = @convention(c) (CGEvent, CGPoint) -> Void
+            let steps = 10, each = pow(factor, 1 / Double(steps)) - 1
+            for i in 0...(steps + 1) {
+                guard let e = CGEvent(source: nil) else { return }
+                e.type = CGEventType(rawValue: 29)!
+                e.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
+                e.setIntegerValueField(CGEventField(rawValue: 132)!, value: i == 0 ? 1 : i > steps ? 4 : 2)
+                e.setDoubleValueField(CGEventField(rawValue: 113)!, value: i == 0 || i > steps ? 0 : each)
+                for f: UInt32 in [51, 91, 92] { e.setIntegerValueField(CGEventField(rawValue: f)!, value: Int64(window.windowNumber)) }
+                if let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") {
+                    unsafeBitCast(f, to: SetLocation.self)(e, CGPoint(x: p.x, y: p.y + window.frame.height - c.bounds.height))
+                }
+                guard let n = NSEvent(cgEvent: e) else { continue }
+                if i == 1, step == 30 { log("    捏合事件：類型=\(n.type.rawValue) 位置=\(Int(n.locationInWindow.x)),\(Int(n.locationInWindow.y)) 倍率=\(n.type == .magnify ? n.magnification : 0)") }
+                NSApp.postEvent(n, atStart: false)
+                await pause(step)
+            }
+            await pause(step == 30 ? 400 : 200)
+        }
         /// 畫面第 i 格（n×n）裡的位置（0…1）
         func at(_ i: Int, _ x: CGFloat, _ y: CGFloat, _ n: Int = 2) -> CGPoint {
             if store.mode == .playback, !store.playbackZoomed, let t = store.autoFrames[i] { return CGPoint(x: gridFrame.minX + t.minX + t.width * x, y: gridFrame.minY + t.minY + t.height * y) }
             let f = gridFrame, w = f.width / CGFloat(n), h = f.height / CGFloat(n)
             return CGPoint(x: f.minX + (CGFloat(i % n) + x) * w, y: f.minY + (CGFloat(i / n) + y) * h)
+        }
+        /// 4 分割時 16:9 影像的平移上限（寬、高）
+        func limits() -> String {
+            let c = VideoZoom.fitted(video: CGSize(width: 16, height: 9), in: CGSize(width: gridFrame.width / 2, height: gridFrame.height / 2))
+            return String(format: "%.3f, %.3f", (zoom.scale * c.width - 1) / 2, (zoom.scale * c.height - 1) / 2)
         }
         guard let dev = store.devices.first else { return log("沒有設備") }
         for _ in 0..<40 where dev.webStreaming == nil || dev.channels.isEmpty { await pause(250) }
@@ -521,17 +569,39 @@ enum UITestHarness {
         acceptFirstMouse(in: window)
         log("視窗使用中：App=\(NSApp.isActive) 視窗=\(window.isKeyWindow)")
         draw(window, "1-即時")
+        // 反覆放大再還原：影像要真的回到原本大小（曾經偶爾停在還原前的最後一步）
+        do {
+            let rounds = ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_ROUNDS"].flatMap(Int.init) ?? 8
+            let slow = rounds > 8
+            if slow { await wheel(window, at(1, 0.25, 0.25), up: true, 5) }
+            let home = surfaces(window); var bad: [String] = []
+            for i in 0..<rounds {
+                if slow { await pinch(at(0, 0.25, 0.3), 2, step: 25); await pinch(at(0, 0.25, 0.3), 0.3, step: 31) }
+                else if i % 2 == 0 { await pinch(at(i % 4, 0.25, 0.3), 2, step: 16); await pinch(at(i % 4, 0.25, 0.3), 0.3, step: 16) }
+                else { await wheel(window, at(i % 4, 0.3, 0.3), up: true, 12, precise: true); await wheel(window, at(i % 4, 0.7, 0.6), up: false, 16, precise: true) }
+                let now = surfaces(window)
+                if now != home { bad.append("第 \(i + 1) 次（第 \(i % 4 + 1) 格）\(now)") }
+            }
+            if slow { log("反覆 \(rounds) 次，沒有回到原位 \(bad.count) 次\(bad.map { "\n    " + $0 }.joined())"); return }
+            log("== 反覆放大還原 \(rounds) 次：沒有回到原位 \(bad.count) 次（預期 0）\(bad.map { "\n    " + $0 }.joined())")
+        }
         log("== 即時 4 分割")
         await wheel(window, at(1, 0.25, 0.25), up: true, 5); log("  第 2 格左上，一般滾輪往上 5 格：\(text(zoom))（預期 2.49 倍，平移 0.372）")
         draw(window, "2-即時放大")
+        log("  放大時按右鍵：\(await menuTitles(at(1, 0.5, 0.5), control: false))")
+        log("  Control＋點按：\(await menuTitles(at(1, 0.5, 0.5), control: true))")
+        log("  沒放大的第 3 格按右鍵：\(await menuTitles(at(2, 0.5, 0.5), control: false))")
+        await pinch(at(0, 0.25, 0.3), 2); log("  第 1 格左上捏合到 2 倍：\(text(zoom))（預期 1.72 倍，平移 0.179, 0.144）"); draw(window, "2b-捏合")
+        await pinch(at(0, 0.25, 0.3), 0.3); log("  再捏合縮小：\(text(zoom))（預期還原）")
         await wheel(window, at(1, 0.25, 0.25), up: true, 5, natural: false); log("  關閉自然捲動，往上 5 格：\(text(zoom))（預期 6.19 倍）")
         for (i, x) in [(0, CGFloat(0.95)), (2, 0.9), (3, 0.5)] { await click(at(i, x, 0.05)); log("  點隔壁第 \(i + 1) 格靠近放大那格的地方 → 選取第 \(store.focusedSlot + 1) 格") }
         await drag(at(1, 0.5, 0.5), by: CGSize(width: -80, height: -40)); log("  按住往左上拖 80,40 點：\(text(zoom))，放大單一格=\(store.enlargedSlot != nil)")
         await drag(at(1, 0.7, 0.7), by: CGSize(width: -2000, height: -2000))
         for _ in 0..<6 { await drag(at(1, 0.9, 0.9), by: CGSize(width: -300, height: -200)) }
-        log("  一直拖到右下角：\(text(zoom))（上限 ±\(String(format: "%.3f", (zoom.scale - 1) / 2))）")
-        await wheel(window, at(1, 0.5, 0.5), up: false, 5); log("  再縮小 5 格：\(text(zoom))（上限 ±\(String(format: "%.3f", (zoom.scale - 1) / 2))）")
+        log("  一直拖到右下角：\(text(zoom))（上限 ±\(limits()))")
+        await wheel(window, at(1, 0.5, 0.5), up: false, 5); log("  再縮小 5 格：\(text(zoom))（上限 ±\(limits()))")
         draw(window, "3-角落縮小")
+        if ProcessInfo.processInfo.environment["DVRVIEWER_UITEST_STOP"] != nil { return }
         await wheel(window, at(1, 0.5, 0.5), up: false, 8); log("  縮到底：\(text(zoom))")
         await wheel(window, at(1, 0.5, 0.5), up: true, 10, precise: true); log("  Magic Mouse／觸控板往上 10 次、每次 6 像素：\(text(zoom))（預期 1.82 倍）")
         var c = zoomChanges
@@ -560,6 +630,7 @@ enum UITestHarness {
         await pause(6000); acceptFirstMouse(in: window)
         let starts = PlaybackController.starts
         log("== 回放 3 支")
+        log("  按右鍵：\(await menuTitles(at(1, 0.5, 0.5), control: false))")
         await wheel(window, at(1, 0.75, 0.5), up: true, 4); log("  第 2 格右側滾 4 格：\(text(zoom))（預期 2.07 倍，平移 -0.268）")
         await drag(at(1, 0.5, 0.5), by: CGSize(width: 60, height: 0)); log("  往右拖 60 點：\(text(zoom))")
         draw(window, "7-回放放大")
