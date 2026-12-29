@@ -450,7 +450,7 @@
 				CURRENT_PROJECT_VERSION = "$(BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = P97GT4S4XG;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Config/Phone-Info.plist";
+				INFOPLIST_FILE = "Config/TV-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "DVR Viewer";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "DVR Viewer 需要連線到區域網路內的 DVR／NVR 以觀看即時影像與錄影。";
@@ -482,7 +482,7 @@
 				CURRENT_PROJECT_VERSION = "$(BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = P97GT4S4XG;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Config/Phone-Info.plist";
+				INFOPLIST_FILE = "Config/TV-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "DVR Viewer";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.video";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "DVR Viewer 需要連線到區域網路內的 DVR／NVR 以觀看即時影像與錄影。";

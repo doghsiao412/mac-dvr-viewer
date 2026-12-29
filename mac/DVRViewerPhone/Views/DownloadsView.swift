@@ -39,7 +39,9 @@ struct DownloadsView: View {
                     Text(library.pending.isEmpty ? "未完成" : "下載中")
                 } footer: {
                     if !library.pending.isEmpty {
-                        Text("可以離開這個畫面，下載會繼續。切到其他 App 或鎖定螢幕約 30 秒後會暫停，回來時自動重新下載。")
+                        Text(library.continuesInBackground
+                             ? "切到其他 App 或鎖定螢幕時會繼續下載，進度顯示在鎖定畫面。請不要從 App 切換器滑掉 DVR Viewer，否則會中斷。"
+                             : "可以離開這個畫面，下載會繼續。切到其他 App 或鎖定螢幕約 30 秒後會暫停，回來時自動重新下載。")
                     }
                 }
             }
@@ -68,7 +70,7 @@ struct DownloadsView: View {
         .toolbar { toolbar }
         .fullScreenCover(item: $playing) { ClipPlayerView(item: $0) }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {}
-        // 看著下載進度時不要自動鎖定（鎖定後 iOS 會暫停下載）
+        // 看著下載進度時不要自動鎖定（系統沒有接手時，鎖定後會暫停下載）
         .onChange(of: visible && !library.pending.isEmpty, initial: true) { _, on in ScreenAwake.set(awake, on) }
         .onAppear { visible = true }
         .onDisappear { visible = false }
@@ -76,7 +78,7 @@ struct DownloadsView: View {
     }
 
     @ViewBuilder private func row(_ item: DownloadItem) -> some View {
-        let content = ClipRow(item: item, thumbnail: library.thumbnailURL(item))
+        let content = ClipRow(item: item, thumbnail: library.thumbnailURL(item), revision: library.thumbnailRevision)
         if editMode.isEditing {
             content   // 選取模式：點整列是勾選
         } else {
@@ -189,6 +191,8 @@ private struct PendingRow: View {
 private struct ClipRow: View {
     let item: DownloadItem
     let thumbnail: URL
+    /// 補做縮圖後會改變，沒有縮圖的列再讀一次
+    let revision: Int
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var image: UIImage?
 
@@ -226,7 +230,7 @@ private struct ClipRow: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .task(id: thumbnail) { image = await UIImage(contentsOfFile: thumbnail.path(percentEncoded: false))?.byPreparingForDisplay() }
+        .task(id: image == nil ? revision : -1) { if image == nil { image = await UIImage(contentsOfFile: thumbnail.path(percentEncoded: false))?.byPreparingForDisplay() } }
     }
 }
 

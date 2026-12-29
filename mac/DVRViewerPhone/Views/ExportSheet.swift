@@ -41,7 +41,7 @@ struct ExportSheet: View {
                 } footer: {
                     if let marked {
                         if marked.upperBound.timeIntervalSince(marked.lowerBound) > 3600 {
-                            Text("段落較長，下載期間請讓 App 留在畫面上。")
+                            Text("段落較長，下載需要一些時間。")
                         }
                     } else {
                         Text("\(start, format: .dateTime.hour().minute().second().inZone(tz)) – \(start.addingTimeInterval(TimeInterval(seconds)), format: .dateTime.hour().minute().second().inZone(tz))")

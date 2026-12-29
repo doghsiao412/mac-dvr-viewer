@@ -66,7 +66,8 @@ struct DownloadItem: Codable, Identifiable, Hashable {
 ///
 /// - 每段錄影一個資料夾（影片、縮圖、`item.json`），放在 App 專屬空間，不列入備份、不同步
 /// - 同一台 DVR 一次下載一段，其餘排隊（DVR 的連線數有限，要留給即時與回放）
-/// - 切到背景後 iOS 約 30 秒會暫停 App：先停下來，回到前景自動重新下載
+/// - 切到背景或鎖定時用 `ContinuedDownload` 繼續，系統會在鎖定畫面與動態島顯示進度
+/// - 系統不給背景時間時只剩約 30 秒：先停下來，回到前景自動重新下載
 @Observable
 @MainActor
 final class DownloadLibrary {
@@ -78,6 +79,10 @@ final class DownloadLibrary {
     /// 新加入的在前面
     private(set) var items: [DownloadItem] = []
     private(set) var progress: [UUID: Progress] = [:]
+    /// 切到背景也會繼續下載（系統已接手；否則約 30 秒後暫停）
+    private(set) var continuesInBackground = false
+    /// 補做縮圖後加一，讓清單重新讀取
+    private(set) var thumbnailRevision = 0
 
     /// 依設備 ID 取得目前的連線設定（由 PhoneStore 提供；已刪除為 nil）
     @ObservationIgnored var configFor: (UUID) -> DeviceConfig? = { _ in nil }
@@ -87,6 +92,9 @@ final class DownloadLibrary {
     @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
     /// 背景時間用完：暫不開始新的下載，回到前景再繼續
     @ObservationIgnored private var paused = false
+    @ObservationIgnored private let continued = ContinuedDownload()
+    /// 這一輪背景工作包含的下載（算整體進度用）
+    @ObservationIgnored private var batch: Set<UUID> = []
     @ObservationIgnored private let folder: URL
 
     var pending: [DownloadItem] { items.filter(\.isPending) }
@@ -102,6 +110,8 @@ final class DownloadLibrary {
         load()
         // 舊版下載畫面留下的暫存檔
         try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appending(path: "Exports"))
+        continued.onRunning = { [weak self] in self?.continuedChanged($0) }
+        continued.onExpired = { [weak self] in self?.continuedExpired() }
     }
 
     // MARK: - 檔案
@@ -144,11 +154,13 @@ final class DownloadLibrary {
         items.insert(item, at: 0)
         save(item)
         startNext()
+        requestContinued()
     }
 
     func retry(_ item: DownloadItem) {
         update(item.id) { $0.state = .queued }
         startNext()
+        requestContinued()
     }
 
     /// 刪除影片；下載中的會取消
@@ -159,12 +171,14 @@ final class DownloadLibrary {
             progress[id] = nil
             try? FileManager.default.removeItem(at: directory(id))
         }
+        reportContinued()
     }
 
     /// 回到前景：繼續被中斷或排隊中的下載
     func resume() {
         paused = false
         startNext()
+        makeMissingThumbnails()
     }
 
     // MARK: - 下載
@@ -198,6 +212,7 @@ final class DownloadLibrary {
                 Task { @MainActor in
                     guard self.tasks[id] != nil else { return }
                     self.progress[id] = Progress(fraction: p.fraction, bytes: p.bytes)
+                    self.reportContinued()
                 }
             }
             let info = await Self.inspect(url, thumbnail: thumbnailURL(item))
@@ -236,23 +251,83 @@ final class DownloadLibrary {
 
     /// 讀取影片長度與檔案大小，並存一張縮圖
     private nonisolated static func inspect(_ url: URL, thumbnail: URL) async -> (duration: Double?, bytes: Int64?) {
-        let asset = AVURLAsset(url: url)
-        let g = AVAssetImageGenerator(asset: asset)
-        g.appliesPreferredTrackTransform = true
-        g.maximumSize = CGSize(width: 480, height: 480)
-        if let cg = try? await g.image(at: .zero).image, let d = UIImage(cgImage: cg).jpegData(compressionQuality: 0.8) {
-            try? d.write(to: thumbnail, options: .atomic)
-        }
-        let duration = try? await asset.load(.duration).seconds
+        await makeThumbnail(url, to: thumbnail)
+        let duration = try? await AVURLAsset(url: url).load(.duration).seconds
         let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
         return (duration, size.map(Int64.init))
     }
 
+    @discardableResult
+    private nonisolated static func makeThumbnail(_ url: URL, to thumbnail: URL) async -> Bool {
+        let g = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        g.appliesPreferredTrackTransform = true
+        g.maximumSize = CGSize(width: 480, height: 480)
+        guard let cg = try? await g.image(at: .zero).image, let d = UIImage(cgImage: cg).jpegData(compressionQuality: 0.8) else { return false }
+        return (try? d.write(to: thumbnail, options: .atomic)) != nil
+    }
+
+    /// 在背景完成的影片可能做不出縮圖（App 在背景時系統不一定讓它解碼影像）：回到前景再補
+    private func makeMissingThumbnails() {
+        let missing = items.filter { $0.isDone && !FileManager.default.fileExists(atPath: thumbnailURL($0).path(percentEncoded: false)) }
+            .map { (video: videoURL($0), thumbnail: thumbnailURL($0)) }
+        guard !missing.isEmpty else { return }
+        Task {
+            for m in missing where await Self.makeThumbnail(m.video, to: m.thumbnail) { thumbnailRevision += 1 }
+        }
+    }
+
     // MARK: - 背景
 
-    /// 下載期間向 iOS 申請背景執行時間（通常約 30 秒），短暫切到其他 App 時不中斷
+    /// 請系統讓下載在背景繼續。只在使用者按下「開始下載」或「重新下載」時呼叫（系統的規定）
+    private func requestContinued() {
+        let waiting = pending
+        guard !waiting.isEmpty else { return }
+        if !continued.isActive { batch = [] }
+        batch.formUnion(waiting.map(\.id))
+        continued.request(title: "下載錄影", subtitle: continuedText)
+        reportContinued()
+    }
+
+    private var continuedText: String {
+        let list = items.filter { batch.contains($0.id) }
+        let name = (list.last { $0.state == .running } ?? list.last { $0.isPending } ?? list.last)?.cameraName ?? ""
+        return list.count > 1 ? "\(name)・已完成 \(list.count { !$0.isPending })／\(list.count) 段" : name
+    }
+
+    /// 回報整體進度：每段 1000 等分。系統會收回沒有進展的背景工作
+    private func reportContinued() {
+        guard continued.isActive else { return }
+        let list = items.filter { batch.contains($0.id) }
+        let completed = list.reduce(0) { sum, i in
+            sum + (i.isPending ? Int((progress[i.id]?.fraction ?? 0) * 1000) : 1000)
+        }
+        continued.update(completed: completed, total: list.count * 1000, subtitle: continuedText)
+    }
+
+    private func continuedChanged(_ running: Bool) {
+        continuesInBackground = running
+        updateBackgroundTime()
+        reportContinued()
+    }
+
+    /// 系統收回背景時間，或使用者在鎖定畫面按了停止（App 分不出是哪一種）。
+    /// 不自動重來，否則按了停止又會自己開始；App 還在畫面上時不受影響，照常下載。
+    private func continuedExpired() {
+        guard UIApplication.shared.applicationState == .background else { return }
+        for item in pending {
+            update(item.id) { $0.state = .failed("背景下載已停止") }
+            tasks[item.id]?.cancel()
+        }
+    }
+
+    /// 系統還沒接手（或不接手）時，申請一般的背景時間（通常約 30 秒），短暫切到其他 App 時不中斷
     private func updateBackgroundTime() {
         if tasks.isEmpty {
+            continued.finish(success: !items.contains { item in
+                if case .failed = item.state { batch.contains(item.id) } else { false }
+            })
+            endBackgroundTime()
+        } else if continuesInBackground {
             endBackgroundTime()
         } else if background == .invalid {
             background = UIApplication.shared.beginBackgroundTask(withName: "DVRDownload") { [weak self] in
@@ -268,7 +343,10 @@ final class DownloadLibrary {
     }
 
     private func backgroundTimeExpired() {
+        // 系統剛好接手：不用停
+        guard !continuesInBackground else { return endBackgroundTime() }
         paused = true
+        continued.finish(success: false)
         for (id, t) in tasks {
             update(id) { $0.state = .queued }
             t.cancel()
