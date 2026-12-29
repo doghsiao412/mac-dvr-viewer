@@ -171,7 +171,8 @@ final class DownloadLibrary {
             progress[id] = nil
             try? FileManager.default.removeItem(at: directory(id))
         }
-        reportContinued()
+        // 沒有要下載的了：馬上結束，不等取消中的連線關閉
+        if pending.isEmpty { finishContinued() } else { reportContinued() }
     }
 
     /// 回到前景：繼續被中斷或排隊中的下載
@@ -320,12 +321,16 @@ final class DownloadLibrary {
         }
     }
 
+    /// 這一輪都結束了。移除到一段都不剩是取消，不是完成
+    private func finishContinued() {
+        let list = items.filter { batch.contains($0.id) }
+        continued.finish(success: !list.isEmpty && list.allSatisfy(\.isDone), cancelled: list.isEmpty)
+    }
+
     /// 系統還沒接手（或不接手）時，申請一般的背景時間（通常約 30 秒），短暫切到其他 App 時不中斷
     private func updateBackgroundTime() {
         if tasks.isEmpty {
-            continued.finish(success: !items.contains { item in
-                if case .failed = item.state { batch.contains(item.id) } else { false }
-            })
+            finishContinued()
             endBackgroundTime()
         } else if continuesInBackground {
             endBackgroundTime()

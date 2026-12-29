@@ -18,6 +18,8 @@ final class ContinuedDownload {
     private var task: BGContinuedProcessingTask?
     private var title = ""
     private var subtitle = ""
+    /// 最近一次結束的結果：系統可能在結束之後才接手
+    private var lastEnd: (id: String, success: Bool)?
 
     var isActive: Bool { identifier != nil }
 
@@ -68,20 +70,22 @@ final class ContinuedDownload {
         self.subtitle = subtitle
     }
 
-    /// 全部下載結束
-    func finish(success: Bool) {
+    /// 全部下載結束。`cancelled`：使用者把下載都移除了，不能讓系統顯示成完成
+    func finish(success: Bool, cancelled: Bool = false) {
         guard let id = identifier else { return }
         identifier = nil
+        lastEnd = (id, success)
         guard let t = task else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: id) }
         task = nil
         if success { t.progress.completedUnitCount = t.progress.totalUnitCount }
+        if cancelled { t.updateTitle("已取消下載", subtitle: subtitle) }
         t.setTaskCompleted(success: success)
         onRunning(false)
     }
 
     private func launched(_ t: BGContinuedProcessingTask, _ id: String) {
-        // 系統接手前就已經下載完
-        guard id == identifier else { return t.setTaskCompleted(success: true) }
+        // 系統接手前就已經下載完，或已經取消
+        guard id == identifier else { return t.setTaskCompleted(success: lastEnd?.id == id && lastEnd?.success == true) }
         task = t
         t.expirationHandler = { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.expired(id) } }
