@@ -37,6 +37,7 @@ struct ExportSheet: View {
                         Picker("長度", selection: $seconds) {
                             ForEach(lengths, id: \.self) { Text(Self.lengthText($0)).tag($0) }
                         }
+                        .pickerStyle(.navigationLink)   // 不用浮動選單：後面的回放在播放時，選單的項目常常點了沒反應
                     }
                 } footer: {
                     if let marked {
@@ -52,6 +53,7 @@ struct ExportSheet: View {
                         Text("流暢（檔案較小）").tag(false)
                         Text("高畫質").tag(true)
                     }
+                    .pickerStyle(.navigationLink)
                     Toggle("包含聲音", isOn: $includeAudio)
                 } footer: {
                     Text("直接儲存 DVR 原始影像，不重新壓縮；沒有錄影的空檔會自動略過。\n\n下載時可以繼續看其他畫面，完成後到「下載項目」分頁播放、分享或存到「照片」。")
