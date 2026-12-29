@@ -7,8 +7,6 @@ enum PhoneRoute: Hashable {
     case device(UUID)
     case live(CameraRef)
     case playback(CameraRef)
-    /// 幾支攝影機同時回放（超過上限時只播前面幾支）
-    case playbackGroup([CameraRef])
     /// 從「書籤」分頁打開：直接播放書籤的時間
     case bookmark(Bookmark)
 }
@@ -192,12 +190,10 @@ struct ChannelGridView: View {
         .sensoryFeedback(.selection, trigger: order) { old, new in old != nil && new != nil }
     }
 
-    /// 這一頁的攝影機一起回放
+    /// 回放這一頁第 1 格的攝影機（和 Mac 版一樣只播一支，要多支再到回放畫面加入）
     private func playBack() {
-        let per = grid.per
-        let list = Array(cameras.dropFirst(page * per).prefix(per))
-        guard let first = list.first else { return }
-        nav?.path.append(list.count == 1 ? .playback(first) : .playbackGroup(list))
+        guard let first = cameras.dropFirst(page * grid.per).first else { return }
+        nav?.path.append(.playback(first))
     }
 
     // MARK: 版面

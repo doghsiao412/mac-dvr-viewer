@@ -78,7 +78,6 @@ final class PhoneNav {
         case .playback(let r):
             if let c = playbackChannel, followsPlayback(c, from: r) { return c }
             return r
-        case .playbackGroup(let list): return playbackChannel ?? list.first
         case .bookmark(let b): return playbackChannel ?? b.camera
         default:
             if case .camera(let r) = selection { return liveChannel?.deviceID == r.deviceID ? liveChannel : r }

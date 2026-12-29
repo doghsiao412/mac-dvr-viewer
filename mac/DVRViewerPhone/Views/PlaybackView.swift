@@ -11,22 +11,19 @@ struct PlaybackView: View {
     @State private var camera: CameraRef
     private let initialDevice: DeviceModel
     private let origin: CameraRef
-    /// 帶進來的攝影機超過上限
-    private let tooMany: Bool
     @Environment(PhoneStore.self) private var store
     private var device: DeviceModel { store.device(camera.deviceID) ?? initialDevice }
     private var channelID: String { camera.channelID }
     /// 已載入錄影範圍的攝影機（換攝影機時，接續的時間若沒有錄影就跳到下一段）
     @State private var loadedTiles: [CameraRef] = []
 
-    /// `group`：一起回放的攝影機（第一支就是 `channelID`）；`bookmark`：打開就跳到這個書籤的時間
-    init(device: DeviceModel, channelID: String, group: [CameraRef] = [], bookmark: Bookmark? = nil) {
+    /// 打開時只播這一支，要多支再按控制列的分割圖示加入。`bookmark`：打開就跳到這個書籤的時間
+    init(device: DeviceModel, channelID: String, bookmark: Bookmark? = nil) {
         initialDevice = device
-        let list = Array(group.prefix(MultiPlaybackController.maxTiles))
-        _tiles = State(initialValue: list.isEmpty ? [CameraRef(deviceID: device.id, channelID: channelID)] : list)
-        tooMany = group.count > list.count
-        origin = CameraRef(deviceID: device.id, channelID: channelID)
-        _camera = State(initialValue: CameraRef(deviceID: device.id, channelID: channelID))
+        let ref = CameraRef(deviceID: device.id, channelID: channelID)
+        origin = ref
+        _tiles = State(initialValue: [ref])
+        _camera = State(initialValue: ref)
         if let bookmark {
             _pendingBookmark = State(initialValue: bookmark)
             _day = State(initialValue: device.timeZone.startOfDay(for: bookmark.time))
@@ -362,8 +359,6 @@ struct PlaybackView: View {
                     dayZone = zone
                     (markIn, markOut) = nav.playbackMarks
                 }
-            } else if tooMany {
-                bookmarkNotice = BookmarkNotice(text: "最多同時回放 \(MultiPlaybackController.maxTiles) 支，先顯示前 \(MultiPlaybackController.maxTiles) 支")
             }
         }
         .onChange(of: camera, initial: true) { _, c in
