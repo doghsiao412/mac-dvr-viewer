@@ -28,6 +28,7 @@ struct PlaybackView: View {
     @State private var markIn: Date?
     @State private var markOut: Date?
     /// 拖曳頻道經過的格子（還沒有攝影機時為 0）
+    @State private var zooms = PlaybackZooms()
     @State private var dropTarget: Int?
     /// 全螢幕隱藏介面時，滑鼠移動才顯示標題列與控制列
     @State private var chrome = IdleHider()
@@ -122,6 +123,9 @@ struct PlaybackView: View {
         }
     }
 
+    /// 全螢幕時浮出的標題列佔用的高度
+    static let immersiveHeaderHeight: CGFloat = 60
+
     private var immersiveBody: some View {
         video
             .ignoresSafeArea()
@@ -210,9 +214,12 @@ struct PlaybackView: View {
 
     /// 同步回放：點格子選取（時間軸、聲音、截圖以選取的格子為準），雙擊放大
     private var video: some View {
-        ArrangeableGrid(columns: 0, slots: store.playbackZoomed ? [store.playbackFocus] : store.visiblePlaybackSlots,
+        // 從畫面移除的攝影機，下次加回來時從原本大小開始
+        let shown = Set(store.playbackSlots.compactMap { $0 })
+        return ArrangeableGrid(columns: 0, slots: store.playbackZoomed ? [store.playbackFocus] : store.visiblePlaybackSlots,
                         refs: store.playbackSlots, onMove: movePlayback) { playbackTile($0) }
             .overlay { if store.visiblePlaybackSlots.isEmpty { empty } }
+            .onChange(of: shown) { _, s in zooms.keep(s) }
             #if DEBUG
             .background(UITestHarness.GridProbe())
             #endif
@@ -231,6 +238,8 @@ struct PlaybackView: View {
                     .help("返回全部畫面（也可再雙擊畫面）")
                     .accessibilityLabel("返回全部畫面")
                     .padding(12)
+                    // 全螢幕時滑鼠一動，標題列就會浮出來蓋住這個按鈕
+                    .padding(.top, store.chromeHidden ? Self.immersiveHeaderHeight : 0)
                 }
             }
     }
@@ -275,7 +284,7 @@ struct PlaybackView: View {
     private func playbackTile(_ i: Int) -> some View {
         PlaybackTile(index: i,
                      ref: store.playbackSlots[i],
-                     sub: controller.subs[i], aspect: aspect, solo: solo, dropTarget: $dropTarget,
+                     sub: controller.subs[i], zooms: zooms, aspect: aspect, solo: solo, dropTarget: $dropTarget,
                      onAspect: { aspect = $0 }) { snapshot() }
             .equatable()
     }
@@ -884,11 +893,27 @@ private struct PlaybackEmptyPrompt: View {
     }
 }
 
+/// 每支攝影機的縮放。放在格子外面，進出全螢幕、只看一支再回來時才會保留；
+/// 用 @Observable，縮放時只重畫格子，不必重算整個回放畫面
+@MainActor
+@Observable
+private final class PlaybackZooms {
+    private var zooms: [CameraRef: VideoZoom] = [:]
+
+    subscript(_ ref: CameraRef) -> VideoZoom {
+        get { zooms[ref] ?? VideoZoom() }
+        set { zooms[ref] = newValue == VideoZoom() ? nil : newValue }
+    }
+
+    func keep(_ refs: Set<CameraRef>) { zooms = zooms.filter { refs.contains($0.key) } }
+}
+
 /// 回放畫面的一格。獨立成一個 View：播放時回放畫面每秒重算好幾次，右鍵選單跟著重建會取消正在點的項目
 private struct PlaybackTile: View, Equatable {
     let index: Int
     let ref: CameraRef?
     let sub: PlaybackController
+    let zooms: PlaybackZooms
     let aspect: VideoAspect
     /// 畫面上只有這一支：載入中等狀態由回放畫面顯示
     let solo: Bool
@@ -897,6 +922,13 @@ private struct PlaybackTile: View, Equatable {
     let onSnapshot: () -> Void
     @Environment(AppStore.self) private var store
 
+    /// 倍率按鈕避開返回按鈕，全螢幕時再避開浮出的標題列
+    private var badgeInset: EdgeInsets {
+        let onTop = store.playbackZoomed || (store.autoFrames[index]?.minY ?? 0) < PlaybackView.immersiveHeaderHeight
+        return EdgeInsets(top: store.chromeHidden && onTop ? PlaybackView.immersiveHeaderHeight : 0,
+                          leading: store.playbackZoomed ? 48 : 0, bottom: 0, trailing: 0)
+    }
+
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.index == b.index && a.ref == b.ref && a.sub === b.sub && a.aspect == b.aspect && a.solo == b.solo
     }
@@ -904,7 +936,7 @@ private struct PlaybackTile: View, Equatable {
     var body: some View {
         ZStack {
             if let ref {
-                VideoSurface(renderer: sub.renderer, aspect: aspect)
+                ZoomableSurface(renderer: sub.renderer, aspect: aspect, zoom: Binding(get: { zooms[ref] }, set: { zooms[ref] = $0 }), badgeInset: badgeInset)
                     .overlay(alignment: .bottomLeading) {
                         Text(store.name(of: ref)).font(.caption).fontWeight(.medium)
                             .videoLabelStyle().padding(6)
@@ -938,11 +970,12 @@ private struct PlaybackTile: View, Equatable {
             if on { dropTarget = index } else if dropTarget == index { dropTarget = nil }
         }
         .contextMenu {
-            if ref != nil {
+            if let ref {
                 if !solo {
                     Button(store.playbackZoomed ? "顯示全部畫面" : "放大") { store.focusPlayback(index); store.togglePlaybackEnlarge() }
                 }
                 Button("截圖") { store.focusPlayback(index); onSnapshot() }
+                if zooms[ref].isZoomed { Button("還原畫面大小") { withAnimation(.snappy) { zooms[ref] = VideoZoom() } } }
                 Picker("畫面比例", selection: Binding(get: { aspect }, set: { onAspect($0) })) {
                     ForEach(VideoAspect.allCases) { Text($0.title).tag($0) }
                 }

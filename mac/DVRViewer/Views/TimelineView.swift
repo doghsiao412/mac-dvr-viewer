@@ -243,7 +243,7 @@ struct TimelineEventCatcher: NSViewRepresentable {
         }
 
         override func scrollWheel(with e: NSEvent) {
-            onScroll(e.scrollingDeltaX, e.scrollingDeltaY, e.hasPreciseScrollingDeltas)
+            onScroll(e.scrollingDeltaX, e.scrollUp, e.hasPreciseScrollingDeltas)
         }
 
         override func magnify(with e: NSEvent) {

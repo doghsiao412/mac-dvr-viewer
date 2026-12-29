@@ -138,6 +138,7 @@ struct LiveSlotView: View {
             if let ref, let dev = store.device(ref.deviceID) {
                 VideoTile(ref: ref, device: dev, mainStream: store.wantsMainStream(slot: slot),
                           aspect: store.aspect(slot: slot), isSelected: store.selectedLiveSlot == slot,
+                          badgeInset: EdgeInsets(top: 0, leading: store.enlargedSlot == slot ? 48 : 0, bottom: 0, trailing: 0),
                           extraMenu: AnyView(menu(ref)))
             } else {
                 VStack(spacing: 6) {
@@ -157,6 +158,9 @@ struct LiveSlotView: View {
                               lineWidth: 2)
         }
         .contentShape(Rectangle())
+        #if DEBUG
+        .onAppear { UITestHarness.openCamera = { openWindow(id: "camera", value: $0) } }
+        #endif
         // 單擊立即選取（若用 onTapGesture 會等雙擊判定逾時才觸發，感覺卡頓）
         .onTapGesture(count: 2) { if ref != nil { store.toggleEnlarge(slot) } }
         .simultaneousGesture(TapGesture().onEnded { if store.focusedSlot != slot { store.focusedSlot = slot } })

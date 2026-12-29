@@ -1,4 +1,5 @@
 import AppKit
+import DVRKit
 import SwiftUI
 
 /// 取得 SwiftUI 畫面所在的 NSWindow（全螢幕切換用）
@@ -76,8 +77,13 @@ enum UITestHarness {
     static var enabled: Bool { outputDir != nil }
     /// 回放重新開始的次數（換位置不應增加）
     static var playbackStarts = 0
-    /// arrange、auto、jump、pick 情境連模擬 DVR 播放影像，其他情境不開串流
-    static var streams: Bool { !enabled || ["arrange", "auto", "jump", "pick"].contains(scene) }
+    /// zoom 情境：最後一次縮放的結果與變更次數
+    static var zoom = VideoZoom()
+    static var zoomChanges = 0
+    static var badge = CGRect.zero
+    static var openCamera: ((CameraRef) -> Void)?
+    /// arrange、auto、jump、pick、zoom 情境連模擬 DVR 播放影像，其他情境不開串流
+    static var streams: Bool { !enabled || ["arrange", "auto", "jump", "pick", "zoom"].contains(scene) }
     /// 分割畫面目前的實際位置（截圖當下直接讀；用 GeometryReader 回報會停在全螢幕動畫途中的舊座標）
     static var gridFrame: CGRect {
         guard let v = probe, let c = v.window?.contentView else { return .zero }
@@ -444,6 +450,132 @@ enum UITestHarness {
         log("全部移除：\(store.visiblePlaybackSlots.count) 支，選取=\(store.playbackRef == nil ? "無" : "還有")")
     }
 
+    /// 滾輪縮放：即時、回放、獨立視窗。送真正的捲動事件，讓 AppKit 自己找接收的畫面
+    private static func zoomScene(_ window: NSWindow, _ store: AppStore, log: @escaping (String) -> Void) async {
+        func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        func text(_ z: VideoZoom) -> String { String(format: "%.2f 倍，平移 (%.3f, %.3f)", z.scale, z.pan.width, z.pan.height) }
+        /// 滾 n 次。up：手指或滾輪的實際方向；natural：系統開了「自然捲動」
+        func wheel(_ w: NSWindow, _ p: CGPoint, up: Bool, _ n: Int, precise: Bool = false, natural: Bool = true, momentum: Bool = false) async {
+            guard let c = w.contentView, let main = NSScreen.screens.first else { return }
+            let q = w.convertPoint(toScreen: CGPoint(x: p.x, y: c.bounds.height - p.y))
+            for i in 0..<n {
+                let d: Int32 = (up != natural ? 1 : -1) * (precise ? 6 : 1)
+                guard let e = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 1, wheel1: d, wheel2: 0, wheel3: 0) else { continue }
+                e.location = CGPoint(x: q.x, y: main.frame.height - q.y)
+                e.setIntegerValueField(CGEventField(rawValue: 137)!, value: natural ? 1 : 0)
+                for f: UInt32 in [51, 91, 92] { e.setIntegerValueField(CGEventField(rawValue: f)!, value: Int64(w.windowNumber)) }
+                // 視窗內的位置只能用系統私有函式指定（只在測試版使用）
+                typealias SetLocation = @convention(c) (CGEvent, CGPoint) -> Void
+                if let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") {
+                    unsafeBitCast(f, to: SetLocation.self)(e, CGPoint(x: p.x, y: p.y + w.frame.height - c.bounds.height))
+                }
+                if momentum { e.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 2) }
+                guard let n = NSEvent(cgEvent: e) else { continue }
+                if i == 0 { log("    事件：視窗=\(n.windowNumber == w.windowNumber) 位置=\(Int(n.locationInWindow.x)),\(Int(n.locationInWindow.y)) 往上=\(n.scrollUp) 精準=\(n.hasPreciseScrollingDeltas) 反轉=\(n.isDirectionInvertedFromDevice) 慣性=\(!n.momentumPhase.isEmpty)") }
+                NSApp.postEvent(n, atStart: false)
+                await pause(30)
+            }
+            await pause(350)
+        }
+        func click(_ p: CGPoint, count: Int = 1) async {
+            for n in 1...count {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: window.contentView!.bounds.height - p.y), modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                                                  eventNumber: 0, clickCount: n, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+                }
+                await pause(60)
+            }
+            await pause(700)
+        }
+        /// 影像畫面實際佔的位置（視窗座標，左上角為原點），用來確認真的放大、位置正確
+        func surfaces(_ w: NSWindow) -> String {
+            guard let c = w.contentView else { return "" }
+            func all(_ v: NSView) -> [VideoSurface.LayerHostView] { (v as? VideoSurface.LayerHostView).map { [$0] } ?? v.subviews.flatMap(all) }
+            return all(c).map { let f = $0.convert($0.bounds, to: nil); return "\(Int(f.minX)),\(Int(w.frame.height - f.maxY)) \(Int(f.width))×\(Int(f.height))" }.joined(separator: "｜")
+        }
+        func draw(_ w: NSWindow, _ name: String) {
+            capture(w, name)
+            guard let v = w.contentView?.superview ?? w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds), let dir = outputDir else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appending(path: "自繪-\(name).png"))
+            log("    [\(name)] 影像：\(surfaces(w))；倍率按鈕：\(badge.integral)")
+        }
+        func drag(_ p: CGPoint, by d: CGSize) async {
+            mouse(.leftMouseDown, window, p)
+            for k in 1...10 { mouse(.leftMouseDragged, window, CGPoint(x: p.x + d.width * CGFloat(k) / 10, y: p.y + d.height * CGFloat(k) / 10)); await pause(20) }
+            mouse(.leftMouseUp, window, CGPoint(x: p.x + d.width, y: p.y + d.height)); await pause(400)
+        }
+        /// 畫面第 i 格（n×n）裡的位置（0…1）
+        func at(_ i: Int, _ x: CGFloat, _ y: CGFloat, _ n: Int = 2) -> CGPoint {
+            if store.mode == .playback, !store.playbackZoomed, let t = store.autoFrames[i] { return CGPoint(x: gridFrame.minX + t.minX + t.width * x, y: gridFrame.minY + t.minY + t.height * y) }
+            let f = gridFrame, w = f.width / CGFloat(n), h = f.height / CGFloat(n)
+            return CGPoint(x: f.minX + (CGFloat(i % n) + x) * w, y: f.minY + (CGFloat(i / n) + y) * h)
+        }
+        guard let dev = store.devices.first else { return log("沒有設備") }
+        for _ in 0..<40 where dev.webStreaming == nil || dev.channels.isEmpty { await pause(250) }
+        let refs = dev.videoChannels.map { CameraRef(deviceID: dev.id, channelID: $0.id) }
+        guard refs.count >= 5 else { return log("模擬 DVR 沒連上：\(dev.status.text)") }
+        store.mode = .live; store.switchTo(dev.id); store.setLayout(4)
+        await pause(4500)
+        acceptFirstMouse(in: window)
+        log("視窗使用中：App=\(NSApp.isActive) 視窗=\(window.isKeyWindow)")
+        draw(window, "1-即時")
+        log("== 即時 4 分割")
+        await wheel(window, at(1, 0.25, 0.25), up: true, 5); log("  第 2 格左上，一般滾輪往上 5 格：\(text(zoom))（預期 2.49 倍，平移 0.372）")
+        draw(window, "2-即時放大")
+        await wheel(window, at(1, 0.25, 0.25), up: true, 5, natural: false); log("  關閉自然捲動，往上 5 格：\(text(zoom))（預期 6.19 倍）")
+        for (i, x) in [(0, CGFloat(0.95)), (2, 0.9), (3, 0.5)] { await click(at(i, x, 0.05)); log("  點隔壁第 \(i + 1) 格靠近放大那格的地方 → 選取第 \(store.focusedSlot + 1) 格") }
+        await drag(at(1, 0.5, 0.5), by: CGSize(width: -80, height: -40)); log("  按住往左上拖 80,40 點：\(text(zoom))，放大單一格=\(store.enlargedSlot != nil)")
+        await drag(at(1, 0.7, 0.7), by: CGSize(width: -2000, height: -2000))
+        for _ in 0..<6 { await drag(at(1, 0.9, 0.9), by: CGSize(width: -300, height: -200)) }
+        log("  一直拖到右下角：\(text(zoom))（上限 ±\(String(format: "%.3f", (zoom.scale - 1) / 2))）")
+        await wheel(window, at(1, 0.5, 0.5), up: false, 5); log("  再縮小 5 格：\(text(zoom))（上限 ±\(String(format: "%.3f", (zoom.scale - 1) / 2))）")
+        draw(window, "3-角落縮小")
+        await wheel(window, at(1, 0.5, 0.5), up: false, 8); log("  縮到底：\(text(zoom))")
+        await wheel(window, at(1, 0.5, 0.5), up: true, 10, precise: true); log("  Magic Mouse／觸控板往上 10 次、每次 6 像素：\(text(zoom))（預期 1.82 倍）")
+        var c = zoomChanges
+        await wheel(window, at(1, 0.5, 0.5), up: true, 10, precise: true, momentum: true); log("  慣性 10 次：變更 \(zoomChanges - c) 次（預期 0）")
+        await click(CGPoint(x: at(1, 0, 0).x + 28, y: at(1, 0, 0).y + 18)); log("  點倍率按鈕：\(text(zoom))")
+        await wheel(window, at(0, 0.5, 0.5), up: true, 3); log("  第 1 格往上 3 格：\(text(zoom))")
+        store.setLayout(1); await pause(500); store.setLayout(4); await pause(500); store.changePage(by: 1); await pause(1500)
+        log("  換頁後：\(text(zoom))（同一格換成別支要還原）"); draw(window, "4-換頁後")
+        store.changePage(by: -1); await pause(1000)
+        await click(at(2, 0.5, 0.5), count: 2); log("  雙擊第 3 格：放大第 \((store.enlargedSlot ?? -1) + 1) 格"); await pause(1500)
+        await wheel(window, at(0, 0.5, 0.5, 1), up: true, 4); log("  放大的那格滾 4 格：\(text(zoom))")
+        draw(window, "5-即時單格")
+        store.enlargedSlot = nil; await pause(800)
+        store.switchToCustom(); store.setLayout(4); for (i, r) in refs.prefix(3).enumerated() { store.assign(r, to: i) }
+        await pause(1500)
+        store.arrangingTiles = true; await pause(600); c = zoomChanges
+        await wheel(window, at(0, 0.5, 0.5), up: true, 5); log("  調整位置時滾 5 格：變更 \(zoomChanges - c) 次（預期 0）")
+        store.arrangingTiles = false; await pause(500)
+        let before = Set(NSApp.windows.map(\.windowNumber))
+        openCamera?(refs[1]); await pause(4000)
+        if let w = NSApp.windows.first(where: { !before.contains($0.windowNumber) && $0.isVisible && $0.styleMask.contains(.titled) }), let v = w.contentView {
+            await wheel(w, CGPoint(x: v.bounds.midX, y: v.bounds.midY), up: true, 4); log("== 獨立視窗滾 4 格：\(text(zoom))（預期 2.07 倍）")
+            draw(w, "6-獨立視窗"); w.close(); await pause(500)
+        } else { log("== 獨立視窗沒有打開") }
+        store.mode = .playback; store.setPlayback(Array(refs.prefix(3))); store.focusPlayback(0)
+        await pause(6000); acceptFirstMouse(in: window)
+        let starts = PlaybackController.starts
+        log("== 回放 3 支")
+        await wheel(window, at(1, 0.75, 0.5), up: true, 4); log("  第 2 格右側滾 4 格：\(text(zoom))（預期 2.07 倍，平移 -0.268）")
+        await drag(at(1, 0.5, 0.5), by: CGSize(width: 60, height: 0)); log("  往右拖 60 點：\(text(zoom))")
+        draw(window, "7-回放放大")
+        await click(at(1, 0.5, 0.5), count: 2); await pause(800); log("  雙擊：單獨看=\(store.playbackZoomed)，\(text(zoom))")
+        await wheel(window, at(0, 0.5, 0.5, 1), up: true, 2); log("  單獨看時再滾 2 格：\(text(zoom))"); draw(window, "8-回放單獨看")
+        store.immersive = true; await pause(2500)
+        if !store.chromeHidden { log("  沒有真的進全螢幕（螢幕鎖定？），直接套用全螢幕版面"); store.chromeHidden = true; await pause(800) }
+        mouse(.mouseMoved, window, at(0, 0.4, 0.4, 1)); mouse(.mouseMoved, window, at(0, 0.5, 0.5, 1)); await pause(500)
+        draw(window, "9-全螢幕"); store.immersive = false; await pause(2500); store.chromeHidden = false; await pause(500)
+        await click(at(0, 0.5, 0.5, 1), count: 2); log("  再雙擊：單獨看=\(store.playbackZoomed)，開新串流 \(PlaybackController.starts - starts) 次")
+        let span = zoomChanges
+        let tl = CGPoint(x: gridFrame.midX, y: gridFrame.maxY + 45)
+        draw(window, "10-時間軸前"); await wheel(window, tl, up: true, 8); draw(window, "11-時間軸往上滾後")
+        log("== 時間軸上往上滾 8 格：影像縮放變更 \(zoomChanges - span) 次（預期 0），時間軸見截圖 10、11")
+    }
+
     static func startIfRequested(window: NSWindow, store: AppStore) {
         guard let dir = outputDir, !started else { return }
         started = true
@@ -488,7 +620,7 @@ enum UITestHarness {
                 NSApp.terminate(nil)
                 return
             }
-            if let run = ["arrange": arrange, "auto": auto, "jump": jump, "pick": pick][scene] {
+            if let run = ["arrange": arrange, "auto": auto, "jump": jump, "pick": pick, "zoom": zoomScene][scene] {
                 await run(window, store) { log += $0 + "\n" }
                 try? log.write(to: URL(fileURLWithPath: dir).appending(path: "layout.txt"), atomically: true, encoding: .utf8)
                 NSApp.terminate(nil)

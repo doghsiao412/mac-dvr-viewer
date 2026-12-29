@@ -1,3 +1,4 @@
+import DVRKit
 import SwiftUI
 
 /// 單一攝影機畫面：串流、狀態、名稱、截圖、數位縮放
@@ -9,6 +10,8 @@ struct VideoTile: View {
     var aspect: VideoAspect
     /// 這一格是即時畫面中選取的格子（選單列的截圖、雲台指令對它執行）
     var isSelected = false
+    /// 倍率按鈕避開左上角的返回按鈕
+    var badgeInset = EdgeInsets()
     /// 呼叫端加在右鍵選單後段的項目
     var extraMenu: AnyView?
 
@@ -19,10 +22,7 @@ struct VideoTile: View {
     @State private var shownKey: StreamKey?
     /// 放大時暫時借來顯示的子碼流（主碼流出畫面後放開）
     @State private var preview: LiveStreamPool.Lease?
-    @State private var zoom: CGFloat = 1
-    @State private var baseZoom: CGFloat = 1
-    @State private var pan: CGSize = .zero
-    @State private var basePan: CGSize = .zero
+    @State private var zoom = VideoZoom()
     @State private var hovering = false
     @State private var showPTZ = false
     @State private var tileWidth: CGFloat = 0
@@ -35,16 +35,7 @@ struct VideoTile: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            VideoSurface(renderer: controller.renderer, aspect: aspect)
-                .scaleEffect(zoom)
-                .offset(pan)
-                .frame(width: geo.size.width, height: geo.size.height)
-                .clipped()
-                .gesture(magnify)
-                // 放大後才能拖曳平移；沒放大時留給自訂畫面拖曳格子換位置（否則會被這個手勢攔下）
-                .simultaneousGesture(drag(geo.size), isEnabled: zoom > 1.01)
-        }
+        ZoomableSurface(renderer: controller.renderer, aspect: aspect, zoom: $zoom, badgeInset: badgeInset)
         .background(Color.black)
         .overlay(alignment: .center) { statusOverlay }
         .overlay(alignment: .bottomLeading) { nameBar }
@@ -68,7 +59,7 @@ struct VideoTile: View {
             Button("截圖") { takeSnapshot() }
             Button("重新整理") { (pending ?? controller).reload() }
             if canPTZ { Button(showPTZ ? "隱藏雲台控制" : "雲台控制") { showPTZ.toggle() } }
-            if zoom > 1.01 { Button("重設縮放") { resetZoom() } }
+            if zoom.isZoomed { Button("還原畫面大小") { withAnimation(.snappy) { zoom = VideoZoom() } } }
             if let extraMenu {
                 Divider()
                 extraMenu
@@ -82,6 +73,8 @@ struct VideoTile: View {
                 if canPTZ { showPTZ.toggle() } else { store.showToast("放大畫面後才能使用雲台控制") }
             }
         }
+        // DVR 畫面換頁、換分割數時，同一格會換成別支攝影機
+        .onChange(of: ref) { zoom = VideoZoom() }
         .onChange(of: audioOn, initial: true) { _, on in controller.setAudio(on) }
         .onChange(of: store.volume, initial: true) { _, v in controller.setVolume(v) }
         .onAppear {
@@ -208,7 +201,6 @@ struct VideoTile: View {
                 Text(t, format: .dateTime.hour().minute().second()).monospacedDigit().foregroundStyle(.white.opacity(0.85))
                     .environment(\.timeZone, device.timeZone.timeZone(for: t))   // 與畫面上 DVR 的時間一致
             }
-            if zoom > 1.01 { Text(String(format: "%.1f×", zoom)).foregroundStyle(.yellow) }
         }
         .font(.caption)
         .videoLabelStyle()
@@ -219,9 +211,6 @@ struct VideoTile: View {
     private var tileButtons: some View {
         GlassEffectContainer(spacing: 6) {
         HStack(spacing: 6) {
-            if zoom > 1.01 {
-                iconButton("arrow.down.right.and.arrow.up.left", "重設縮放") { resetZoom() }
-            }
             iconButton(audioOn ? "speaker.wave.2.fill" : "speaker.slash", audioOn ? "關閉聲音" : "開啟聲音（同時只有一個畫面出聲）") {
                 toggleAudio()
             }
@@ -261,32 +250,6 @@ struct VideoTile: View {
         .controlSize(.small)
         .help(help)
         .accessibilityLabel(help)
-    }
-
-    // MARK: - 數位縮放（觸控板捏合；放大後可拖曳平移）
-
-    private var magnify: some Gesture {
-        MagnifyGesture()
-            .onChanged { v in zoom = min(max(baseZoom * v.magnification, 1), 8) }
-            .onEnded { _ in
-                baseZoom = zoom
-                if zoom <= 1.01 { resetZoom() }
-            }
-    }
-
-    private func drag(_ size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 4)
-            .onChanged { v in
-                guard zoom > 1.01 else { return }
-                let maxX = size.width * (zoom - 1) / 2, maxY = size.height * (zoom - 1) / 2
-                pan = CGSize(width: min(max(basePan.width + v.translation.width, -maxX), maxX),
-                             height: min(max(basePan.height + v.translation.height, -maxY), maxY))
-            }
-            .onEnded { _ in basePan = pan }
-    }
-
-    private func resetZoom() {
-        withAnimation(.snappy) { zoom = 1; baseZoom = 1; pan = .zero; basePan = .zero }
     }
 }
 
