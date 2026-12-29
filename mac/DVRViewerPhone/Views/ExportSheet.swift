@@ -1,3 +1,4 @@
+import DVRKit
 import SwiftUI
 
 /// 設定要下載的錄影範圍。按「開始下載」就關閉，下載在「下載項目」（`DownloadLibrary`）裡繼續。
@@ -8,6 +9,13 @@ struct ExportSheet: View {
     /// 時間軸上標示的段落：直接用這個範圍，不再選長度
     var marked: ClosedRange<Date>?
     let mainStream: Bool
+    /// 目前播放的位置（用說的選時段以它為準）；還沒開始播放時為 nil
+    let voiceNow: Date?
+    let hasRecording: (SpokenRange.Match) -> Bool
+    /// 開始（true）與結束收音：回放要先暫停並關掉聲音
+    let onVoice: (Bool) -> Void
+    /// 用說的選好時段：時間軸也標出來
+    let onPick: (SpokenRange.Match) -> Void
     /// 已加入下載
     let onStart: () -> Void
 
@@ -20,6 +28,7 @@ struct ExportSheet: View {
     @State private var highQuality = false
     @State private var includeAudio = true
     @State private var loaded = false
+    @State private var showVoice = false
 
     private let lengths = [30, 60, 120, 300, 600, 1800, 3600]
 
@@ -39,6 +48,8 @@ struct ExportSheet: View {
                         }
                         .pickerStyle(.navigationLink)   // 不用浮動選單：後面的回放在播放時，選單的項目常常點了沒反應
                     }
+                    Button { onVoice(true); showVoice = true } label: { Label("用說的選時段", systemImage: "mic") }
+                        .disabled(voiceNow == nil)
                 } footer: {
                     if let marked {
                         if marked.upperBound.timeIntervalSince(marked.lowerBound) > 3600 {
@@ -67,6 +78,14 @@ struct ExportSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("開始下載") { begin() }
+                }
+            }
+        }
+        .sheet(isPresented: $showVoice, onDismiss: { onVoice(false) }) {
+            if let voiceNow {
+                VoiceRangeSheet(now: voiceNow, timeZone: tz, hasRecording: hasRecording) { m in
+                    start = m.start
+                    onPick(m)
                 }
             }
         }

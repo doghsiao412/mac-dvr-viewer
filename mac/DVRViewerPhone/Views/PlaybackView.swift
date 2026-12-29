@@ -17,7 +17,7 @@ struct PlaybackView: View {
     /// 已載入錄影範圍的攝影機（換攝影機時，接續的時間若沒有錄影就跳到下一段）
     @State private var loadedTiles: [CameraRef] = []
 
-    /// 打開時只播這一支，要多支再按控制列的分割圖示加入。`bookmark`：打開就跳到這個書籤的時間
+    /// 打開時只播這一支，要多支再按工具列的「同時回放」加入。`bookmark`：打開就跳到這個書籤的時間
     init(device: DeviceModel, channelID: String, bookmark: Bookmark? = nil) {
         initialDevice = device
         let ref = CameraRef(deviceID: device.id, channelID: channelID)
@@ -147,7 +147,7 @@ struct PlaybackView: View {
     }
 
     enum SheetKind: String, Identifiable {
-        case events, export, voice, bookmarks, cameras
+        case events, export, bookmarks, cameras
         var id: String { rawValue }
     }
 
@@ -165,8 +165,6 @@ struct PlaybackView: View {
                                           systemImage: fullScreen ? "arrow.down.right.and.arrow.up.left" : "chevron.left")
                     }
                     .keyboardShortcut(.cancelAction)   // 接鍵盤時按 Esc
-                    Button { beginVoice() } label: { CinemaButtonLabel(title: "用說的選時段", systemImage: "mic") }
-                        .disabled(ranges.isEmpty || controller.currentTime == nil)
                 } leadingBottom: {
                     camerasButton.foregroundStyle(.white).cinemaButton()
                     speedMenu.foregroundStyle(.white).cinemaButton()
@@ -205,7 +203,7 @@ struct PlaybackView: View {
                                 timeButton(timeText(.footnote).lineLimit(1).fixedSize().frame(minHeight: 44),
                                            arrowEdge: vSize == .compact ? .trailing : .bottom)
                             }
-                            markButton
+                            markButton(idle: .primary)
                         }
                     }
                 }
@@ -276,11 +274,10 @@ struct PlaybackView: View {
                     }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    camerasButton
                     if !inlineEvents {
                         Button { sheet = .events } label: { Label("事件", systemImage: "list.bullet.rectangle") }
                     }
-                    markButton
-                    voiceButton
                     Button { sheet = .export } label: { Label("下載", systemImage: "square.and.arrow.down") }
                         .disabled(cameraRanges.isEmpty)
                 }
@@ -299,7 +296,17 @@ struct PlaybackView: View {
             case .export:
                 ExportSheet(device: device, channelID: channelID,
                             initialStart: controller.currentTime ?? cameraRanges.first?.start ?? day,
-                            marked: markedRange, mainStream: useMain) {
+                            marked: markedRange, mainStream: useMain,
+                            // 取整秒：不然「剛剛那三十秒」會標成 31 秒
+                            voiceNow: controller.currentTime.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) },
+                            hasRecording: hasRecording,
+                            onVoice: { $0 ? beginVoice() : endVoice() },
+                            onPick: { m in
+                    showControls = true
+                    barVisible = true
+                    withAnimation(.snappy) { markIn = m.start; markOut = m.end }
+                    startOrSeek(m.start)   // 跳到起點：先關掉下載畫面也能確認是不是這一段
+                }) {
                     withAnimation(.snappy) { showStarted = true }
                     clearMarksOnDismiss = true
                 }
@@ -307,14 +314,6 @@ struct PlaybackView: View {
                 PlaybackCamerasSheet(cameras: tiles) { setTiles($0) }.equatable()
             case .bookmarks:
                 BookmarksSheet(ref: camera) { pickBookmark($0) }.equatable()
-            case .voice:
-                // 取整秒：不然「剛剛那三十秒」會標成 31 秒
-                VoiceRangeSheet(now: Date(timeIntervalSince1970: (controller.currentTime ?? day).timeIntervalSince1970.rounded(.down)), timeZone: tz, hasRecording: hasRecording) { m in
-                    showControls = true
-                    barVisible = true
-                    withAnimation(.snappy) { markIn = m.start; markOut = m.end }
-                    startOrSeek(m.start)   // 跳到起點，讓使用者確認是不是這一段
-                }
             }
         }
         .overlay(alignment: landscape ? .top : .bottom) {   // 全畫面時控制列在下方，提示放上面
@@ -652,7 +651,7 @@ struct PlaybackView: View {
             }
             .disabled(ranges.isEmpty)
             HStack(spacing: 0) {
-                camerasButton
+                markButton(idle: .tint)
                 audioButton.disabled(ranges.isEmpty)
             }
             .frame(width: 92, alignment: .trailing)
@@ -691,7 +690,8 @@ struct PlaybackView: View {
     /// 選擇要同時回放哪幾支攝影機
     private var camerasButton: some View {
         Button { sheet = .cameras } label: {
-            Image(systemName: multi ? "square.grid.2x2.fill" : "square.grid.2x2")
+            Label("同時回放", systemImage: multi ? "square.grid.2x2.fill" : "square.grid.2x2")
+                .labelStyle(.iconOnly)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
@@ -722,7 +722,7 @@ struct PlaybackView: View {
             HStack(spacing: 4) {
                 boxedTime
                 bookmarkButton
-                camerasButton
+                markButton(idle: .tint)
                 Group {
                     speedMenu
                     audioButton
@@ -845,17 +845,19 @@ struct PlaybackView: View {
     }
 
     /// 開始標示：起點先設在目前位置；標示中再按一次取消
-    private var markButton: some View {
-        Button {
+    /// `idle`：沒有在標示時的顏色，和旁邊的按鈕一致
+    private func markButton(idle: some ShapeStyle) -> some View {
+        let disabled = ranges.isEmpty || controller.currentTime == nil
+        return Button {
             withAnimation(.snappy) { if marking { clearMarks() } else { setMark(start: true) } }
         } label: {
             Label(marking ? "清除標示" : "標示段落", systemImage: "timeline.selection")
                 .labelStyle(.iconOnly)
-                .foregroundStyle(marking ? AnyShapeStyle(TimelineStyle.markColor) : AnyShapeStyle(.primary))
+                .foregroundStyle(marking ? AnyShapeStyle(TimelineStyle.markColor) : disabled ? AnyShapeStyle(.tertiary) : AnyShapeStyle(idle))
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.rect)
         }
-        .disabled(ranges.isEmpty || controller.currentTime == nil)
+        .disabled(disabled)
     }
 
     /// 寬高都充裕（iPad、iPhone Duo 展開）：和 Mac 版一樣彈出面板；其他是小選單
@@ -935,21 +937,10 @@ struct PlaybackView: View {
         startOrSeek(p.time, snap: false)
     }
 
-    private var voiceButton: some View {
-        Button { beginVoice() } label: {
-            Label("用說的選時段", systemImage: "mic")
-                .labelStyle(.iconOnly)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
-        }
-        .disabled(ranges.isEmpty || controller.currentTime == nil)
-    }
-
     private func beginVoice() {
         voiceResume = (playing, controller.audioOn)
         if playing { controller.togglePause() }
         controller.setAudio(false)
-        sheet = .voice
     }
 
     private func endVoice() {

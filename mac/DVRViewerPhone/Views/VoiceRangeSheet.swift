@@ -2,7 +2,7 @@ import AVFoundation
 import DVRKit
 import SwiftUI
 
-/// 用說的（或打字）選要下載的時段。只負責標出段落，使用者在標示列確認後才下載。
+/// 用說的（或打字）選要下載的時段，從下載畫面打開。選好的時段帶回下載畫面，按「開始下載」才下載。
 struct VoiceRangeSheet: View {
     /// 目前播放的位置：「剛剛」「這裡」和沒說上午下午時都以它為準
     let now: Date
@@ -51,7 +51,7 @@ struct VoiceRangeSheet: View {
                         }
                     outcome
                 } footer: {
-                    Text("以目前播放的 \(Self.time(now, timeZone)) 為準。標出段落後，按下載才會開始。語音只在這台裝置上辨識，不會上傳或保存。")
+                    Text("以目前播放的 \(Self.time(now, timeZone)) 為準。選好後回到下載畫面，按「開始下載」才會下載。語音只在這台裝置上辨識，不會上傳或保存。")
                 }
                 Section("可以這樣說") {
                     ForEach(["三點五分到三點八分", "剛剛那三十秒", "從這裡往後兩分鐘", "三點四十四分前後一分鐘"], id: \.self) {
@@ -64,7 +64,7 @@ struct VoiceRangeSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消", role: .cancel) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(match != nil && match?.end == nil ? "設為起點" : "標示段落") { if let match { pick(match) } }
+                    Button(match != nil && match?.end == nil ? "設為起點" : "使用這段") { if let match { pick(match) } }
                         .disabled(match == nil)
                 }
             }
