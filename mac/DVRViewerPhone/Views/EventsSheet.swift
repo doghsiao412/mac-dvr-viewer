@@ -41,17 +41,17 @@ struct EventsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+            }
+            // 不用浮動選單：後面的回放在播放時，選單的項目常常點了沒反應
+            .safeAreaBar(edge: .top) {
                 if types.count > 1 {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Menu {
-                            Picker("類型", selection: $typeFilter) {
-                                Text("全部").tag(String?.none)
-                                ForEach(types, id: \.self) { Text(TimelineStyle.typeName($0)).tag(String?.some($0)) }
-                            }
-                        } label: {
-                            Label("篩選", systemImage: typeFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                        }
+                    Picker("類型", selection: $typeFilter) {
+                        Text("全部").tag(String?.none)
+                        ForEach(types, id: \.self) { Text(TimelineStyle.typeName($0)).tag(String?.some($0)) }
                     }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
                 }
             }
         }

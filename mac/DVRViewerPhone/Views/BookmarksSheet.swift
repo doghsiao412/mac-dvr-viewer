@@ -40,16 +40,16 @@ struct BookmarksSheet: View, Equatable {
                 } else {
                     ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
                 }
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Picker("攝影機", selection: $onlyCurrent) {
-                            Text("全部攝影機").tag(false)
-                            Text("目前攝影機").tag(true)
-                        }
-                    } label: {
-                        Label("篩選", systemImage: onlyCurrent ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                    }
+            }
+            // 不用浮動選單：後面的回放在播放時，選單的項目常常點了沒反應
+            .safeAreaBar(edge: .top) {
+                Picker("攝影機", selection: $onlyCurrent) {
+                    Text("全部攝影機").tag(false)
+                    Text("目前攝影機").tag(true)
                 }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
             }
         }
         .bookmarkNoteEditor($editing)
