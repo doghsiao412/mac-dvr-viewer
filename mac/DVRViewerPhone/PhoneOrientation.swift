@@ -49,6 +49,15 @@ enum PhoneOrientation {
         }
     }
 
+    /// 有直排按鈕欄的裝置（iPhone Duo）
+    static var hasVerticalBar: Bool {
+        guard #available(iOS 27.1, *) else { return false }
+        return window.map { $0.traitCollection.verticalBarEdge != .unspecified } ?? false
+    }
+
+    /// 正開著面板、選單或蓋在上面的畫面
+    static var isPresenting: Bool { window?.rootViewController?.presentedViewController != nil }
+
     private static var window: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
     }

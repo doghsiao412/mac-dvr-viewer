@@ -6,13 +6,14 @@ import SwiftUI
 /// - 寬（iPhone Duo 展開內螢幕）：左側列出所有 DVR 與攝影機，右側顯示分割畫面或單一攝影機
 /// 兩種呈現共用同一份選取與路徑，摺疊／展開時停在同一個畫面；即時串流由 `LiveStreamPool` 持有，畫面重建時直接接手。
 struct DeviceListView: View {
+    /// 由外層保存：分頁重建後停在同一個畫面
+    @Bindable var nav: PhoneNav
     /// 回報給外層：目前只顯示影像
     @Binding var videoOnly: Bool
 
     @Environment(PhoneStore.self) private var store
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
-    @State private var nav = PhoneNav()
     @State private var editor: EditorTarget?
     @State private var editMode: EditMode = .inactive
     @State private var removing: DeviceModel?
@@ -20,24 +21,20 @@ struct DeviceListView: View {
     @State private var removingView: CustomView?
     /// 分欄時收起頻道的 DVR（ID 以逗號分隔；只存在這台裝置）
     @AppStorage("phone.collapsedDevices") private var collapsedIDs = ""
-    /// 使用者自己收起／打開左側清單
-    @State private var columns: NavigationSplitViewVisibility = .all
     /// 全畫面時展開（iPhone Duo）：系統會自己打開左側清單，重新套用一次「只顯示右側」
     @State private var unfolding = false
     /// 切換選取後要套用的路徑（選取改變時會清空路徑）
     @State private var pendingPath: [PhoneRoute]?
-    /// 「初始畫面」只在開啟 App 時套用一次
-    @State private var appliedStart = false
 
     private var split: Bool { hSize == .regular }
 
     /// 全畫面，或一般 iPhone 橫放看單一畫面時，只顯示右側
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding {
-            onlyVideo && !unfolding ? .detailOnly : columns
+            onlyVideo && !unfolding ? .detailOnly : nav.columns
         } set: { v in
             // 全畫面、橫放強制只顯示右側時，系統寫回的 .detailOnly 不要記下來（否則結束全畫面後左側不會回來）
-            if !onlyVideo { columns = v }
+            if !onlyVideo { nav.columns = v }
         }
     }
 
@@ -128,8 +125,8 @@ struct DeviceListView: View {
 
     /// 設定了「初始畫面」：開啟 App 時直接進入那台 DVR 或自訂畫面（單欄時按返回可回到 DVR 清單）
     private func openStartDevice() {
-        guard !appliedStart else { return }
-        appliedStart = true
+        guard !nav.appliedStart else { return }
+        nav.appliedStart = true
         guard let id = PhoneSettings.startID else { return }
         if device(id) != nil { nav.selection = .grid(id) } else if store.customView(id) != nil { nav.selection = .custom(id) }
     }

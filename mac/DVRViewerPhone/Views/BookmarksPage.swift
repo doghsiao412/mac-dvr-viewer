@@ -3,13 +3,14 @@ import SwiftUI
 /// 「書籤」分頁：所有 DVR、所有日期的書籤，點一下直接回放那個時間，按返回回到清單。
 /// 有自己的導覽狀態，不影響「攝影機」分頁正在看的畫面
 struct BookmarksPage: View {
+    /// 由外層保存：分頁重建後停在同一個畫面
+    @Bindable var nav: PhoneNav
     /// 回報給外層：目前只顯示影像
     @Binding var videoOnly: Bool
 
     @Environment(PhoneStore.self) private var store
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
-    @State private var nav = PhoneNav()
     @State private var editing: Bookmark?
 
     /// 全畫面，或手機橫放回放中：只留影像，收起分頁標籤

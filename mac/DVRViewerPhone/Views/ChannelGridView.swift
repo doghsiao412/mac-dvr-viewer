@@ -170,7 +170,11 @@ struct ChannelGridView: View {
             }
         }
         .sheet(item: $editing) { CustomViewEditor(view: $0) }
-        .onAppear { visible = true }
+        .onAppear {
+            visible = true
+            if page == 0, let saved = nav?.gridPage { page = saved }   // 摺疊後畫面被重建：回到原本那一頁
+        }
+        .onChange(of: page) { _, p in nav?.gridPage = p }
         .onDisappear { visible = false; stopArranging() }
         // 手指放開，或手勢被系統中斷（來電、切換 App）
         .onChange(of: touching) { _, on in if !on { drop() } }

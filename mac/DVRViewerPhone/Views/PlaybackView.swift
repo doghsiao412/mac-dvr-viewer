@@ -95,6 +95,8 @@ struct PlaybackView: View {
     @State private var seekCount = 0
     /// 摺疊／展開換版面後，第一次載入要接著播的時間
     @State private var initialResume: Date?
+    /// 重建前是暫停的：接著播的時候停在那一格
+    @State private var resumePaused = false
     /// 播放跨過午夜、日期自動換過去時設定：重新載入當天錄影範圍但不中斷播放
     @State private var followedDay: Date?
 
@@ -357,6 +359,11 @@ struct PlaybackView: View {
                     day = d
                     dayZone = zone
                     (markIn, markOut) = nav.playbackMarks
+                    let c = nav.playbackControls
+                    zoom = c.zoom
+                    controller.setSpeed(c.speed)
+                    controller.setAudio(c.audio)
+                    resumePaused = c.paused
                 }
             }
         }
@@ -401,6 +408,13 @@ struct PlaybackView: View {
             restoredDay = nil
         }
         .onChange(of: [markIn, markOut]) { _, m in nav?.playbackMarks = (m[0], m[1]) }
+        .onChange(of: controller.speed, initial: true) { _, v in nav?.playbackControls.speed = v }
+        .onChange(of: controller.audioOn, initial: true) { _, on in nav?.playbackControls.audio = on }
+        .onChange(of: zoom, initial: true) { _, z in nav?.playbackControls.zoom = z }
+        .onChange(of: controller.phase) { _, p in
+            // 停止、載入中不算：重建前的那次停止不能蓋掉
+            if p == .paused { nav?.playbackControls.paused = true } else if p == .playing { nav?.playbackControls.paused = false }
+        }
         .onChange(of: controller.currentTime) { _, t in
             guard let t else { return }
             nav?.playbackTime = t
@@ -989,7 +1003,7 @@ struct PlaybackView: View {
         let sameDay = loadedDay == day
         // 同一天裡加入或移除幾支：其他支繼續播
         let keep = followed || (sameDay && !jumping && controller.isActive && !Set(refs).isDisjoint(with: loadedTiles))
-        let resumeAt = sameDay ? controller.currentTime : (loadedDay == nil ? initialResume : nil)
+        let current = controller.currentTime
         let online = refs.filter { store.device($0.deviceID)?.status == .online }
         if followed, online.isEmpty { return }
         if !keep || online.isEmpty {
@@ -1010,6 +1024,10 @@ struct PlaybackView: View {
             return
         }
         let changed = !loadedTiles.isEmpty && loadedTiles != refs
+        // .task 可能比 onAppear 先執行：重建前的時間、暫停要等查完才讀
+        let resumeAt = sameDay ? current : (loadedDay == nil ? initialResume : nil)
+        let stayPaused = resumePaused
+        resumePaused = false
         rangesOf = found
         combineRanges()
         loadedDay = day
@@ -1035,6 +1053,7 @@ struct PlaybackView: View {
         if let resumeAt, !ranges.isEmpty {
             // 換頻道：新頻道在這個時間可能沒有錄影，沒有就跳到下一段
             startOrSeek(resumeAt, snap: changed)
+            if stayPaused { controller.step() }
             return
         }
         guard let first = ranges.first else {

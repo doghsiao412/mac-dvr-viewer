@@ -18,12 +18,17 @@ enum WideItem: Hashable {
 @MainActor
 final class PhoneNav {
     /// 左側選取
-    var selection: WideItem?
+    var selection: WideItem? { didSet { if selection != oldValue { gridPage = 0 } } }
     /// 右側從選取項目再推入的畫面（分割畫面 → 單頻道 → 回放）
     var path: [PhoneRoute] = [] { didSet { if path != oldValue, !keepFullScreen { fullScreen = false } } }
     /// 全畫面：隱藏導覽列、狀態列與左側清單，只留影像（換到別的畫面時自動結束；
     /// 分欄時左右滑換攝影機不算換畫面，維持全畫面）
     var fullScreen = false
+
+    /// 分欄時使用者自己收起／打開左側清單
+    var columns: NavigationSplitViewVisibility = .all
+    /// 「初始畫面」只在開啟 App 時套用一次
+    @ObservationIgnored var appliedStart = false
 
     /// 摺疊時重排路徑（同一個畫面），不算換畫面
     @ObservationIgnored var keepFullScreen = false
@@ -60,6 +65,11 @@ final class PhoneNav {
     // 回放播到的時間：只在版面改變後重建畫面時讀取，不觸發畫面更新
     @ObservationIgnored var playbackTime: Date?
     @ObservationIgnored var playbackMarks: (start: Date?, end: Date?) = (nil, nil)
+    /// 回放的倍速、暫停、聲音與時間軸縮放：同樣只在重建畫面時讀取
+    struct PlaybackControls { var speed = 1.0, paused = false, audio = false, zoom = 6.0 }
+    @ObservationIgnored var playbackControls = PlaybackControls()
+    /// 分割畫面看到第幾頁
+    @ObservationIgnored var gridPage = 0
     @ObservationIgnored private var layoutChangedAt: Date?
     @ObservationIgnored private var lastSizeClass: UserInterfaceSizeClass?
 
@@ -68,6 +78,9 @@ final class PhoneNav {
         if let last = lastSizeClass, last != sizeClass { layoutChangedAt = Date() }
         lastSizeClass = sizeClass
     }
+
+    /// 版面沒變但畫面即將重建：和摺疊／展開一樣，從原本的攝影機與回放時間接續
+    func willRebuild() { layoutChangedAt = Date() }
 
     /// 右側目前正在看的攝影機（分割畫面點進去的單頻道、回放）
     var watching: CameraRef? {
