@@ -84,6 +84,7 @@ struct ChannelGridView: View {
 
     private static let space = "grid"
     private static let spacing: CGFloat = 4
+    private static let pagerHeight: CGFloat = 44
     private static let capacities = [1, 4, 6, 9, 16]
 
     var body: some View {
@@ -106,6 +107,9 @@ struct ChannelGridView: View {
                     // 調整順序時手指用來拖格子，換頁改由拖到邊緣或按上一頁／下一頁
                     .highPriorityGesture(pageDrag(count: pageCount), including: pageCount > 1 && !arranging ? .all : .subviews)
                     .onChange(of: pageCount) { _, n in page = min(page, max(n - 1, 0)) }
+                    .overlay(alignment: .bottom) {
+                        if pageCount > 1, pagerBelow { pager(pageCount).frame(height: Self.pagerHeight) }
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
@@ -123,7 +127,7 @@ struct ChannelGridView: View {
         .fullScreenExitButton(visible: fullScreen, onDone: arranging ? { stopArranging() } : nil) {
             withAnimation(.snappy) { nav?.fullScreen = false }
         }
-        // 按鈕順序各頁一致：全畫面、錄影回放（回放頁是同時回放）、該頁專用的功能、下載；換頁排最後
+        // 按鈕順序各頁一致：全畫面、錄影回放（回放頁是同時回放）、該頁專用的功能、下載
         .toolbar {
             if arranging {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { stopArranging() } }
@@ -161,22 +165,8 @@ struct ChannelGridView: View {
                     }
                 }
             } }
-            let pageCount = hasContent ? grid.pages : 1
-            if pageCount > 1, showsToolbar {
-                // 換頁：可以左右滑，也可以按按鈕（旁白、切換控制使用者無法用滑的）
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { withAnimation { page = max(page - 1, 0) } } label: {
-                        Label("上一頁", systemImage: "chevron.left")
-                    }
-                    .disabled(page == 0)
-                    Text("\(min(page, pageCount - 1) + 1)／\(pageCount)")
-                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                        .accessibilityLabel("第 \(min(page, pageCount - 1) + 1) 頁，共 \(pageCount) 頁")
-                    Button { withAnimation { page = min(page + 1, pageCount - 1) } } label: {
-                        Label("下一頁", systemImage: "chevron.right")
-                    }
-                    .disabled(page >= pageCount - 1)
-                }
+            if hasContent, showsToolbar, vSize == .compact, grid.pages > 1 {
+                ToolbarItem(placement: .topBarTrailing) { pager(grid.pages) }
             }
         }
         .sheet(item: $editing) { CustomViewEditor(view: $0) }
@@ -188,6 +178,31 @@ struct ChannelGridView: View {
         .onChange(of: cameras) { _, list in if arranging, lift == nil { order = list } }
         .sensoryFeedback(.impact(weight: .medium), trigger: lift?.ref) { _, ref in ref != nil }
         .sensoryFeedback(.selection, trigger: order) { old, new in old != nil && new != nil }
+    }
+
+    /// 換頁按鈕放在格子下面：放進工具列時，直放的 iPhone 會擠掉標題，「下一頁」也會被系統收進「更多」。
+    /// 橫放時高度不夠、標題列夠寬，才放在工具列
+    private var pagerBelow: Bool { showsToolbar && vSize != .compact }
+
+    /// 換頁：可以左右滑，也可以按按鈕（旁白、切換控制使用者無法用滑的）
+    private func pager(_ count: Int) -> some View {
+        let page = min(page, count - 1)
+        return HStack(spacing: 4) {
+            Button { withAnimation(.snappy) { self.page = max(page - 1, 0) } } label: {
+                Label("上一頁", systemImage: "chevron.left").frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .disabled(page == 0)
+            Text("\(page + 1)／\(count)")
+                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                .fixedSize()
+                .accessibilityLabel("第 \(page + 1) 頁，共 \(count) 頁")
+            Button { withAnimation(.snappy) { self.page = min(page + 1, count - 1) } } label: {
+                Label("下一頁", systemImage: "chevron.right").frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .disabled(page >= count - 1)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
     }
 
     /// 回放這一頁第 1 格的攝影機（和 Mac 版一樣只播一支，要多支再到回放畫面加入）
@@ -207,8 +222,14 @@ struct ChannelGridView: View {
     }
 
     private var grid: Grid {
+        let g = grid(height: gridSize.height)
+        // 要換頁才在下面留一列給按鈕。一律先用全部的高度判斷，不會在留與不留之間來回跳
+        return g.pages > 1 && pagerBelow ? grid(height: max(gridSize.height - Self.pagerHeight, 0)) : g
+    }
+
+    private func grid(height: CGFloat) -> Grid {
         let chs = cameras
-        let area = CGSize(width: gridSize.width - 8, height: gridSize.height)
+        let area = CGSize(width: gridSize.width - 8, height: height)
         // 分欄（iPhone Duo 展開）時右側約 550 pt：格子放寬到 120 pt，16 路一頁看完（收起左側清單會自動變大）
         let g = Self.layout(for: area, total: chs.count, capacity: capacity, minTile: hSize == .regular ? 120 : 180)
         let cells = g.cols * g.rows

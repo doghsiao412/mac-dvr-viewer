@@ -18,7 +18,6 @@ struct DeviceListView: View {
     @State private var removing: DeviceModel?
     @State private var viewEditor: CustomView?
     @State private var removingView: CustomView?
-    @State private var showSettings = false
     /// 分欄時收起頻道的 DVR（ID 以逗號分隔；只存在這台裝置）
     @AppStorage("phone.collapsedDevices") private var collapsedIDs = ""
     /// 使用者自己收起／打開左側清單
@@ -119,7 +118,6 @@ struct DeviceListView: View {
         .sheet(item: $editor) { target in
             DeviceEditorView(target: target)
         }
-        .sheet(isPresented: $showSettings) { PhoneSettingsView() }
         .confirmationDialog("刪除這台 DVR？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             presenting: removing) { dev in
             Button("刪除「\(dev.config.name)」", role: .destructive) { store.delete(dev) }
@@ -228,9 +226,6 @@ struct DeviceListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("加入 DVR", systemImage: "plus") { editor = .new }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("設定", systemImage: "gearshape") { showSettings = true }
             }
             if !split && !store.devices.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {

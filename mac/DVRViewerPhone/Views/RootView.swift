@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// App 的三個分頁：攝影機（DVR 清單、即時、回放）、書籤與下載項目
+/// App 的分頁：攝影機（DVR 清單、即時、回放）、書籤、下載項目與設定
 struct RootView: View {
-    enum Page: Hashable { case cameras, bookmarks, downloads }
+    enum Page: Hashable { case cameras, bookmarks, downloads, settings }
 
     @Environment(DownloadLibrary.self) private var library
     @Environment(\.horizontalSizeClass) private var hSize
@@ -29,6 +29,9 @@ struct RootView: View {
                 NavigationStack { DownloadsView() }
             }
             .badge(library.pending.count)   // 下載中與排隊中的數量
+            Tab("設定", systemImage: "gearshape", value: Page.settings) {
+                PhoneSettingsView()
+            }
         }
         // iPad：標籤列隱藏後再出現時，系統不會重排左右分欄，導覽列會和標籤列疊在同一排、返回鍵被蓋住
         .onChange(of: videoOnly) { _, on in

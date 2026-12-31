@@ -17,9 +17,8 @@ enum PhoneSettings {
     }
 }
 
-/// 設定：與 Mac 版相同，一般不需要調整；即時影像一律用高畫質，網路慢時再到進階功能改用流暢的子串流
+/// 「設定」分頁：與 Mac 版相同，一般不需要調整；即時影像一律用高畫質，網路慢時再到進階功能改用流暢的子串流
 struct PhoneSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(PhoneStore.self) private var store
     @AppStorage(PhoneSettings.advancedFeatures) private var advanced = false
     @AppStorage(PhoneSettings.gridSubStream) private var gridSubStream = false
@@ -64,12 +63,7 @@ struct PhoneSettingsView: View {
                 }
             }
             .navigationTitle("設定")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                }
-            }
+            .navigationBarTitleDisplayMode(.large)   // 和書籤、下載項目一致
         }
     }
 
