@@ -106,24 +106,6 @@ struct ChannelGridView: View {
                     // 調整順序時手指用來拖格子，換頁改由拖到邊緣或按上一頁／下一頁
                     .highPriorityGesture(pageDrag(count: pageCount), including: pageCount > 1 && !arranging ? .all : .subviews)
                     .onChange(of: pageCount) { _, n in page = min(page, max(n - 1, 0)) }
-                    .toolbar {
-                        if pageCount > 1, showsToolbar {
-                            // 換頁：可以左右滑，也可以按按鈕（旁白、切換控制使用者無法用滑的）
-                            ToolbarItemGroup(placement: .topBarTrailing) {
-                                Button { withAnimation { page = max(page - 1, 0) } } label: {
-                                    Label("上一頁", systemImage: "chevron.left")
-                                }
-                                .disabled(page == 0)
-                                Text("\(min(page, pageCount - 1) + 1)／\(pageCount)")
-                                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                                    .accessibilityLabel("第 \(min(page, pageCount - 1) + 1) 頁，共 \(pageCount) 頁")
-                                Button { withAnimation { page = min(page + 1, pageCount - 1) } } label: {
-                                    Label("下一頁", systemImage: "chevron.right")
-                                }
-                                .disabled(page >= pageCount - 1)
-                            }
-                        }
-                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
@@ -141,18 +123,19 @@ struct ChannelGridView: View {
         .fullScreenExitButton(visible: fullScreen, onDone: arranging ? { stopArranging() } : nil) {
             withAnimation(.snappy) { nav?.fullScreen = false }
         }
+        // 按鈕順序各頁一致：全畫面、錄影回放（回放頁是同時回放）、該頁專用的功能、下載；換頁排最後
         .toolbar {
             if arranging {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { stopArranging() } }
             }
             if hasContent, showsToolbar, !arranging {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { playBack() } label: { Label("錄影回放", systemImage: "clock.arrow.circlepath") }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
                     Button { withAnimation(.snappy) { nav?.fullScreen = true } } label: {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { playBack() } label: { Label("錄影回放", systemImage: "clock.arrow.circlepath") }
                 }
             }
             if showsToolbar, !arranging { ToolbarItem(placement: .topBarTrailing) {
@@ -178,6 +161,23 @@ struct ChannelGridView: View {
                     }
                 }
             } }
+            let pageCount = hasContent ? grid.pages : 1
+            if pageCount > 1, showsToolbar {
+                // 換頁：可以左右滑，也可以按按鈕（旁白、切換控制使用者無法用滑的）
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { withAnimation { page = max(page - 1, 0) } } label: {
+                        Label("上一頁", systemImage: "chevron.left")
+                    }
+                    .disabled(page == 0)
+                    Text("\(min(page, pageCount - 1) + 1)／\(pageCount)")
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        .accessibilityLabel("第 \(min(page, pageCount - 1) + 1) 頁，共 \(pageCount) 頁")
+                    Button { withAnimation { page = min(page + 1, pageCount - 1) } } label: {
+                        Label("下一頁", systemImage: "chevron.right")
+                    }
+                    .disabled(page >= pageCount - 1)
+                }
+            }
         }
         .sheet(item: $editing) { CustomViewEditor(view: $0) }
         .onAppear { visible = true }

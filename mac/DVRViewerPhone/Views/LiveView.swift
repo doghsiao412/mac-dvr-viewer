@@ -142,14 +142,14 @@ struct LiveView: View {
                         Label("全畫面", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                 }
-                if device.ptzChannels.contains(channelID) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showPTZ.toggle() } label: { Label("雲台控制", systemImage: showPTZ ? "dpad.fill" : "dpad") }
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: PhoneRoute.playback(current)) {
                         Label("錄影回放", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+                if device.ptzChannels.contains(channelID) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showPTZ.toggle() } label: { Label("雲台控制", systemImage: showPTZ ? "dpad.fill" : "dpad") }
                     }
                 }
             }
