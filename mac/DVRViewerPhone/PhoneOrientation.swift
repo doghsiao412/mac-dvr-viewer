@@ -2,50 +2,68 @@ import UIKit
 
 /// 手機直放時按「全畫面」：把畫面轉成橫向，影像才會真的變大；結束時轉回直向並恢復隨手機旋轉。
 /// iPad 不強制轉向（四個方向都支援，視窗大小也由使用者決定）。
+///
+/// iPhone Duo 只改「允許的方向」，不向系統要求轉向：系統會一直記著外螢幕要求過的方向，
+/// 展開後內螢幕也照用、不再跟著手機轉，而內螢幕不接受轉向要求（UISceneError 101），留下的要求蓋不掉。
 @MainActor
 enum PhoneOrientation {
     private static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
     private static var locked = false
-    /// 在展開的內螢幕結束全畫面：外螢幕先前要求的橫向還留著，摺回去會一直停在橫向。
-    /// 先只允許直向，摺回去時系統直接用直向，不會先閃一下橫向；內螢幕不受這個限制
-    private static var portraitWhenFolded = false
+    /// iPhone Duo 結束全畫面後先只允許直向，外螢幕才會轉回直的；在內螢幕結束的，摺回去時也直接是直向。
+    /// 內螢幕不受這個限制
+    private static var portraitOnly = false
+    /// 結束全畫面時手機是橫拿的：等手機轉到別的方向才放開，不然會馬上又轉回橫向
+    private static var heldOrientation: UIDeviceOrientation?
+    private static var rotationObserver: NSObjectProtocol?
 
     /// 鎖定橫向只用在手機螢幕；iPhone Duo 展開後內螢幕照常隨裝置旋轉
     fileprivate static var mask: UIInterfaceOrientationMask {
         guard isPhone else { return .all }
         if locked { return unfolded ? .allButUpsideDown : .landscape }
-        return portraitWhenFolded ? .portrait : .allButUpsideDown
+        return portraitOnly ? .portrait : .allButUpsideDown
     }
 
     static func lockLandscape() {
         guard isPhone, !locked else { return }
         locked = true
-        portraitWhenFolded = false
+        portraitOnly = false
         refresh(request: .landscapeRight)
     }
 
     static func unlock() {
         guard locked else { return }
         locked = false
-        portraitWhenFolded = unfolded
+        if isFoldable {
+            portraitOnly = true
+            let held = UIDevice.current.orientation
+            heldOrientation = held.isLandscape ? held : nil
+            releaseWhenPortrait()
+        }
         refresh(request: .portrait)
     }
 
     /// 全畫面時摺疊／展開：展開就放開旋轉，摺回去再鎖橫向；展開時已結束全畫面的，摺回直向後恢復隨手機旋轉
     static func foldChanged() {
-        if locked {
-            refresh(request: .landscape)
-        } else if portraitWhenFolded, !unfolded {
-            Task {
-                try? await Task.sleep(for: .seconds(1))   // 等摺疊的轉場結束
-                guard portraitWhenFolded, !unfolded else { return }
-                // 系統還記著進全畫面時要求的橫向，先用直向蓋掉，不然一放開限制又會轉回橫向
-                refresh(request: .portrait)
-                try? await Task.sleep(for: .milliseconds(300))
-                guard portraitWhenFolded, !unfolded else { return }
-                portraitWhenFolded = false
-                updateSupported()
+        if locked { refresh(request: .landscape) } else { releaseWhenPortrait() }
+    }
+
+    /// 外螢幕已經轉回直向：恢復隨手機旋轉
+    private static func releaseWhenPortrait() {
+        guard portraitOnly else { return }
+        if rotationObserver == nil {
+            rotationObserver = NotificationCenter.default.addObserver(
+                forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main
+            ) { _ in MainActor.assumeIsolated { releaseWhenPortrait() } }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(1))   // 等摺疊或轉向的轉場結束
+            guard portraitOnly, !unfolded else { return }
+            if let held = heldOrientation {
+                let now = UIDevice.current.orientation
+                guard now.isValidInterfaceOrientation, now != held else { return }
             }
+            portraitOnly = false
+            updateSupported()
         }
     }
 
@@ -68,6 +86,9 @@ enum PhoneOrientation {
         return t.horizontalSizeClass == .regular && t.verticalSizeClass == .regular
     }
 
+    /// iPhone Duo。展開後直放時沒有直排按鈕欄，所以也看是不是展開的
+    private static var isFoldable: Bool { isPhone && (hasVerticalBar || unfolded) }
+
     private static func updateSupported() {
         var vc = window?.rootViewController
         while let c = vc {   // 播放器是蓋在上面的畫面，也要更新
@@ -78,7 +99,7 @@ enum PhoneOrientation {
 
     private static func refresh(request: UIInterfaceOrientationMask) {
         updateSupported()
-        guard !unfolded else { return }   // 內螢幕不要求轉向，交給系統決定
+        guard !isFoldable else { return }
         window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: request))
     }
 }
